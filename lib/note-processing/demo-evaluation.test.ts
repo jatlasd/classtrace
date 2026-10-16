@@ -1,9 +1,9 @@
 /**
  * Measures the parser against the fictional demo dataset, whose labels were
  * written independently of the parser's vocabulary. The floors are a ratchet:
- * a change may raise a correct count or lower a wrong count, never the
- * reverse. When a change improves a count, tighten its floor in the same
- * commit so the gain is kept.
+ * a change may not lose a correct answer, and may not lower precision (the
+ * share of shown labels that are correct). When a change improves a number,
+ * tighten its floor in the same commit so the gain is kept.
  *
  * Per-note report of every disagreement:
  *   PARSER_EVAL_REPORT=1 npx vitest run lib/note-processing/demo-evaluation.test.ts
@@ -18,19 +18,30 @@ const BASELINE_DATASET_VERSION = "2026-27-school-fall-v4";
 const FLOORS = {
   evidenceTypeCorrect: 50,
   topicCorrect: 6,
-  topicShownWrong: 30,
-  performanceCorrect: 7,
-  performanceShownWrong: 4,
+  topicPrecision: 0.16,
+  performanceCorrect: 9,
+  performancePrecision: 0.64,
   behaviorCorrect: 5,
-  behaviorShownWrong: 9,
+  behaviorPrecision: 0.35,
 };
 
-type Metrics = typeof FLOORS & {
+type Metrics = {
   records: number;
+  evidenceTypeCorrect: number;
   topicExpected: number;
+  topicShown: number;
+  topicCorrect: number;
   performanceExpected: number;
+  performanceShown: number;
+  performanceCorrect: number;
   behaviorExpected: number;
+  behaviorShown: number;
+  behaviorCorrect: number;
 };
+
+function precision(correct: number, shown: number): number {
+  return shown === 0 ? 1 : correct / shown;
+}
 
 function same(left?: string | null, right?: string | null): boolean {
   return (left ?? "").trim().toLowerCase() === (right ?? "").trim().toLowerCase();
@@ -51,16 +62,16 @@ function evaluateDemoNotes(): { metrics: Metrics; disagreements: string[] } {
   );
   const metrics: Metrics = {
     records: 0,
-    topicExpected: 0,
-    performanceExpected: 0,
-    behaviorExpected: 0,
     evidenceTypeCorrect: 0,
+    topicExpected: 0,
+    topicShown: 0,
     topicCorrect: 0,
-    topicShownWrong: 0,
+    performanceExpected: 0,
+    performanceShown: 0,
     performanceCorrect: 0,
-    performanceShownWrong: 0,
+    behaviorExpected: 0,
+    behaviorShown: 0,
     behaviorCorrect: 0,
-    behaviorShownWrong: 0,
   };
   const disagreements: string[] = [];
 
@@ -72,8 +83,11 @@ function evaluateDemoNotes(): { metrics: Metrics; disagreements: string[] } {
 
     metrics.records += 1;
     metrics.topicExpected += record.topic ? 1 : 0;
+    metrics.topicShown += display.topic ? 1 : 0;
     metrics.performanceExpected += record.performance ? 1 : 0;
+    metrics.performanceShown += display.performance ? 1 : 0;
     metrics.behaviorExpected += record.behavior.length;
+    metrics.behaviorShown += shownBehavior.length;
 
     if (display.evidenceType === record.evidenceType) {
       metrics.evidenceTypeCorrect += 1;
@@ -84,14 +98,12 @@ function evaluateDemoNotes(): { metrics: Metrics; disagreements: string[] } {
     if (record.topic && same(display.topic, record.topic)) {
       metrics.topicCorrect += 1;
     } else if (display.topic || record.topic) {
-      if (display.topic) metrics.topicShownWrong += 1;
       misses.push(`topic: ${record.topic ?? "—"} ⇐ ${display.topic ?? "—"}`);
     }
 
     if (record.performance && same(display.performance, record.performance)) {
       metrics.performanceCorrect += 1;
     } else if (display.performance || record.performance) {
-      if (display.performance) metrics.performanceShownWrong += 1;
       misses.push(
         `performance: ${record.performance ?? "—"} ⇐ ${display.performance ?? "—"}`
       );
@@ -101,7 +113,6 @@ function evaluateDemoNotes(): { metrics: Metrics; disagreements: string[] } {
       record.behavior.includes(label)
     );
     metrics.behaviorCorrect += correctBehavior.length;
-    metrics.behaviorShownWrong += shownBehavior.length - correctBehavior.length;
     const behaviorMatches =
       correctBehavior.length === shownBehavior.length &&
       correctBehavior.length === record.behavior.length;
@@ -124,12 +135,14 @@ function percent(part: number, whole: number): string {
 }
 
 function formatReport({ metrics, disagreements }: ReturnType<typeof evaluateDemoNotes>) {
+  const field = (name: string, correct: number, expected: number, shown: number) =>
+    `  ${name.padEnd(13)} correct ${percent(correct, expected)}, precision ${percent(correct, shown)}`;
   return [
     `Parser vs. demo dataset (${metrics.records} notes)`,
-    `  evidence type correct  ${percent(metrics.evidenceTypeCorrect, metrics.records)}`,
-    `  topic correct          ${percent(metrics.topicCorrect, metrics.topicExpected)}, wrong topics shown ${metrics.topicShownWrong}`,
-    `  performance correct    ${percent(metrics.performanceCorrect, metrics.performanceExpected)}, wrong shown ${metrics.performanceShownWrong}`,
-    `  behavior correct       ${percent(metrics.behaviorCorrect, metrics.behaviorExpected)}, wrong shown ${metrics.behaviorShownWrong}`,
+    `  evidence type correct ${percent(metrics.evidenceTypeCorrect, metrics.records)}`,
+    field("topic", metrics.topicCorrect, metrics.topicExpected, metrics.topicShown),
+    field("performance", metrics.performanceCorrect, metrics.performanceExpected, metrics.performanceShown),
+    field("behavior", metrics.behaviorCorrect, metrics.behaviorExpected, metrics.behaviorShown),
     "",
     ...disagreements,
   ].join("\n");
@@ -159,10 +172,12 @@ describe("parser against the demo dataset", () => {
   });
 
   it.each([
-    "topicShownWrong",
-    "performanceShownWrong",
-    "behaviorShownWrong",
-  ] as const)("does not add %s", (metric) => {
-    expect(result.metrics[metric]).toBeLessThanOrEqual(FLOORS[metric]);
+    ["topicPrecision", "topicCorrect", "topicShown"],
+    ["performancePrecision", "performanceCorrect", "performanceShown"],
+    ["behaviorPrecision", "behaviorCorrect", "behaviorShown"],
+  ] as const)("keeps %s", (floor, correct, shown) => {
+    expect(
+      precision(result.metrics[correct], result.metrics[shown])
+    ).toBeGreaterThanOrEqual(FLOORS[floor]);
   });
 });

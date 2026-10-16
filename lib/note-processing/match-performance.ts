@@ -157,3 +157,21 @@ export function matchPerformance(analysis: NoteAnalysis): MatchResult {
   }
   return result;
 }
+
+/**
+ * A support the teacher gave is evidence the student needed it, when the
+ * note says nothing more specific about how the work went.
+ */
+export function inferPerformanceFromSupports(
+  performance: MatchResult,
+  supports: MatchResult[]
+): MatchResult {
+  if (performance.value !== "unclear" || supports.length === 0) {
+    return performance;
+  }
+  return {
+    value: "needed_support",
+    confidence: "low",
+    sources: supports.flatMap((support) => support.sources),
+  };
+}

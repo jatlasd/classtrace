@@ -690,6 +690,24 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
       },
     },
   ],
+  supportImpliesNeed: [
+    {
+      note: "@Nina completed the decimal problems after one worked example",
+      expect: { performance: "needed support", supports: ["modeling"] },
+    },
+    {
+      note: "@Nina completed the decimal problems",
+      expect: { performance: null },
+    },
+    {
+      note: "@Nina worked independently with the number line on decimals",
+      expect: { performance: "independent", supports: ["visual_support"] },
+    },
+    {
+      note: "@Owen refused the worksheet even with a visual schedule #behavior",
+      expect: { evidenceType: "Behavior observation", performance: null },
+    },
+  ],
   incompleteWork: [
     {
       note: "@Rowan started the science sheet, got through three questions. needs the book to finish and left it in the other room",

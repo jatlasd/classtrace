@@ -5,7 +5,10 @@ import { matchContext } from "./match-context";
 import { matchDomain } from "./match-domain";
 import { matchEvidenceQuality } from "./match-evidence-quality";
 import { matchNoteType, refineNoteTypeWithDomain } from "./match-note-type";
-import { matchPerformance } from "./match-performance";
+import {
+  inferPerformanceFromSupports,
+  matchPerformance,
+} from "./match-performance";
 import { matchSeverity } from "./match-severity";
 import { matchSkill, refineDomainWithSkill } from "./match-skill";
 import { matchSupports } from "./match-supports";
@@ -86,13 +89,13 @@ export function buildNoteDraft(rawNote: string): NoteDraft {
   const skill = isFieldApplicable("skill", applicable)
     ? matchSkill(analysis, domain)
     : notApplicableResult();
-  const performance = isFieldApplicable("performance", applicable)
-    ? matchPerformance(analysis)
-    : notApplicableResult();
   const context = matchContext(analysis);
   const supports = isFieldApplicable("supports", applicable)
     ? matchSupports(analysis)
     : [];
+  const performance = isFieldApplicable("performance", applicable)
+    ? inferPerformanceFromSupports(matchPerformance(analysis), supports)
+    : notApplicableResult();
   const behavior = isFieldApplicable("behavior", applicable)
     ? matchBehavior(analysis)
     : [];
