@@ -1,7 +1,7 @@
-import { matchAllFromDictionary } from "./matcher-utils";
-import type { MatchResult, ParsedNote } from "./types";
+import { compileLexicon, matchAllLexicon } from "./matcher-utils";
+import type { MatchResult, NoteAnalysis } from "./types";
 
-const SUPPORTS_PHRASES: Record<string, string[]> = {
+const SUPPORTS_LEXICON = compileLexicon({
   prompting: ["prompt", "prompted", "with prompting"],
   modeling: ["modeled", "modeling", "I showed", "worked example"],
   reteach: ["reteach", "retaught", "reviewed again"],
@@ -19,8 +19,8 @@ const SUPPORTS_PHRASES: Record<string, string[]> = {
   one_on_one_support: ["1:1", "one on one", "sat with"],
   extended_time: ["extended time", "extra time"],
   calculator: ["calculator"],
-};
+});
 
-export function matchSupports(parsed: ParsedNote): MatchResult[] {
-  return matchAllFromDictionary(parsed, SUPPORTS_PHRASES);
+export function matchSupports(analysis: NoteAnalysis): MatchResult[] {
+  return matchAllLexicon(analysis, SUPPORTS_LEXICON);
 }

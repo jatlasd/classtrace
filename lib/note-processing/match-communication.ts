@@ -1,7 +1,7 @@
-import { matchFromDictionary } from "./matcher-utils";
-import type { MatchResult, ParsedNote } from "./types";
+import { compileLexicon, matchLexicon } from "./matcher-utils";
+import type { MatchResult, NoteAnalysis } from "./types";
 
-const COMMUNICATION_PHRASES: Record<string, string[]> = {
+const COMMUNICATION_LEXICON = compileLexicon({
   parent_contact: [
     "called home",
     "emailed parent",
@@ -23,8 +23,8 @@ const COMMUNICATION_PHRASES: Record<string, string[]> = {
     "grade level team",
   ],
   meeting_note: ["meeting", "conference", "IEP meeting", "parent meeting"],
-};
+});
 
-export function matchCommunication(parsed: ParsedNote): MatchResult {
-  return matchFromDictionary(parsed, COMMUNICATION_PHRASES);
+export function matchCommunication(analysis: NoteAnalysis): MatchResult {
+  return matchLexicon(analysis, COMMUNICATION_LEXICON);
 }

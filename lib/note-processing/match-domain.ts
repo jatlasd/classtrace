@@ -1,7 +1,7 @@
-import { matchFromDictionary } from "./matcher-utils";
-import type { MatchResult, ParsedNote } from "./types";
+import { compileLexicon, matchLexicon } from "./matcher-utils";
+import type { MatchResult, NoteAnalysis } from "./types";
 
-const DOMAIN_PHRASES: Record<string, string[]> = {
+const DOMAIN_LEXICON = compileLexicon({
   math: [
     "math",
     "mathematics",
@@ -351,8 +351,8 @@ const DOMAIN_PHRASES: Record<string, string[]> = {
     "follow up call",
     "follow-up email",
   ],
-};
+});
 
-export function matchDomain(parsed: ParsedNote): MatchResult {
-  return matchFromDictionary(parsed, DOMAIN_PHRASES);
+export function matchDomain(analysis: NoteAnalysis): MatchResult {
+  return matchLexicon(analysis, DOMAIN_LEXICON);
 }

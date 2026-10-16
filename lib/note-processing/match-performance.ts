@@ -1,7 +1,8 @@
-import { matchFromDictionary } from "./matcher-utils";
-import type { MatchResult, ParsedNote } from "./types";
+import { scorePercentages } from "./extract-data-points";
+import { compileLexicon, matchLexicon } from "./matcher-utils";
+import type { MatchResult, NoteAnalysis } from "./types";
 
-const PERFORMANCE_PHRASES: Record<string, string[]> = {
+const PERFORMANCE_LEXICON = compileLexicon({
   struggling: [
     "struggling",
     "difficulty",
@@ -45,8 +46,33 @@ const PERFORMANCE_PHRASES: Record<string, string[]> = {
     "put head down",
     "shut down",
   ],
-};
+});
 
-export function matchPerformance(parsed: ParsedNote): MatchResult {
-  return matchFromDictionary(parsed, PERFORMANCE_PHRASES);
+const HIGH_SCORE_PERCENT = 90;
+const LOW_SCORE_PERCENT = 40;
+
+/** Scores only suggest performance when no wording does, and never above medium. */
+function performanceFromData({ dataPoints }: NoteAnalysis): MatchResult | undefined {
+  const trend = dataPoints.find((point) => point.kind === "trend");
+  if (trend?.kind === "trend" && trend.to > trend.from) {
+    return { value: "improving", confidence: "medium", sources: ["data:trend"] };
+  }
+
+  const percentages = scorePercentages(dataPoints);
+  if (percentages.length === 0) return undefined;
+  const latest = percentages[percentages.length - 1];
+
+  if (latest >= HIGH_SCORE_PERCENT) {
+    return { value: "correct", confidence: "medium", sources: ["data:score"] };
+  }
+  if (latest <= LOW_SCORE_PERCENT) {
+    return { value: "struggling", confidence: "medium", sources: ["data:score"] };
+  }
+  return undefined;
+}
+
+export function matchPerformance(analysis: NoteAnalysis): MatchResult {
+  const result = matchLexicon(analysis, PERFORMANCE_LEXICON);
+  if (result.value !== "unclear") return result;
+  return performanceFromData(analysis) ?? result;
 }

@@ -1,7 +1,7 @@
-import { matchFromDictionary } from "./matcher-utils";
-import type { MatchResult, ParsedNote } from "./types";
+import { compileLexicon, matchLexicon } from "./matcher-utils";
+import type { MatchResult, NoteAnalysis } from "./types";
 
-const CONTEXT_PHRASES: Record<string, string[]> = {
+const CONTEXT_LEXICON = compileLexicon({
   review: ["review", "spiral review", "mixed review"],
   warmup: ["warmup", "warm-up", "do now", "bell ringer"],
   independent_practice: [
@@ -16,8 +16,8 @@ const CONTEXT_PHRASES: Record<string, string[]> = {
   exit_ticket: ["exit ticket"],
   classwork: ["classwork", "assignment"],
   homework: ["homework"],
-};
+});
 
-export function matchContext(parsed: ParsedNote): MatchResult {
-  return matchFromDictionary(parsed, CONTEXT_PHRASES);
+export function matchContext(analysis: NoteAnalysis): MatchResult {
+  return matchLexicon(analysis, CONTEXT_LEXICON);
 }

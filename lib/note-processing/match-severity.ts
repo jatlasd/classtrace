@@ -1,7 +1,8 @@
-import { matchFromDictionary } from "./matcher-utils";
-import type { MatchResult, ParsedNote } from "./types";
+import { isBehaviorCount } from "./extract-data-points";
+import { compileLexicon, matchLexicon } from "./matcher-utils";
+import type { MatchResult, NoteAnalysis } from "./types";
 
-const SEVERITY_PHRASES: Record<string, string[]> = {
+const SEVERITY_LEXICON = compileLexicon({
   minor: ["reminder", "brief", "minor"],
   moderate: ["repeated", "multiple reminders", "continued", "ongoing"],
   significant: [
@@ -21,8 +22,15 @@ const SEVERITY_PHRASES: Record<string, string[]> = {
     "harm",
   ],
   follow_up_needed: ["follow up", "need to check", "monitor", "revisit"],
-};
+});
 
-export function matchSeverity(parsed: ParsedNote): MatchResult {
-  return matchFromDictionary(parsed, SEVERITY_PHRASES);
+export function matchSeverity(analysis: NoteAnalysis): MatchResult {
+  const repeatedRedirection = analysis.dataPoints.some((point) =>
+    isBehaviorCount(point, 3)
+  );
+  return matchLexicon(analysis, SEVERITY_LEXICON, {
+    boosts: repeatedRedirection
+      ? [{ key: "moderate", weight: 2, source: "data:count" }]
+      : [],
+  });
 }

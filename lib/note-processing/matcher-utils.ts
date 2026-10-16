@@ -1,193 +1,319 @@
-import type { Confidence, MatchResult, ParsedNote } from "./types";
+import { normalizeNoteText } from "./normalize-note";
+import { tokenizeSegments, type NoteToken } from "./tokenize-note";
+import type { Confidence, MatchResult, NoteAnalysis } from "./types";
 
-export type PhraseHit = {
+/**
+ * A phrase, or a phrase with guards for words that are ambiguous on their own.
+ * Context lists (`notBefore`, `notAfter`, `near`, `notNear`) hold phrases.
+ */
+export type LexiconEntry =
+  | string
+  | {
+      phrase: string;
+      weight?: number;
+      /** Compare surface words instead of stems ("borrowing" ≠ "borrowed"). */
+      exact?: boolean;
+      /** Reject when one of these ends just before the phrase. */
+      notBefore?: string[];
+      /** Reject when one of these starts just after the phrase. */
+      notAfter?: string[];
+      /** Require one of these anywhere in the note. */
+      near?: string[];
+      /** Reject when one of these appears anywhere in the note. */
+      notNear?: string[];
+      /** Credit this key instead when the phrase is negated. */
+      whenNegated?: string;
+    };
+
+export type Lexicon = Record<string, LexiconEntry[]>;
+
+type CompiledEntry = {
+  key: string;
   phrase: string;
-  fromTag: boolean;
-  tag?: string;
+  match: string[];
+  exact: boolean;
+  weight: number;
+  notBefore: string[][];
+  notAfter: string[][];
+  near: string[][];
+  notNear: string[][];
+  whenNegated?: string;
+};
+
+export type CompiledLexicon = {
+  keys: string[];
+  entries: CompiledEntry[];
+  entriesByFirstWord: Map<string, CompiledEntry[]>;
 };
 
 export type KeyScore = {
   key: string;
   score: number;
-  hits: PhraseHit[];
   sources: string[];
   longestPhrase: number;
   hasTagHit: boolean;
 };
 
-const TAG_BONUS = 10;
-const WORD_CHARACTER_PATTERN = /[a-z0-9]/;
+export type ScoreBoost = { key: string; weight: number; source: string };
 
-export function normalizeText(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/-/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+type Occurrence = {
+  entry: CompiledEntry;
+  segmentIndex: number;
+  start: number;
+  end: number;
+};
 
-export function buildSearchableText(parsed: ParsedNote): string {
-  const parts = [parsed.cleanText, ...parsed.tags].filter(Boolean);
-  return normalizeText(parts.join(" "));
-}
+const TAG_BONUS = 3;
+const NEGATION_REACH = 4;
+const NEGATION_CUES = new Set([
+  "hardly",
+  "neither",
+  "never",
+  "no",
+  "none",
+  "nor",
+  "not",
+  "nothing",
+  "without",
+  "zero",
+]);
+const NEGATION_PAIRS = new Map([
+  ["instead", "of"],
+  ["rather", "than"],
+]);
 
-function containsBoundedPhrase(text: string, phrase: string): boolean {
-  let startIndex = text.indexOf(phrase);
-
-  while (startIndex !== -1) {
-    const before = text[startIndex - 1];
-    const after = text[startIndex + phrase.length];
-    const startsAtBoundary = before === undefined || !WORD_CHARACTER_PATTERN.test(before);
-    const endsAtBoundary = after === undefined || !WORD_CHARACTER_PATTERN.test(after);
-
-    if (startsAtBoundary && endsAtBoundary) {
-      return true;
-    }
-
-    startIndex = text.indexOf(phrase, startIndex + 1);
-  }
-
-  return false;
-}
-
-function isNegatedOccurrence(text: string, startIndex: number): boolean {
-  const nearbyPrefix = text.slice(Math.max(0, startIndex - 72), startIndex);
-  const clausePrefix =
-    nearbyPrefix.split(/[.!?;:]|\b(?:but|however|although|yet)\b/).at(-1) ?? "";
-  const normalizedPrefix = clausePrefix
-    .replace(/[^a-z0-9'’\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-
-  if (!normalizedPrefix || /\bnot only\s*$/.test(normalizedPrefix)) {
-    return false;
-  }
-
-  return (
-    /\b(?:not|never|hardly)(?:\s+[a-z0-9'’]+){0,2}\s*$/.test(
-      normalizedPrefix
-    ) ||
-    /\bno longer(?:\s+[a-z0-9'’]+){0,3}\s*$/.test(normalizedPrefix) ||
-    /\bwithout(?:\s+[a-z0-9'’]+){0,2}\s*$/.test(normalizedPrefix) ||
-    /\b(?:isn't|isn’t|wasn't|wasn’t|weren't|weren’t|aren't|aren’t|cannot|can't|can’t|won't|won’t)(?:\s+[a-z0-9'’]+){0,2}\s*$/.test(
-      normalizedPrefix
-    )
+function phraseStems(phrase: string): string[] {
+  return tokenizeSegments(normalizeNoteText(phrase)).flatMap((segment) =>
+    segment.tokens.map((token) => token.stem)
   );
 }
 
-function containsUnnegatedBoundedPhrase(text: string, phrase: string): boolean {
-  let startIndex = text.indexOf(phrase);
-
-  while (startIndex !== -1) {
-    const before = text[startIndex - 1];
-    const after = text[startIndex + phrase.length];
-    const startsAtBoundary =
-      before === undefined || !WORD_CHARACTER_PATTERN.test(before);
-    const endsAtBoundary =
-      after === undefined || !WORD_CHARACTER_PATTERN.test(after);
-
-    if (
-      startsAtBoundary &&
-      endsAtBoundary &&
-      !isNegatedOccurrence(text, startIndex)
-    ) {
-      return true;
-    }
-
-    startIndex = text.indexOf(phrase, startIndex + 1);
-  }
-
-  return false;
+function phraseWords(phrase: string): string[] {
+  return tokenizeSegments(normalizeNoteText(phrase)).flatMap((segment) =>
+    segment.tokens.map((token) => token.text)
+  );
 }
 
-export function findPhraseHits(
-  searchable: string,
-  tags: string[],
-  phrases: string[]
-): PhraseHit[] {
-  const normalizedTags = tags.map((t) => normalizeText(t));
-  const hits: PhraseHit[] = [];
-
-  for (const phrase of phrases) {
-    const normalizedPhrase = normalizeText(phrase);
-    if (!normalizedPhrase) continue;
-
-    const matchingTag = normalizedTags.find(
-      (tag) => tag === normalizedPhrase || containsBoundedPhrase(tag, normalizedPhrase)
-    );
-
-    if (
-      matchingTag === undefined &&
-      !containsUnnegatedBoundedPhrase(searchable, normalizedPhrase)
-    ) {
-      continue;
-    }
-
-    hits.push({
-      phrase,
-      fromTag: matchingTag !== undefined,
-      tag: matchingTag,
-    });
-  }
-
-  return hits;
+function defaultWeight(wordCount: number): number {
+  return wordCount === 1 ? 1.5 : Math.min(1 + 0.75 * wordCount, 4);
 }
 
-export function scoreDictionary(
-  searchable: string,
-  tags: string[],
-  dictionary: Record<string, string[]>
-): KeyScore[] {
-  return Object.entries(dictionary).map(([key, phrases]) => {
-    const hits = findPhraseHits(searchable, tags, phrases);
-    let score = 0;
-    const sources: string[] = [];
-    let longestPhrase = 0;
-    let hasTagHit = false;
+function lookupKey(exact: boolean, word: string): string {
+  return `${exact ? "t" : "s"}:${word}`;
+}
 
-    for (const hit of hits) {
-      const phraseScore = normalizeText(hit.phrase).length;
-      score += phraseScore;
-      longestPhrase = Math.max(longestPhrase, phraseScore);
+export function compileLexicon(lexicon: Lexicon): CompiledLexicon {
+  const entries: CompiledEntry[] = [];
+  const entriesByFirstWord = new Map<string, CompiledEntry[]>();
 
-      if (hit.fromTag && hit.tag) {
-        score += TAG_BONUS;
-        hasTagHit = true;
-        const source = `tag:${hit.tag}`;
-        if (!sources.includes(source)) sources.push(source);
-      } else {
-        const source = `phrase:${hit.phrase}`;
-        if (!sources.includes(source)) sources.push(source);
-      }
+  for (const [key, rawEntries] of Object.entries(lexicon)) {
+    const seen = new Set<string>();
+
+    for (const rawEntry of rawEntries) {
+      const options = typeof rawEntry === "string" ? { phrase: rawEntry } : rawEntry;
+      const exact = options.exact ?? false;
+      const match = exact ? phraseWords(options.phrase) : phraseStems(options.phrase);
+      const identity = `${exact}:${match.join(" ")}`;
+      if (match.length === 0 || seen.has(identity)) continue;
+      seen.add(identity);
+
+      const entry: CompiledEntry = {
+        key,
+        phrase: options.phrase,
+        match,
+        exact,
+        weight: options.weight ?? defaultWeight(match.length),
+        notBefore: (options.notBefore ?? []).map(phraseStems),
+        notAfter: (options.notAfter ?? []).map(phraseStems),
+        near: (options.near ?? []).map(phraseStems),
+        notNear: (options.notNear ?? []).map(phraseStems),
+        whenNegated: options.whenNegated,
+      };
+      entries.push(entry);
+
+      const lookup = lookupKey(exact, match[0]);
+      entriesByFirstWord.set(lookup, [
+        ...(entriesByFirstWord.get(lookup) ?? []),
+        entry,
+      ]);
     }
+  }
 
-    return { key, score, hits, sources, longestPhrase, hasTagHit };
+  return { keys: Object.keys(lexicon), entries, entriesByFirstWord };
+}
+
+function matchesAt(
+  tokens: NoteToken[],
+  start: number,
+  words: string[],
+  exact = false
+): boolean {
+  if (start < 0 || start + words.length > tokens.length) return false;
+  return words.every((word, offset) => {
+    const token = tokens[start + offset];
+    return (exact ? token.text : token.stem) === word;
   });
 }
 
-function deriveConfidence(
-  score: KeyScore,
-  isFallback: boolean
-): Confidence {
-  if (isFallback) return "low";
-  if (score.score === 0) return "low";
-  if (
-    score.hasTagHit ||
-    score.hits.length >= 2 ||
-    score.longestPhrase >= 15
-  ) {
-    return "high";
+function containsPhrase(analysis: NoteAnalysis, stems: string[]): boolean {
+  return analysis.segments.some(({ tokens }) =>
+    tokens.some((_token, index) => matchesAt(tokens, index, stems))
+  );
+}
+
+function passesGuards(
+  analysis: NoteAnalysis,
+  occurrence: Occurrence
+): boolean {
+  const { entry, start, end } = occurrence;
+  const { tokens } = analysis.segments[occurrence.segmentIndex];
+
+  const blockedBefore = entry.notBefore.some((stems) =>
+    [start - stems.length, start - stems.length - 1].some((position) =>
+      matchesAt(tokens, position, stems)
+    )
+  );
+  const blockedAfter = entry.notAfter.some(
+    (stems) => matchesAt(tokens, end, stems) || matchesAt(tokens, end + 1, stems)
+  );
+  const missingNear =
+    entry.near.length > 0 &&
+    !entry.near.some((stems) => containsPhrase(analysis, stems));
+  const blockedNear = entry.notNear.some((stems) =>
+    containsPhrase(analysis, stems)
+  );
+
+  return !blockedBefore && !blockedAfter && !missingNear && !blockedNear;
+}
+
+/**
+ * A cue negates a phrase starting within a few words after it, inside the
+ * same clause. "and" ends the scope so "not loud and refused" keeps "refused".
+ */
+function isNegated(tokens: NoteToken[], start: number): boolean {
+  for (let index = start - 1; index >= Math.max(0, start - NEGATION_REACH); index -= 1) {
+    const word = tokens[index].text;
+    if (word === "and") return false;
+    if (NEGATION_CUES.has(word)) {
+      return !(word === "not" && tokens[index + 1]?.text === "only");
+    }
+    const pairedWord = NEGATION_PAIRS.get(word);
+    if (pairedWord && index + 1 < start && tokens[index + 1].text === pairedWord) {
+      return true;
+    }
   }
-  if (score.hits.length === 1) return "medium";
+  return false;
+}
+
+function findOccurrences(
+  analysis: NoteAnalysis,
+  lexicon: CompiledLexicon
+): Occurrence[] {
+  const occurrences: Occurrence[] = [];
+
+  analysis.segments.forEach(({ tokens }, segmentIndex) => {
+    tokens.forEach((token, start) => {
+      const candidates = [
+        ...(lexicon.entriesByFirstWord.get(lookupKey(false, token.stem)) ?? []),
+        ...(lexicon.entriesByFirstWord.get(lookupKey(true, token.text)) ?? []),
+      ];
+      for (const entry of candidates) {
+        if (!matchesAt(tokens, start, entry.match, entry.exact)) continue;
+        const occurrence = {
+          entry,
+          segmentIndex,
+          start,
+          end: start + entry.match.length,
+        };
+        if (passesGuards(analysis, occurrence)) occurrences.push(occurrence);
+      }
+    });
+  });
+
+  // The longest phrase wins: "peer review" is not also "peer".
+  return occurrences.filter(
+    (occurrence) =>
+      !occurrences.some(
+        (other) =>
+          other !== occurrence &&
+          other.segmentIndex === occurrence.segmentIndex &&
+          other.start <= occurrence.start &&
+          other.end >= occurrence.end &&
+          other.end - other.start > occurrence.end - occurrence.start
+      )
+  );
+}
+
+export function scoreLexicon(
+  analysis: NoteAnalysis,
+  lexicon: CompiledLexicon,
+  boosts: ScoreBoost[] = []
+): KeyScore[] {
+  const scores = new Map<string, KeyScore>(
+    lexicon.keys.map((key) => [
+      key,
+      { key, score: 0, sources: [], longestPhrase: 0, hasTagHit: false },
+    ])
+  );
+  const credited = new Map<string, { entry: CompiledEntry; tag?: string }>();
+
+  for (const occurrence of findOccurrences(analysis, lexicon)) {
+    const segment = analysis.segments[occurrence.segmentIndex];
+    const negated = isNegated(segment.tokens, occurrence.start);
+    const key = negated ? occurrence.entry.whenNegated : occurrence.entry.key;
+    if (!key || !scores.has(key)) continue;
+
+    const creditId = `${key}\u0000${occurrence.entry.phrase}`;
+    const existing = credited.get(creditId);
+    credited.set(creditId, {
+      entry: occurrence.entry,
+      tag: existing?.tag ?? (segment.fromTag ? segment.tag : undefined),
+    });
+  }
+
+  for (const [creditId, { entry, tag }] of credited) {
+    const score = scores.get(creditId.split("\u0000")[0]);
+    if (!score) continue;
+
+    score.score += entry.weight + (tag ? TAG_BONUS : 0);
+    score.longestPhrase = Math.max(score.longestPhrase, entry.match.length);
+    score.hasTagHit ||= tag !== undefined;
+    const source = tag ? `tag:${tag}` : `phrase:${entry.phrase}`;
+    if (!score.sources.includes(source)) score.sources.push(source);
+  }
+
+  for (const boost of boosts) {
+    const score = scores.get(boost.key);
+    if (!score) continue;
+    score.score += boost.weight;
+    if (!score.sources.includes(boost.source)) score.sources.push(boost.source);
+  }
+
+  return [...scores.values()];
+}
+
+function compareScores(keys: string[]) {
+  return (a: KeyScore, b: KeyScore): number => {
+    if (b.score !== a.score) return b.score - a.score;
+    if (b.longestPhrase !== a.longestPhrase) {
+      return b.longestPhrase - a.longestPhrase;
+    }
+    return keys.indexOf(a.key) - keys.indexOf(b.key);
+  };
+}
+
+/** Confidence comes from how clearly the winner beats the runner-up. */
+function marginConfidence(winner: KeyScore, runnerUp?: KeyScore): Confidence {
+  const margin = winner.score - (runnerUp?.score ?? 0);
+  if (margin >= 3 || (winner.hasTagHit && margin >= 1)) return "high";
+  if (margin >= 1) return "medium";
   return "low";
 }
 
-function compareScores(a: KeyScore, b: KeyScore): number {
-  if (b.score !== a.score) return b.score - a.score;
-  if (b.longestPhrase !== a.longestPhrase) {
-    return b.longestPhrase - a.longestPhrase;
-  }
-  return a.key.localeCompare(b.key);
+function absoluteConfidence(score: KeyScore): Confidence {
+  if (score.score >= 3) return "high";
+  if (score.score >= 1.5) return "medium";
+  return "low";
 }
 
 export function unclearResult(): MatchResult {
@@ -198,54 +324,53 @@ export function notApplicableResult(): MatchResult {
   return { value: "not_applicable", confidence: "high", sources: [] };
 }
 
-export function scoreToMatchResult(score: KeyScore, isFallback = false): MatchResult {
-  return {
-    value: score.key,
-    confidence: deriveConfidence(score, isFallback),
-    sources: score.sources,
-  };
-}
-
 export function bestMatch(
   scores: KeyScore[],
+  keys: string[],
   fallbackKey?: string
 ): MatchResult {
-  const withHits = scores.filter((s) => s.score > 0);
-  if (withHits.length > 0) {
-    const winner = [...withHits].sort(compareScores)[0];
-    return scoreToMatchResult(winner, false);
+  const ranked = scores.filter((s) => s.score > 0).sort(compareScores(keys));
+  const [winner, runnerUp] = ranked;
+
+  if (winner) {
+    return {
+      value: winner.key,
+      confidence: marginConfidence(winner, runnerUp),
+      sources: winner.sources,
+    };
   }
 
   if (fallbackKey) {
-    const fallback = scores.find((s) => s.key === fallbackKey);
-    if (fallback) return scoreToMatchResult(fallback, true);
+    return { value: fallbackKey, confidence: "low", sources: [] };
   }
 
   return unclearResult();
 }
 
-export function allMatches(scores: KeyScore[], minScore = 1): MatchResult[] {
-  return scores
-    .filter((s) => s.score >= minScore)
-    .sort(compareScores)
-    .map((s) => scoreToMatchResult(s, false));
-}
-
-export function matchFromDictionary(
-  parsed: ParsedNote,
-  dictionary: Record<string, string[]>,
-  fallbackKey?: string
+export function matchLexicon(
+  analysis: NoteAnalysis,
+  lexicon: CompiledLexicon,
+  options: { fallbackKey?: string; boosts?: ScoreBoost[] } = {}
 ): MatchResult {
-  const searchable = buildSearchableText(parsed);
-  const scores = scoreDictionary(searchable, parsed.tags, dictionary);
-  return bestMatch(scores, fallbackKey);
+  return bestMatch(
+    scoreLexicon(analysis, lexicon, options.boosts),
+    lexicon.keys,
+    options.fallbackKey
+  );
 }
 
-export function matchAllFromDictionary(
-  parsed: ParsedNote,
-  dictionary: Record<string, string[]>
+/** Multi-value fields list every key with at least one full-strength cue. */
+export function matchAllLexicon(
+  analysis: NoteAnalysis,
+  lexicon: CompiledLexicon,
+  boosts: ScoreBoost[] = []
 ): MatchResult[] {
-  const searchable = buildSearchableText(parsed);
-  const scores = scoreDictionary(searchable, parsed.tags, dictionary);
-  return allMatches(scores);
+  return scoreLexicon(analysis, lexicon, boosts)
+    .filter((s) => s.score >= 1)
+    .sort(compareScores(lexicon.keys))
+    .map((s) => ({
+      value: s.key,
+      confidence: absoluteConfidence(s),
+      sources: s.sources,
+    }));
 }

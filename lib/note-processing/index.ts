@@ -1,6 +1,8 @@
 export type {
   Confidence,
+  DataPoint,
   MatchResult,
+  NoteAnalysis,
   NoteDraft,
   NoteFieldKey,
   ParsedNote,
@@ -13,6 +15,7 @@ export {
 } from "./field-applicability";
 export { notApplicableResult } from "./matcher-utils";
 
+export { analyzeNote } from "./analyze-note";
 export { buildNoteDraft } from "./build-note-draft";
 export { draftToDisplay } from "./draft-to-display";
 export type { DraftDisplay } from "./draft-to-display";

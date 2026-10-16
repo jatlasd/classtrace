@@ -1,7 +1,7 @@
-import { matchFromDictionary } from "./matcher-utils";
-import type { MatchResult, ParsedNote } from "./types";
+import { compileLexicon, matchLexicon } from "./matcher-utils";
+import type { MatchResult, NoteAnalysis } from "./types";
 
-const EVIDENCE_QUALITY_PHRASES: Record<string, string[]> = {
+const EVIDENCE_QUALITY_LEXICON = compileLexicon({
   low_detail: ["struggling", "bad day", "did well", "difficulty"],
   specific_observation: ["because", "when", "after", "during"],
   contains_support: [
@@ -19,14 +19,17 @@ const EVIDENCE_QUALITY_PHRASES: Record<string, string[]> = {
     "improved",
     "correct",
   ],
-  contains_data_point: ["%", "/", "out of", "correct", "score", "accuracy"],
+  contains_data_point: ["out of", "correct", "score", "accuracy"],
   needs_more_detail: [],
-};
+});
 
-export function matchEvidenceQuality(parsed: ParsedNote): MatchResult {
-  return matchFromDictionary(
-    parsed,
-    EVIDENCE_QUALITY_PHRASES,
-    "needs_more_detail"
-  );
+export function matchEvidenceQuality(analysis: NoteAnalysis): MatchResult {
+  return matchLexicon(analysis, EVIDENCE_QUALITY_LEXICON, {
+    fallbackKey: "needs_more_detail",
+    boosts: analysis.dataPoints.map((point) => ({
+      key: "contains_data_point",
+      weight: 3,
+      source: `data:${point.kind}`,
+    })),
+  });
 }

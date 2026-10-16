@@ -1,7 +1,7 @@
-import { matchFromDictionary } from "./matcher-utils";
-import type { MatchResult, ParsedNote } from "./types";
+import { compileLexicon, matchLexicon } from "./matcher-utils";
+import type { MatchResult, NoteAnalysis } from "./types";
 
-const SKILL_PHRASES: Record<string, string[]> = {
+const SKILL_LEXICON = compileLexicon({
   multiplying_fractions: [
     "multiplying fractions",
     "multiply fractions",
@@ -52,8 +52,8 @@ const SKILL_PHRASES: Record<string, string[]> = {
     "real world problem",
     "application problem",
   ],
-};
+});
 
-export function matchSkill(parsed: ParsedNote): MatchResult {
-  return matchFromDictionary(parsed, SKILL_PHRASES);
+export function matchSkill(analysis: NoteAnalysis): MatchResult {
+  return matchLexicon(analysis, SKILL_LEXICON);
 }

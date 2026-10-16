@@ -1,7 +1,8 @@
-import { matchFromDictionary } from "./matcher-utils";
-import type { MatchResult, ParsedNote } from "./types";
+import { isBehaviorCount } from "./extract-data-points";
+import { compileLexicon, matchLexicon, type ScoreBoost } from "./matcher-utils";
+import type { MatchResult, NoteAnalysis } from "./types";
 
-const NOTE_TYPE_PHRASES: Record<string, string[]> = {
+const NOTE_TYPE_LEXICON = compileLexicon({
   academic_check_in: [
     "checkin",
     "check-in",
@@ -55,8 +56,36 @@ const NOTE_TYPE_PHRASES: Record<string, string[]> = {
     "baseline",
   ],
   general_observation: [],
-};
+});
 
-export function matchNoteType(parsed: ParsedNote): MatchResult {
-  return matchFromDictionary(parsed, NOTE_TYPE_PHRASES, "general_observation");
+function dataBoosts({ dataPoints }: NoteAnalysis): ScoreBoost[] {
+  const boosts: ScoreBoost[] = [];
+  const hasProgressData = dataPoints.some(
+    (point) =>
+      point.kind === "rate" ||
+      point.kind === "trend" ||
+      (point.kind === "ratio" && point.trials)
+  );
+  const hasScore = dataPoints.some(
+    (point) =>
+      point.kind === "percent" || (point.kind === "ratio" && !point.trials)
+  );
+
+  if (hasProgressData) {
+    boosts.push({ key: "progress_monitoring", weight: 2, source: "data:progress" });
+  } else if (hasScore) {
+    boosts.push({ key: "assessment_observation", weight: 2, source: "data:score" });
+  }
+  if (dataPoints.some((point) => isBehaviorCount(point, 2))) {
+    boosts.push({ key: "behavior_observation", weight: 1.5, source: "data:count" });
+  }
+
+  return boosts;
+}
+
+export function matchNoteType(analysis: NoteAnalysis): MatchResult {
+  return matchLexicon(analysis, NOTE_TYPE_LEXICON, {
+    fallbackKey: "general_observation",
+    boosts: dataBoosts(analysis),
+  });
 }

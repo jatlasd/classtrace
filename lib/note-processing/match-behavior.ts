@@ -1,7 +1,7 @@
-import { matchAllFromDictionary } from "./matcher-utils";
-import type { MatchResult, ParsedNote } from "./types";
+import { compileLexicon, matchAllLexicon } from "./matcher-utils";
+import type { MatchResult, NoteAnalysis } from "./types";
 
-const BEHAVIOR_PHRASES: Record<string, string[]> = {
+const BEHAVIOR_LEXICON = compileLexicon({
   off_task: ["off task", "not focused", "distracted", "talking"],
   refusal: ["refused", "would not", "wouldn't", "declined to work"],
   shutdown: ["shut down", "head down", "wouldn't respond", "silent"],
@@ -22,8 +22,8 @@ const BEHAVIOR_PHRASES: Record<string, string[]> = {
   attention: ["attention", "focus", "distracted"],
   participation: ["participated", "shared", "answered", "engaged"],
   avoidance: ["avoided", "asked to leave", "bathroom", "nurse"],
-};
+});
 
-export function matchBehavior(parsed: ParsedNote): MatchResult[] {
-  return matchAllFromDictionary(parsed, BEHAVIOR_PHRASES);
+export function matchBehavior(analysis: NoteAnalysis): MatchResult[] {
+  return matchAllLexicon(analysis, BEHAVIOR_LEXICON);
 }

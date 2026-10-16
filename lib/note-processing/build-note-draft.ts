@@ -1,3 +1,4 @@
+import { analyzeNote } from "./analyze-note";
 import { matchBehavior } from "./match-behavior";
 import { matchCommunication } from "./match-communication";
 import { matchContext } from "./match-context";
@@ -68,31 +69,32 @@ function computeNeedsTeacherValidation(
 
 export function buildNoteDraft(rawNote: string): NoteDraft {
   const parsed = parseRawNote(rawNote);
+  const analysis = analyzeNote(parsed);
 
-  const noteType = matchNoteType(parsed);
-  const domain = matchDomain(parsed);
+  const noteType = matchNoteType(analysis);
+  const domain = matchDomain(analysis);
   const applicable = getApplicableFields(noteType, domain);
 
   const skill = isFieldApplicable("skill", applicable)
-    ? matchSkill(parsed)
+    ? matchSkill(analysis)
     : notApplicableResult();
   const performance = isFieldApplicable("performance", applicable)
-    ? matchPerformance(parsed)
+    ? matchPerformance(analysis)
     : notApplicableResult();
-  const context = matchContext(parsed);
+  const context = matchContext(analysis);
   const supports = isFieldApplicable("supports", applicable)
-    ? matchSupports(parsed)
+    ? matchSupports(analysis)
     : [];
   const behavior = isFieldApplicable("behavior", applicable)
-    ? matchBehavior(parsed)
+    ? matchBehavior(analysis)
     : [];
   const communication = isFieldApplicable("communication", applicable)
-    ? matchCommunication(parsed)
+    ? matchCommunication(analysis)
     : notApplicableResult();
   const severity = isFieldApplicable("severity", applicable)
-    ? matchSeverity(parsed)
+    ? matchSeverity(analysis)
     : notApplicableResult();
-  const evidenceQuality = matchEvidenceQuality(parsed);
+  const evidenceQuality = matchEvidenceQuality(analysis);
 
   const suggestedFollowUps = buildSuggestedFollowUps(
     applicable,
