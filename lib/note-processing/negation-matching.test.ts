@@ -28,9 +28,17 @@ describe("negated phrase matching", () => {
     ).not.toContain("disruption");
     expect(
       matchPerformance(
-        analyze("@Mary is no longer struggling with fractions")
+        analyze("@Mary is not struggling with fractions")
       ).value
     ).toBe("unclear");
+  });
+
+  it("reads 'no longer struggling' as change rather than plain negation", () => {
+    expect(
+      matchPerformance(
+        analyze("@Mary is no longer struggling with fractions")
+      ).value
+    ).toBe("improving");
   });
 
   it("does not let an earlier negation hide a later positive clause", () => {

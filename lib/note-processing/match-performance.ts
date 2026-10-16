@@ -2,6 +2,8 @@ import { scorePercentages } from "./extract-data-points";
 import { compileLexicon, matchLexicon } from "./matcher-utils";
 import type { MatchResult, NoteAnalysis } from "./types";
 
+const PERSISTING = ["still"];
+
 export const PERFORMANCE_LEXICON = compileLexicon({
   struggling: [
     "struggling",
@@ -15,6 +17,7 @@ export const PERFORMANCE_LEXICON = compileLexicon({
     { phrase: "stuck", weight: 1 },
     "not understand",
     "needs more practice",
+    "worse than",
     { phrase: "behind", weight: 1 },
     "unorganized",
     "disorganized",
@@ -35,7 +38,23 @@ export const PERFORMANCE_LEXICON = compileLexicon({
     "needed less help",
     "making progress",
     { phrase: "increased", weight: 1 },
-    "better than",
+    // Change over time, unless a problem persists: "fewer stops, still skipping".
+    { phrase: "better than", notNear: PERSISTING },
+    { phrase: "finally", weight: 1, notNear: PERSISTING },
+    { phrase: "now able to", notNear: PERSISTING },
+    { phrase: "can now", notNear: PERSISTING },
+    { phrase: "no longer needs", notNear: PERSISTING },
+    "no longer struggling",
+    { phrase: "fewer errors", notNear: PERSISTING },
+    { phrase: "fewer mistakes", notNear: PERSISTING },
+    { phrase: "fewer stops", notNear: PERSISTING },
+    { phrase: "fewer reminders", notNear: PERSISTING },
+    { phrase: "fewer prompts", notNear: PERSISTING },
+    { phrase: "less help", notNear: PERSISTING },
+    { phrase: "less prompting", notNear: PERSISTING },
+    { phrase: "less support", notNear: PERSISTING },
+    "improvement",
+    "getting the hang of",
   ],
   independent: [
     "independent",
@@ -122,6 +141,7 @@ export const PERFORMANCE_LEXICON = compileLexicon({
     "avoided",
     "put head down",
     "shut down",
+    "gave up",
   ],
 });
 

@@ -63,7 +63,7 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
     },
     {
       note: "@Eli is no longer struggling with integers #math",
-      expect: { performance: null },
+      expect: { performance: "improving" },
     },
     {
       note: "@Tessa was not only disruptive but also loud #behavior",
@@ -706,6 +706,44 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
     {
       note: "@Owen refused the worksheet even with a visual schedule #behavior",
       expect: { evidenceType: "Behavior observation", performance: null },
+    },
+  ],
+  changeOverTime: [
+    {
+      note: "@Lena is finally able to explain her fraction steps",
+      expect: { evidenceType: "Progress monitoring", performance: "improving" },
+    },
+    {
+      note: "@Tessa's reading fluency is better than last week",
+      expect: {
+        evidenceType: "Progress monitoring",
+        topic: "fluency",
+        performance: "improving",
+      },
+    },
+    {
+      note: "@Caleb no longer needs the multiplication chart",
+      expect: { performance: "improving" },
+    },
+    {
+      note: "@Nina can now add fractions with unlike denominators",
+      expect: { topic: "adding fractions", performance: "improving" },
+    },
+    {
+      note: "@Jonah did worse than last week on the spelling quiz",
+      expect: { evidenceType: "Progress monitoring", performance: "struggling" },
+    },
+    {
+      note: "@Jonah made fewer errors on the fractions quiz but still mixes up denominators",
+      expect: { performance: "incorrect" },
+    },
+    {
+      note: "@Eli finally gave up on the math page",
+      expect: { performance: "refused or avoided" },
+    },
+    {
+      note: "@Rowan kept lining up the numbers from the left in subtraction",
+      expect: { topic: "subtraction", performance: null },
     },
   ],
   teacherAsActor: [

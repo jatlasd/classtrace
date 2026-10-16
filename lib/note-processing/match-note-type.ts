@@ -179,6 +179,16 @@ export const NOTE_TYPE_LEXICON = compileLexicon({
     "aimsweb",
     "running record",
     "data collection",
+    // Comparison over time.
+    "than last week",
+    "than last time",
+    "since last week",
+    "as last week",
+    "compared to last",
+    "finally able",
+    "better than",
+    "now able to",
+    "no longer needs",
   ],
   general_observation: [],
 });
