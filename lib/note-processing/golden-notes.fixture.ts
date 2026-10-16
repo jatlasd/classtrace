@@ -708,6 +708,44 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
       expect: { evidenceType: "Behavior observation", performance: null },
     },
   ],
+  teacherAsActor: [
+    {
+      note: "@Owen finished the fractions page after I highlighted the key steps",
+      expect: { performance: "needed support" },
+    },
+    {
+      note: "@Tessa solved the equation once we went over the first step",
+      expect: { performance: "needed support" },
+    },
+    {
+      note: "@Nina read the passage with me",
+      expect: { topic: "reading", performance: "needed support" },
+    },
+    {
+      note: "@Caleb finished the paragraph after I had to remind him twice",
+      expect: { performance: "needed support" },
+    },
+    {
+      note: "@Mary solved the equations. I noticed she checked her own work",
+      expect: { performance: null },
+    },
+    {
+      note: "@Jeff worked together with a partner on the fractions page",
+      expect: { performance: null },
+    },
+    {
+      note: "@Iris did not need me to point to the steps on the decimal page",
+      expect: { performance: null },
+    },
+    {
+      note: "@Rowan argued with me about the math assignment",
+      expect: { evidenceType: "Behavior observation", performance: null },
+    },
+    {
+      note: "@Lena wrote half the essay before time ran out",
+      expect: { performance: "incomplete" },
+    },
+  ],
   activityNotSupport: [
     {
       note: "@Mary read a big chunk of the chapter on her own",

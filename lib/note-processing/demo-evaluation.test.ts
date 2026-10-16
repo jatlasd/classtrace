@@ -19,8 +19,8 @@ const FLOORS = {
   evidenceTypeCorrect: 54,
   topicCorrect: 6,
   topicPrecision: 0.16,
-  performanceCorrect: 9,
-  performancePrecision: 0.69,
+  performanceCorrect: 12,
+  performancePrecision: 0.75,
   behaviorCorrect: 5,
   behaviorPrecision: 0.38,
 };

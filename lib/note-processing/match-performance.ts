@@ -103,6 +103,8 @@ export const PERFORMANCE_LEXICON = compileLexicon({
     "partially completed",
     "half done",
     "ran out of time",
+    "time was up",
+    "time ran out",
     "did not get to",
     "needs to finish",
     "unable to finish",
