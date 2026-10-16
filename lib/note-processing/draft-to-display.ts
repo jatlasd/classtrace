@@ -5,7 +5,7 @@ import {
 import { resolveStudentMentionsFromRoster } from "@/lib/students/roster-display-bridge";
 import type { CaptureRosterStudent } from "@/lib/students/resolve-capture-students";
 import { getSavedEvidenceClassificationByParserKey } from "@/lib/evidence/evidence-classifications";
-import { isFieldApplicable } from "./field-applicability";
+import { ACADEMIC_DOMAINS, isFieldApplicable } from "./field-applicability";
 import { buildEvidenceNotePrefill } from "./build-evidence-note-prefill";
 import type { MatchResult, NoteDraft } from "./types";
 
@@ -59,7 +59,7 @@ function resolveTopic(draft: NoteDraft): string | undefined {
     return formatValue(draft.skill.value);
   }
 
-  if (isConfidentMatch(draft.domain)) {
+  if (isConfidentMatch(draft.domain) && ACADEMIC_DOMAINS.has(draft.domain.value)) {
     return formatValue(draft.domain.value);
   }
 

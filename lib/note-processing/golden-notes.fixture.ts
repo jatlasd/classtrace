@@ -7,6 +7,7 @@ export type GoldenNote = {
   note: string;
   expect: {
     evidenceType?: string;
+    domain?: string;
     topic?: string | null;
     performance?: string | null;
     behavior?: string[];
@@ -454,7 +455,7 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
     {
       note: "@Caleb eloped from the classroom, admin notified",
       expect: {
-        topic: "behavior social emotional",
+        domain: "behavior_social_emotional", topic: null,
         behavior: ["elopement"],
         severity: "safety_related",
       },
@@ -518,15 +519,15 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
   executiveFunctioning: [
     {
       note: "@Jeremy forgot his homework again",
-      expect: { topic: "executive functioning", behavior: ["organization"] },
+      expect: { domain: "executive_functioning", topic: null, behavior: ["organization"] },
     },
     {
       note: "@Owen lost his planner and has missing assignments",
-      expect: { topic: "executive functioning" },
+      expect: { domain: "executive_functioning", topic: null },
     },
     {
       note: "@Nina had trouble following multi-step directions",
-      expect: { topic: "executive functioning" },
+      expect: { domain: "executive_functioning", topic: null },
     },
     {
       note: "@Caleb got started right away",
@@ -534,11 +535,11 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
     },
     {
       note: "@Lena wasn't able to focus",
-      expect: { topic: "executive functioning", behavior: ["off task"] },
+      expect: { domain: "executive_functioning", topic: null, behavior: ["off task"] },
     },
     {
       note: "@Stacy needs a checklist to stay organized",
-      expect: { topic: "executive functioning" },
+      expect: { domain: "executive_functioning", topic: null },
     },
     {
       note: "@Jeremy did not turn in homework all week",
@@ -657,7 +658,7 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
     },
     {
       note: "@Owen organized his binder and planner",
-      expect: { topic: "executive functioning", performance: null },
+      expect: { domain: "executive_functioning", topic: null, performance: null },
     },
     {
       note: "@Mary gave a weak excuse for the missing work",
@@ -704,7 +705,7 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
     },
     {
       note: "@Stacy needs the book, left it at home",
-      expect: { topic: "executive functioning", behavior: ["organization"] },
+      expect: { domain: "executive_functioning", topic: null, behavior: ["organization"] },
     },
     {
       note: "@Nina read a chapter book",

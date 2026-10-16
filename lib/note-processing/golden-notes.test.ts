@@ -34,6 +34,9 @@ describe.each(Object.entries(GOLDEN_NOTES))("golden notes: %s", (_group, rows) =
     if (expected.evidenceType !== undefined) {
       expect(display.evidenceType).toBe(expected.evidenceType);
     }
+    if (expected.domain !== undefined) {
+      expect(draft.domain.value).toBe(expected.domain);
+    }
     if (expected.topic !== undefined) {
       expect(display.topic).toBe(expected.topic ?? undefined);
     }

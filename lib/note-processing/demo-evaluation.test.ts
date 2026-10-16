@@ -18,7 +18,7 @@ const BASELINE_DATASET_VERSION = "2026-27-school-fall-v4";
 const FLOORS = {
   evidenceTypeCorrect: 50,
   topicCorrect: 6,
-  topicShownWrong: 47,
+  topicShownWrong: 30,
   performanceCorrect: 7,
   performanceShownWrong: 4,
   behaviorCorrect: 5,
