@@ -708,6 +708,40 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
       expect: { evidenceType: "Behavior observation", performance: null },
     },
   ],
+  activityNotSupport: [
+    {
+      note: "@Mary read a big chunk of the chapter on her own",
+      expect: { evidenceType: "General observation", supports: [] },
+    },
+    {
+      note: "@Mary chunked her essay into three parts with me",
+      expect: { evidenceType: "Accommodation log" },
+    },
+    {
+      note: "@Jonah loved the class read aloud today",
+      expect: { evidenceType: "General observation", supports: [] },
+    },
+    {
+      note: "@Eli listened quietly during the read aloud",
+      expect: { evidenceType: "General observation" },
+    },
+    {
+      note: "@Stacy quizzed herself on the spelling words",
+      expect: { evidenceType: "Academic check-in", context: "unclear" },
+    },
+    {
+      note: "@Stacy took the spelling quiz",
+      expect: { evidenceType: "Assessment observation", context: "quiz" },
+    },
+    {
+      note: "@Jeff finished his test corrections for fractions",
+      expect: { evidenceType: "Academic check-in", context: "unclear" },
+    },
+    {
+      note: "@Iris talked through her answer before writing it down",
+      expect: { evidenceType: "Academic check-in", behavior: [] },
+    },
+  ],
   incompleteWork: [
     {
       note: "@Rowan started the science sheet, got through three questions. needs the book to finish and left it in the other room",

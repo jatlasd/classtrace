@@ -16,13 +16,13 @@ import { draftToDisplay } from "./draft-to-display";
 const BASELINE_DATASET_VERSION = "2026-27-school-fall-v4";
 
 const FLOORS = {
-  evidenceTypeCorrect: 50,
+  evidenceTypeCorrect: 54,
   topicCorrect: 6,
   topicPrecision: 0.16,
   performanceCorrect: 9,
   performancePrecision: 0.69,
   behaviorCorrect: 5,
-  behaviorPrecision: 0.35,
+  behaviorPrecision: 0.38,
 };
 
 type Metrics = {

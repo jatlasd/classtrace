@@ -1,5 +1,21 @@
-import { compileLexicon, matchLexicon, type Lexicon } from "./matcher-utils";
+import {
+  compileLexicon,
+  matchLexicon,
+  type Lexicon,
+  type LexiconEntry,
+} from "./matcher-utils";
 import type { MatchResult, NoteAnalysis } from "./types";
+
+/** Studying alone ("quiz herself") and fixing a returned quiz are not the quiz. */
+export const QUIZ_EVENT: LexiconEntry = {
+  phrase: "quiz",
+  notAfter: ["herself", "himself", "themselves", "each other", "corrections"],
+};
+
+export const TEST_EVENT: LexiconEntry = {
+  phrase: "test",
+  notAfter: ["corrections"],
+};
 
 const CONTEXT_PHRASES: Lexicon = {
   review: [{ phrase: "review", notBefore: ["peer"] }, "spiral review", "mixed review", "test review", "study guide"],
@@ -30,8 +46,8 @@ const CONTEXT_PHRASES: Lexicon = {
   ],
   centers: ["centers", "stations", "rotation"],
   partner_work: ["partner work", "group work", "turn and talk", "partners"],
-  quiz: ["quiz"],
-  test: ["test", "unit test", "benchmark", "assessment"],
+  quiz: [QUIZ_EVENT],
+  test: [TEST_EVENT, "unit test", "benchmark", "assessment"],
   exit_ticket: ["exit ticket", "exit slip"],
   classwork: ["classwork", "assignment", "class work"],
   homework: ["homework", "home work"],

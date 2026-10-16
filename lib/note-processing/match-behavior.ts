@@ -11,17 +11,20 @@ export const PHYSICAL_HIT: LexiconEntry = {
   notAfter: ["target", "goal", "benchmark", "mark", "ground", "books"],
 };
 
+/** "talked through the answer" and "talking about the story" are not off task. */
+export const OFF_TASK_TALKING: LexiconEntry = {
+  phrase: "talking",
+  weight: 1,
+  notAfter: ["about", "with partner", "to partner", "through"],
+};
+
 export const BEHAVIOR_LEXICON = compileLexicon({
   off_task: [
     "off task",
     "not focused",
     "not focus",
     "distracted",
-    {
-      phrase: "talking",
-      weight: 1,
-      notAfter: ["about", "with partner", "to partner", "through"],
-    },
+    OFF_TASK_TALKING,
     "playing around",
     "wandering",
     "out of seat",

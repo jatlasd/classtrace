@@ -1,5 +1,15 @@
-import { compileLexicon, matchAllLexicon } from "./matcher-utils";
+import {
+  compileLexicon,
+  matchAllLexicon,
+  type LexiconEntry,
+} from "./matcher-utils";
 import type { MatchResult, NoteAnalysis } from "./types";
+
+/** "during the read aloud" names a class activity, not a support given. */
+export const READ_ALOUD_SUPPORT: LexiconEntry = {
+  phrase: "read aloud",
+  notBefore: ["during", "of", "class", "this", "chapter", "after", "before"],
+};
 
 export const SUPPORTS_LEXICON = compileLexicon({
   prompting: [
@@ -39,7 +49,7 @@ export const SUPPORTS_LEXICON = compileLexicon({
     "fraction tiles",
   ],
   read_aloud: [
-    "read aloud",
+    READ_ALOUD_SUPPORT,
     "read directions",
     "read directions aloud",
     "read test aloud",
@@ -48,8 +58,9 @@ export const SUPPORTS_LEXICON = compileLexicon({
     "audiobook",
   ],
   chunking: [
-    "chunked",
-    "chunking",
+    // Exact: the stem is the noun "chunk", as in "a chunk of the passage".
+    { phrase: "chunked", exact: true },
+    { phrase: "chunking", exact: true },
     "one at a time",
     "broke down",
     "smaller steps",

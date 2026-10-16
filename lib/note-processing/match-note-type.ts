@@ -1,6 +1,8 @@
-import { PHYSICAL_HIT } from "./match-behavior";
 import { isBehaviorCount } from "./extract-data-points";
 import { ACADEMIC_DOMAINS } from "./field-applicability";
+import { OFF_TASK_TALKING, PHYSICAL_HIT } from "./match-behavior";
+import { QUIZ_EVENT, TEST_EVENT } from "./match-context";
+import { READ_ALOUD_SUPPORT } from "./match-supports";
 import { compileLexicon, matchLexicon, type ScoreBoost } from "./matcher-utils";
 import type { MatchResult, NoteAnalysis } from "./types";
 
@@ -36,7 +38,7 @@ export const NOTE_TYPE_LEXICON = compileLexicon({
     "redirection",
     "calling out",
     "called out",
-    { phrase: "talking", weight: 1 },
+    OFF_TASK_TALKING,
     "distracted",
     "defiant",
     PHYSICAL_HIT,
@@ -113,13 +115,13 @@ export const NOTE_TYPE_LEXICON = compileLexicon({
     { phrase: "family", weight: 1 },
   ],
   accommodation_log: [
-    "read aloud",
+    READ_ALOUD_SUPPORT,
     "read directions aloud",
     "read test aloud",
     "extended time",
     { phrase: "break", notAfter: ["down", "apart", "into", "it"] },
-    "chunked",
-    "chunking",
+    { phrase: "chunked", exact: true },
+    { phrase: "chunking", exact: true },
     "modified",
     "modified assignment",
     { phrase: "prompt", weight: 0.5, notBefore: ["writing", "journal", "essay"] },
@@ -147,8 +149,8 @@ export const NOTE_TYPE_LEXICON = compileLexicon({
     "speech to text",
   ],
   assessment_observation: [
-    "quiz",
-    "test",
+    QUIZ_EVENT,
+    TEST_EVENT,
     "assessment",
     "exit ticket",
     "exit slip",

@@ -1,4 +1,5 @@
 import { compileLexicon, matchLexicon } from "./matcher-utils";
+import { READ_ALOUD_SUPPORT } from "./match-supports";
 import type { MatchResult, NoteAnalysis } from "./types";
 
 export const EVIDENCE_QUALITY_LEXICON = compileLexicon({
@@ -18,7 +19,7 @@ export const EVIDENCE_QUALITY_LEXICON = compileLexicon({
     "support",
     "reteach",
     "break",
-    "read aloud",
+    READ_ALOUD_SUPPORT,
   ],
   contains_outcome: [
     "finished",
