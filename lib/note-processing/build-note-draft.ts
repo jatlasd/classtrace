@@ -18,8 +18,16 @@ import {
 } from "./field-applicability";
 import type { MatchResult, NoteDraft, NoteFieldKey } from "./types";
 
+/** Where something happened matters most for assessed or practiced work. */
+const SETTING_SENSITIVE_NOTE_TYPES = new Set([
+  "academic_check_in",
+  "assessment_observation",
+  "progress_monitoring",
+]);
+
 function buildSuggestedFollowUps(
   applicable: Set<NoteFieldKey>,
+  noteType: MatchResult,
   performance: MatchResult,
   skill: MatchResult,
   context: MatchResult,
@@ -41,6 +49,7 @@ function buildSuggestedFollowUps(
   }
 
   if (
+    SETTING_SENSITIVE_NOTE_TYPES.has(noteType.value) &&
     isFieldApplicable("skill", applicable) &&
     isFieldApplicable("context", applicable) &&
     skill.value !== "unclear" &&
@@ -98,6 +107,7 @@ export function buildNoteDraft(rawNote: string): NoteDraft {
 
   const suggestedFollowUps = buildSuggestedFollowUps(
     applicable,
+    noteType,
     performance,
     skill,
     context,

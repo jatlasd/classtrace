@@ -64,6 +64,9 @@ describe.each(Object.entries(GOLDEN_NOTES))("golden notes: %s", (_group, rows) =
     if (expected.evidenceQuality !== undefined) {
       expect(draft.evidenceQuality.value).toBe(expected.evidenceQuality);
     }
+    if (expected.followUps !== undefined) {
+      expect(display.followUps).toEqual(expected.followUps);
+    }
     if (expected.needsReview !== undefined) {
       expect(display.needsReview).toBe(expected.needsReview);
     }

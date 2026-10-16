@@ -424,6 +424,10 @@ const WRITING_SKILLS: Lexicon = {
     "concluding sentence",
     "multi paragraph",
     "indent",
+    { phrase: "organization", weight: 1 },
+    { phrase: "organized", weight: 1 },
+    { phrase: "unorganized", weight: 1 },
+    { phrase: "disorganized", weight: 1 },
   ],
   narrative_writing: [
     "narrative",

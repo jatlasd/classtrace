@@ -16,6 +16,7 @@ export type GoldenNote = {
     severity?: string;
     communication?: string;
     evidenceQuality?: string;
+    followUps?: string[];
     needsReview?: boolean;
   };
 };
@@ -623,6 +624,63 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
     {
       note: "@Iris in the calm down area for 5 minutes",
       expect: { evidenceType: "Accommodation log", supports: ["break_given"] },
+    },
+  ],
+  qualityJudgments: [
+    {
+      note: "@Jeremy really unorganized body paragraphs",
+      expect: {
+        topic: "paragraph structure",
+        performance: "struggling",
+        followUps: ["Consider reteach or small-group support"],
+      },
+    },
+    {
+      note: "@Jeremy disorganized body paragraphs",
+      expect: { topic: "paragraph structure", performance: "struggling" },
+    },
+    {
+      note: "@Jeremy body paragraphs are a mess",
+      expect: { topic: "paragraph structure", performance: "struggling" },
+    },
+    {
+      note: "@Jeremy sloppy handwriting",
+      expect: { topic: "handwriting", performance: "struggling" },
+    },
+    {
+      note: "@Jeremy weak topic sentences, needs work",
+      expect: { topic: "paragraph structure", performance: "struggling" },
+    },
+    {
+      note: "@Stacy writing organization needs improvement",
+      expect: { topic: "paragraph structure", performance: "struggling" },
+    },
+    {
+      note: "@Owen organized his binder and planner",
+      expect: { topic: "executive functioning", performance: null },
+    },
+    {
+      note: "@Mary gave a weak excuse for the missing work",
+      expect: { performance: null },
+    },
+    {
+      note: "@Tessa paragraphs were not weak at all",
+      expect: { topic: "paragraph structure", performance: null },
+    },
+    {
+      note: "@Jeremy wrote a body paragraph",
+      expect: { topic: "paragraph structure", followUps: [] },
+    },
+    {
+      note: "@Nina struggled with multiplying fractions",
+      expect: {
+        evidenceType: "Academic check-in",
+        followUps: [
+          "Add a specific observation (what happened, when, outcome)",
+          "Consider reteach or small-group support",
+          "Note where this occurred (warmup, quiz, homework, etc.)",
+        ],
+      },
     },
   ],
   unclear: [
