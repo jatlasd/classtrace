@@ -20,7 +20,7 @@ const FLOORS = {
   topicCorrect: 6,
   topicPrecision: 0.16,
   performanceCorrect: 9,
-  performancePrecision: 0.64,
+  performancePrecision: 0.69,
   behaviorCorrect: 5,
   behaviorPrecision: 0.35,
 };

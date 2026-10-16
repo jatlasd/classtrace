@@ -108,7 +108,7 @@ export const PERFORMANCE_LEXICON = compileLexicon({
     "unable to finish",
     "not able to finish",
     "only got through",
-    { phrase: "to finish", weight: 1 },
+    { phrase: "to finish", weight: 0.5 },
     { phrase: "got through", weight: 0.5, notAfter: ["all", "everything", "entire", "whole"] },
   ],
   refused_or_avoided: [

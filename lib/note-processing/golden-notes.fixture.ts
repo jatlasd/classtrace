@@ -722,6 +722,10 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
       expect: { performance: null },
     },
     {
+      note: "@Iris stayed after class to finish her essay",
+      expect: { performance: null },
+    },
+    {
       note: "@Stacy needs the book, left it at home",
       expect: { domain: "executive_functioning", topic: null, behavior: ["organization"] },
     },
