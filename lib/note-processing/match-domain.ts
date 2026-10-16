@@ -442,8 +442,8 @@ const DOMAIN_PHRASES: Lexicon = {
     "grandma",
     "dojo message",
     "left voicemail",
-    { phrase: "principal", weight: 1 },
-    { phrase: "admin", weight: 1 },
+    { phrase: "principal", weight: 0.5 },
+    { phrase: "admin", weight: 0.5 },
   ],
 };
 

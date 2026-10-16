@@ -246,6 +246,14 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
       expect: { topic: "multiplication facts" },
     },
     {
+      note: "@Jeremy compared fractions using fraction bars",
+      expect: { topic: "comparing fractions", supports: ["visual_support"] },
+    },
+    {
+      note: "@Jonah needs to work on capitalization and punctuation",
+      expect: { topic: "writing" },
+    },
+    {
       note: "@Stacy found equivalent fractions independently",
       expect: { topic: "equivalent fractions", performance: "independent" },
     },
@@ -313,7 +321,7 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
     },
     {
       note: "@Caleb made an inference using text evidence",
-      expect: { topic: "inference" },
+      expect: { topic: "reading" },
     },
     {
       note: "@Owen identified the main idea and key details",
@@ -379,7 +387,7 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
     },
     {
       note: "@Jeff revised his opinion piece and added details",
-      expect: { topic: "opinion writing" },
+      expect: { topic: "writing" },
     },
     {
       note: "@Miles handwriting is hard to read, letter formation",
@@ -444,7 +452,11 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
     },
     {
       note: "@Caleb eloped from the classroom, admin notified",
-      expect: { behavior: ["elopement"], severity: "safety_related" },
+      expect: {
+        topic: "behavior social emotional",
+        behavior: ["elopement"],
+        severity: "safety_related",
+      },
     },
     {
       note: "@Rowan was crying and dysregulated after lunch",
@@ -488,6 +500,10 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
     {
       note: "@Miles left the room without permission",
       expect: { behavior: ["elopement"], severity: "significant" },
+    },
+    {
+      note: "@Jonah blurted answers and interrupted",
+      expect: { behavior: ["disruption"], notBehavior: ["participation"] },
     },
     {
       note: "@Stacy participated and raised her hand often",

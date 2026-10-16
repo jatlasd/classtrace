@@ -106,7 +106,7 @@ export const BEHAVIOR_LEXICON = compileLexicon({
     "participated",
     "participation",
     "shared",
-    { phrase: "answered", weight: 1 },
+    { phrase: "answered", weight: 1, notBefore: ["blurted"] },
     "engaged",
     "raised hand",
     "volunteered",

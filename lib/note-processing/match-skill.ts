@@ -69,8 +69,8 @@ const MATH_SKILLS: Lexicon = {
     "fractions",
     "numerator",
     "denominator",
-    "fraction bars",
-    "fraction tiles",
+    { phrase: "fraction bars", weight: 0.5 },
+    { phrase: "fraction tiles", weight: 0.5 },
   ],
   equivalent_fractions: ["equivalent fractions"],
   comparing_fractions: [

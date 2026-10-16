@@ -44,14 +44,22 @@ function evidenceTypeLabel(draft: NoteDraft): string {
   );
 }
 
+/**
+ * Topic is saved and filtered by exact text, so a tied guess falls back to
+ * the broader subject, or to no topic, rather than filing under the wrong one.
+ */
+function isConfidentMatch(match: MatchResult): boolean {
+  return isVisibleMatch(match) && match.confidence !== "low";
+}
+
 function resolveTopic(draft: NoteDraft): string | undefined {
   const applicable = new Set(draft.applicableFields);
 
-  if (isFieldApplicable("skill", applicable) && isVisibleMatch(draft.skill)) {
+  if (isFieldApplicable("skill", applicable) && isConfidentMatch(draft.skill)) {
     return formatValue(draft.skill.value);
   }
 
-  if (isVisibleMatch(draft.domain)) {
+  if (isConfidentMatch(draft.domain)) {
     return formatValue(draft.domain.value);
   }
 

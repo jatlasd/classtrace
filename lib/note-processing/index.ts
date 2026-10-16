@@ -1,6 +1,5 @@
 export type {
   Confidence,
-  DataPoint,
   MatchResult,
   NoteAnalysis,
   NoteDraft,
