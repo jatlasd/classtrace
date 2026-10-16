@@ -111,6 +111,9 @@ export const BEHAVIOR_LEXICON = compileLexicon({
     "raised hand",
     "volunteered",
     "contributed",
+    { phrase: "discussion", weight: 1 },
+    "shared ideas",
+    "good ideas",
   ],
   organization: [
     "forgot materials",
@@ -120,6 +123,12 @@ export const BEHAVIOR_LEXICON = compileLexicon({
     "missing work",
     "unprepared",
     "did not turn in",
+    "need book",
+    "left it at home",
+    "left at home",
+    "left it in",
+    "did not have materials",
+    "without materials",
   ],
   avoidance: [
     "avoided",

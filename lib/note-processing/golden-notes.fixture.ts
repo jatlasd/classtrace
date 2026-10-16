@@ -683,6 +683,58 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
       },
     },
   ],
+  incompleteWork: [
+    {
+      note: "@Rowan started the science sheet, got through three questions. needs the book to finish and left it in the other room",
+      expect: { topic: "science", performance: "incomplete" },
+    },
+    {
+      note: "@Mary good ideas in discussion, ran out of time on the written part",
+      expect: { topic: "writing", performance: "incomplete" },
+    },
+    {
+      note: "@Caleb got through all the problems",
+      expect: { performance: null },
+    },
+    {
+      note: "@Stacy needs the book, left it at home",
+      expect: { topic: "executive functioning", behavior: ["organization"] },
+    },
+    {
+      note: "@Nina read a chapter book",
+      expect: { topic: "reading" },
+    },
+  ],
+  scienceAndSocialStudies: [
+    {
+      note: "@Owen finished the lab report on photosynthesis",
+      expect: { topic: "science" },
+    },
+    {
+      note: "@Iris struggled with the hypothesis in the experiment",
+      expect: {
+        evidenceType: "Academic check-in",
+        topic: "science",
+        performance: "struggling",
+      },
+    },
+    {
+      note: "@Eli labeled the continents on the map",
+      expect: { topic: "social studies" },
+    },
+    {
+      note: "@Lena made a timeline of the american revolution",
+      expect: { topic: "social studies" },
+    },
+    {
+      note: "@Jonah used a concept map for vocabulary",
+      expect: { topic: "vocabulary" },
+    },
+    {
+      note: "@Jeff the energy was high after recess",
+      expect: { topic: null },
+    },
+  ],
   unclear: [
     {
       note: "@Miles was fine",

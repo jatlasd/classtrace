@@ -3,6 +3,7 @@ import {
   matchLexicon,
   type CompiledLexicon,
   type Lexicon,
+  unclearResult,
 } from "./matcher-utils";
 import type { MatchResult, NoteAnalysis } from "./types";
 
@@ -509,6 +510,9 @@ const ALL_SKILLS_LEXICON = compileLexicon(
   { negatable: false }
 );
 
+/** Subjects recognized for topic and performance, without a skill list yet. */
+const SUBJECT_ONLY_DOMAINS = new Set(["science", "social_studies"]);
+
 function isAcademicDomain(value: string): value is AcademicDomain {
   return value in SKILLS_BY_DOMAIN;
 }
@@ -524,6 +528,7 @@ export function matchSkill(
   analysis: NoteAnalysis,
   domain: MatchResult
 ): MatchResult {
+  if (SUBJECT_ONLY_DOMAINS.has(domain.value)) return unclearResult();
   const lexicon = isAcademicDomain(domain.value)
     ? DOMAIN_SKILL_LEXICONS[domain.value]
     : ALL_SKILLS_LEXICON;

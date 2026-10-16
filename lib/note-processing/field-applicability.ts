@@ -15,6 +15,8 @@ const DOMAIN_FIELDS: Record<string, NoteFieldKey[]> = {
   math: ["skill", "performance", "supports"],
   reading: ["skill", "performance", "supports"],
   writing: ["skill", "performance", "supports"],
+  science: ["skill", "performance", "supports"],
+  social_studies: ["skill", "performance", "supports"],
   behavior_social_emotional: ["behavior", "severity", "supports"],
   executive_functioning: ["behavior", "supports"],
   communication: ["communication", "severity"],
@@ -26,7 +28,13 @@ const ACADEMIC_NOTE_TYPES = new Set([
   "progress_monitoring",
 ]);
 
-const ACADEMIC_DOMAINS = new Set(["math", "reading", "writing"]);
+const ACADEMIC_DOMAINS = new Set([
+  "math",
+  "reading",
+  "writing",
+  "science",
+  "social_studies",
+]);
 
 function usesDomainRefinement(noteTypeValue: string): boolean {
   return noteTypeValue === "general_observation" || noteTypeValue === "unclear";
