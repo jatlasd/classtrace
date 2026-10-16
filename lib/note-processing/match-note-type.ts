@@ -1,5 +1,6 @@
 import { PHYSICAL_HIT } from "./match-behavior";
 import { isBehaviorCount } from "./extract-data-points";
+import { ACADEMIC_DOMAINS } from "./field-applicability";
 import { compileLexicon, matchLexicon, type ScoreBoost } from "./matcher-utils";
 import type { MatchResult, NoteAnalysis } from "./types";
 
@@ -210,4 +211,21 @@ export function matchNoteType(analysis: NoteAnalysis): MatchResult {
     fallbackKey: "general_observation",
     boosts: dataBoosts(analysis),
   });
+}
+
+/**
+ * A note about academic work with no stronger type cue is a check-in on that
+ * work, not a general observation. `general_observation` has no phrases, so
+ * it only ever arrives here as the fallback.
+ */
+export function refineNoteTypeWithDomain(
+  noteType: MatchResult,
+  domain: MatchResult
+): MatchResult {
+  const isFallback = noteType.value === "general_observation";
+  const isClearlyAcademic =
+    ACADEMIC_DOMAINS.has(domain.value) && domain.confidence !== "low";
+  if (!isFallback || !isClearlyAcademic) return noteType;
+
+  return { value: "academic_check_in", confidence: "low", sources: domain.sources };
 }

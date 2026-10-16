@@ -375,7 +375,7 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
     {
       note: "@Mary used a reading strategy independently #reading",
       expect: {
-        evidenceType: "General observation",
+        evidenceType: "Academic check-in",
         topic: "reading",
         performance: "independent",
       },
@@ -678,8 +678,14 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
         followUps: [
           "Add a specific observation (what happened, when, outcome)",
           "Consider reteach or small-group support",
-          "Note where this occurred (warmup, quiz, homework, etc.)",
         ],
+      },
+    },
+    {
+      note: "@Nina got 9/10 on multiplying fractions",
+      expect: {
+        evidenceType: "Assessment observation",
+        followUps: ["Note where this occurred (warmup, quiz, homework, etc.)"],
       },
     },
   ],
@@ -804,7 +810,7 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
     },
     {
       note: "@Rowan drew a line plot of the data",
-      expect: { evidenceType: "General observation", topic: "data and graphs" },
+      expect: { evidenceType: "Academic check-in", topic: "data and graphs" },
     },
     {
       note: "@Eli missed the bus and was late",
@@ -820,7 +826,7 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
     },
     {
       note: "@Tessa writing conference about her hook",
-      expect: { evidenceType: "General observation", topic: "writing" },
+      expect: { evidenceType: "Academic check-in", topic: "writing" },
     },
     {
       note: "@Mary borrowed a pencil",

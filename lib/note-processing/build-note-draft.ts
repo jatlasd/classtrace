@@ -4,7 +4,7 @@ import { matchCommunication } from "./match-communication";
 import { matchContext } from "./match-context";
 import { matchDomain } from "./match-domain";
 import { matchEvidenceQuality } from "./match-evidence-quality";
-import { matchNoteType } from "./match-note-type";
+import { matchNoteType, refineNoteTypeWithDomain } from "./match-note-type";
 import { matchPerformance } from "./match-performance";
 import { matchSeverity } from "./match-severity";
 import { matchSkill, refineDomainWithSkill } from "./match-skill";
@@ -18,9 +18,8 @@ import {
 } from "./field-applicability";
 import type { MatchResult, NoteDraft, NoteFieldKey } from "./types";
 
-/** Where something happened matters most for assessed or practiced work. */
+/** Where something happened matters most for assessed or monitored work. */
 const SETTING_SENSITIVE_NOTE_TYPES = new Set([
-  "academic_check_in",
   "assessment_observation",
   "progress_monitoring",
 ]);
@@ -80,8 +79,8 @@ export function buildNoteDraft(rawNote: string): NoteDraft {
   const parsed = parseRawNote(rawNote);
   const analysis = analyzeNote(parsed);
 
-  const noteType = matchNoteType(analysis);
   const domain = refineDomainWithSkill(analysis, matchDomain(analysis));
+  const noteType = refineNoteTypeWithDomain(matchNoteType(analysis), domain);
   const applicable = getApplicableFields(noteType, domain);
 
   const skill = isFieldApplicable("skill", applicable)

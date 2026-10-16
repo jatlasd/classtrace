@@ -28,7 +28,7 @@ const ACADEMIC_NOTE_TYPES = new Set([
   "progress_monitoring",
 ]);
 
-const ACADEMIC_DOMAINS = new Set([
+export const ACADEMIC_DOMAINS = new Set([
   "math",
   "reading",
   "writing",

@@ -88,7 +88,7 @@ describe("InterpretationReviewPanel", () => {
     ).toBeTruthy();
     const filing = screen.getByText("Filed as").parentElement as HTMLElement;
     expect(filing.textContent).toMatch(
-      /General observation.*reading.*independent.*#reading/
+      /Academic check-in.*reading.*independent.*#reading/
     );
     expect(screen.queryByLabelText("Evidence note")).toBeNull();
     expect(screen.getByRole("button", { name: "Approve and save" })).toBeTruthy();
@@ -141,7 +141,7 @@ describe("InterpretationReviewPanel", () => {
     await waitFor(() =>
       expect(onReviewProjectionChange).toHaveBeenLastCalledWith({
         note: "used a reading strategy independently #reading",
-        filing: "General observation · reading · independent · #reading",
+        filing: "Academic check-in · reading · independent · #reading",
         needsCorrection: false,
       })
     );
@@ -239,7 +239,7 @@ describe("InterpretationReviewPanel", () => {
     expect(saveInput).toMatchObject({
       rosterStudentId: "student_mary",
       evidenceNote: "used a reading strategy independently #reading",
-      evidenceType: "General observation",
+      evidenceType: "Academic check-in",
       topic: "reading",
       performance: "independent",
       tags: ["reading"],
