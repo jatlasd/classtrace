@@ -1,27 +1,57 @@
+import { PHYSICAL_HIT } from "./match-behavior";
 import { isBehaviorCount } from "./extract-data-points";
 import { compileLexicon, matchLexicon } from "./matcher-utils";
 import type { MatchResult, NoteAnalysis } from "./types";
 
-const SEVERITY_LEXICON = compileLexicon({
-  minor: ["reminder", "brief", "minor"],
-  moderate: ["repeated", "multiple reminders", "continued", "ongoing"],
+export const SEVERITY_LEXICON = compileLexicon({
+  minor: [
+    { phrase: "reminder", weight: 1 },
+    "brief",
+    "minor",
+    "one reminder",
+    "quickly redirected",
+  ],
+  moderate: [
+    "repeated",
+    "repeatedly",
+    "multiple reminders",
+    "continued",
+    "ongoing",
+    "several times",
+    "many times",
+  ],
   significant: [
     "major",
     "significant",
     "unable to complete",
     "escalated",
+    "sent to office",
+    "office referral",
+    "removed from class",
+    "left room",
   ],
-  urgent: ["urgent", "immediate", "crisis"],
+  urgent: ["urgent", "immediate", "immediately", "crisis", "emergency"],
   safety_related: [
     "unsafe",
     "threat",
-    "hit",
-    "ran",
+    "threatened",
+    PHYSICAL_HIT,
+    "kicked",
     "eloped",
+    "ran out of room",
     "self harm",
     "harm",
+    "weapon",
+    "injured",
   ],
-  follow_up_needed: ["follow up", "need to check", "monitor", "revisit"],
+  follow_up_needed: [
+    "follow up",
+    "need to check",
+    "monitor",
+    "revisit",
+    "check back",
+    "keep an eye on",
+  ],
 });
 
 export function matchSeverity(analysis: NoteAnalysis): MatchResult {

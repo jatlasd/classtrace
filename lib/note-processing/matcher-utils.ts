@@ -42,6 +42,7 @@ type CompiledEntry = {
 
 export type CompiledLexicon = {
   keys: string[];
+  negatable: boolean;
   entries: CompiledEntry[];
   entriesByFirstWord: Map<string, CompiledEntry[]>;
 };
@@ -77,6 +78,19 @@ const NEGATION_CUES = new Set([
   "without",
   "zero",
 ]);
+/** Negation describes the observation, not the setting it happened in. */
+const NEGATION_BOUNDARIES = new Set([
+  "about",
+  "after",
+  "and",
+  "at",
+  "before",
+  "during",
+  "for",
+  "in",
+  "on",
+  "while",
+]);
 const NEGATION_PAIRS = new Map([
   ["instead", "of"],
   ["rather", "than"],
@@ -102,7 +116,14 @@ function lookupKey(exact: boolean, word: string): string {
   return `${exact ? "t" : "s"}:${word}`;
 }
 
-export function compileLexicon(lexicon: Lexicon): CompiledLexicon {
+/**
+ * `negatable: false` is for subject, skill, and setting lexicons: "did not
+ * finish the math quiz" is still about math and still a quiz.
+ */
+export function compileLexicon(
+  lexicon: Lexicon,
+  options: { negatable?: boolean } = {}
+): CompiledLexicon {
   const entries: CompiledEntry[] = [];
   const entriesByFirstWord = new Map<string, CompiledEntry[]>();
 
@@ -139,7 +160,12 @@ export function compileLexicon(lexicon: Lexicon): CompiledLexicon {
     }
   }
 
-  return { keys: Object.keys(lexicon), entries, entriesByFirstWord };
+  return {
+    keys: Object.keys(lexicon),
+    negatable: options.negatable ?? true,
+    entries,
+    entriesByFirstWord,
+  };
 }
 
 function matchesAt(
@@ -188,12 +214,13 @@ function passesGuards(
 
 /**
  * A cue negates a phrase starting within a few words after it, inside the
- * same clause. "and" ends the scope so "not loud and refused" keeps "refused".
+ * same clause. "and" and prepositions end the scope, so "not loud and
+ * refused" keeps "refused" and "didn't need help on the quiz" keeps "quiz".
  */
 function isNegated(tokens: NoteToken[], start: number): boolean {
   for (let index = start - 1; index >= Math.max(0, start - NEGATION_REACH); index -= 1) {
     const word = tokens[index].text;
-    if (word === "and") return false;
+    if (NEGATION_BOUNDARIES.has(word)) return false;
     if (NEGATION_CUES.has(word)) {
       return !(word === "not" && tokens[index + 1]?.text === "only");
     }
@@ -259,7 +286,8 @@ export function scoreLexicon(
 
   for (const occurrence of findOccurrences(analysis, lexicon)) {
     const segment = analysis.segments[occurrence.segmentIndex];
-    const negated = isNegated(segment.tokens, occurrence.start);
+    const negated =
+      lexicon.negatable && isNegated(segment.tokens, occurrence.start);
     const key = negated ? occurrence.entry.whenNegated : occurrence.entry.key;
     if (!key || !scores.has(key)) continue;
 
@@ -332,7 +360,8 @@ export function bestMatch(
   const ranked = scores.filter((s) => s.score > 0).sort(compareScores(keys));
   const [winner, runnerUp] = ranked;
 
-  if (winner) {
+  // Weak cues (weight < 1) can support a winner but never decide alone.
+  if (winner && winner.score >= 1) {
     return {
       value: winner.key,
       confidence: marginConfidence(winner, runnerUp),

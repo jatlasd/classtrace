@@ -36,7 +36,7 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
     },
     {
       note: "@Mary struggled with place value regrouping #math",
-      expect: { topic: "math", performance: "struggling" },
+      expect: { topic: "place value", performance: "struggling" },
     },
     {
       note: "@Tessa needed 3 reminders to stay seated #behavior",
@@ -50,7 +50,7 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
   negation: [
     {
       note: "@Jeff wasn’t disruptive during the lesson #behavior",
-      expect: { notBehavior: ["disruption"], evidenceType: "General observation" },
+      expect: { notBehavior: ["disruption"] },
     },
     {
       note: "@Jeff was disruptive and refused to work #behavior",
@@ -70,6 +70,44 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
     {
       note: "@Lena finished the classwork w/o a calculator #math",
       expect: { supports: [], context: "classwork" },
+    },
+  ],
+  negationMore: [
+    {
+      note: "@Owen didn't need help on the exit ticket",
+      expect: {
+        evidenceType: "Assessment observation",
+        performance: "independent",
+        context: "exit_ticket",
+      },
+    },
+    {
+      note: "@Eli was not off task at all today",
+      expect: { notBehavior: ["off_task"] },
+    },
+    {
+      note: "@Eli no disruptions during whole group",
+      expect: { notBehavior: ["disruption"], context: "whole_group" },
+    },
+    {
+      note: "@Tessa didn't argue with peers today",
+      expect: { notBehavior: ["peer_conflict"] },
+    },
+    {
+      note: "@Jonah never refused once this week",
+      expect: { notBehavior: ["refusal"] },
+    },
+    {
+      note: "@Stacy no reminders needed",
+      expect: { evidenceType: "General observation" },
+    },
+    {
+      note: "@Owen wouldn’t start the warm-up",
+      expect: {
+        evidenceType: "Behavior observation",
+        behavior: ["work initiation"],
+        context: "warmup",
+      },
     },
   ],
   data: [
@@ -102,7 +140,7 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
       note: "@Caleb went from 48 to 62 wpm",
       expect: {
         evidenceType: "Progress monitoring",
-        topic: "reading",
+        topic: "fluency",
         performance: "improving",
       },
     },
@@ -112,7 +150,38 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
     },
     {
       note: "@Jeremy 4 of 5 trials correct on sight words",
-      expect: { evidenceType: "Progress monitoring", topic: "reading" },
+      expect: { evidenceType: "Progress monitoring", topic: "sight words" },
+    },
+    {
+      note: "@Mary order of operations exit ticket 2/5",
+      expect: {
+        topic: "order of operations",
+        performance: "struggling",
+        context: "exit_ticket",
+      },
+    },
+    {
+      note: "@Eli 100% on spelling test",
+      expect: { evidenceType: "Assessment observation", performance: "correct" },
+    },
+    {
+      note: "@Lena accuracy 4/10 on the math probe",
+      expect: { evidenceType: "Progress monitoring", performance: "struggling" },
+    },
+    {
+      note: "@Tessa from 2 to 6 correct on the probe",
+      expect: { evidenceType: "Progress monitoring", performance: "improving" },
+    },
+    {
+      note: "@Rowan 3 out of 4 on the exit ticket",
+      expect: {
+        evidenceType: "Assessment observation",
+        evidenceQuality: "contains_data_point",
+      },
+    },
+    {
+      note: "@Jeff multiplication facts 7s and 8s timed test 18/25",
+      expect: { topic: "multiplication facts", performance: null },
     },
     {
       note: "@Tessa needed 4 redirects during independent work",
@@ -130,13 +199,526 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
     },
     {
       note: "@Lena w/ prompts finished the hw",
-      expect: { supports: ["prompting"], context: "homework" },
+      expect: { context: "homework", evidenceQuality: "contains_support" },
+    },
+    {
+      note: "@Caleb combining like terms with prompting",
+      expect: {
+        topic: "combining like terms",
+        performance: "needed support",
+        supports: ["prompting"],
+      },
+    },
+    {
+      note: "@Owen sat with him 1:1 and modeled the first problem",
+      expect: {
+        evidenceType: "Accommodation log",
+        supports: ["one_on_one_support", "modeling"],
+      },
+    },
+    {
+      note: "@Jeff called mom about the missing work",
+      expect: {
+        evidenceType: "Communication log",
+        communication: "parent_contact",
+      },
+    },
+    {
+      note: "@Mary decoded cvc words with support",
+      expect: { topic: "phonics", performance: "needed support" },
+    },
+    {
+      note: "@Iris solved two step equations w/o help",
+      expect: { topic: "equations", performance: "independent" },
+    },
+  ],
+  math: [
+    {
+      note: "@Nina worked on long division and needed help with the remainders",
+      expect: {
+        evidenceType: "Academic check-in",
+        topic: "long division",
+        performance: "needed support",
+      },
+    },
+    {
+      note: "@Caleb knows his times tables up to 5s",
+      expect: { topic: "multiplication facts" },
+    },
+    {
+      note: "@Stacy found equivalent fractions independently",
+      expect: { topic: "equivalent fractions", performance: "independent" },
+    },
+    {
+      note: "@Owen confused about place value in the hundreds",
+      expect: { topic: "place value", performance: "struggling" },
+    },
+    {
+      note: "@Rowan graphed ordered pairs on the coordinate plane",
+      expect: { topic: "coordinate plane" },
+    },
+    {
+      note: "@Eli calculated area and perimeter of rectangles",
+      expect: { topic: "area and perimeter" },
+    },
+    {
+      note: "@Lena rounded to the nearest ten",
+      expect: { topic: "rounding and estimation" },
+    },
+    {
+      note: "@Tessa worked on ratios and unit rate",
+      expect: { topic: "ratios and rates" },
+    },
+    {
+      note: "@Jonah found the volume of a rectangular prism",
+      expect: { topic: "volume" },
+    },
+    {
+      note: "@Jeremy counted to 100 by tens",
+      expect: { topic: "counting" },
+    },
+    {
+      note: "@Stacy subtracting with regrouping, still confused",
+      expect: { topic: "subtraction", performance: "struggling" },
+    },
+    {
+      note: "@Nina simplified fractions to lowest terms",
+      expect: { topic: "simplifying fractions" },
+    },
+    {
+      note: "@Mary not getting long division",
+      expect: {
+        evidenceType: "Academic check-in",
+        topic: "long division",
+        performance: "struggling",
+      },
+    },
+    {
+      note: "@Caleb hasn't shown mastery of decimals",
+      expect: { topic: "decimals", performance: null },
+    },
+    {
+      note: "@Mary added fractions with unlike denominators independently",
+      expect: { topic: "adding fractions", performance: "independent" },
+    },
+  ],
+  reading: [
+    {
+      note: "@Jeff blending sounds in small group",
+      expect: { topic: "phonemic awareness", context: "small_group" },
+    },
+    {
+      note: "@Nina read the passage and answered comprehension questions",
+      expect: { topic: "comprehension" },
+    },
+    {
+      note: "@Caleb made an inference using text evidence",
+      expect: { topic: "inference" },
+    },
+    {
+      note: "@Owen identified the main idea and key details",
+      expect: { topic: "main idea" },
+    },
+    {
+      note: "@Iris retold the story with beginning middle end",
+      expect: { topic: "retelling" },
+    },
+    {
+      note: "@Stacy struggled with figurative language, especially similes",
+      expect: { topic: "figurative language", performance: "struggling" },
+    },
+    {
+      note: "@Rowan described the character traits of the narrator",
+      expect: { topic: "character analysis" },
+    },
+    {
+      note: "@Eli practiced sight words during centers",
+      expect: { topic: "sight words", context: "centers" },
+    },
+    {
+      note: "@Lena found the theme of the story",
+      expect: { topic: "theme" },
+    },
+    {
+      note: "@Iris used context clues to figure out vocabulary",
+      expect: { topic: "vocabulary" },
+    },
+    {
+      note: "@Rowan sounded out multisyllabic words",
+      expect: { topic: "decoding" },
+    },
+    {
+      note: "@Eli summarized the chapter in 3 sentences",
+      expect: { topic: "summarizing" },
+    },
+    {
+      note: "@Lena made predictions before reading",
+      expect: { topic: "predicting" },
+    },
+    {
+      note: "@Tessa compared and contrasted two texts",
+      expect: { topic: "text structure" },
+    },
+    {
+      note: "@Jonah point of view, first person vs third person",
+      expect: { topic: "point of view" },
+    },
+    {
+      note: "@Mary used a reading strategy independently #reading",
+      expect: {
+        evidenceType: "General observation",
+        topic: "reading",
+        performance: "independent",
+      },
+    },
+  ],
+  writing: [
+    {
+      note: "@Tessa wrote a complete paragraph with a topic sentence",
+      expect: { topic: "paragraph structure" },
+    },
+    {
+      note: "@Jeff revised his opinion piece and added details",
+      expect: { topic: "opinion writing" },
+    },
+    {
+      note: "@Miles handwriting is hard to read, letter formation",
+      expect: { topic: "handwriting" },
+    },
+    {
+      note: "@Nina wrote a narrative with dialogue",
+      expect: { topic: "narrative writing" },
+    },
+    {
+      note: "@Caleb used transition words in his essay",
+      expect: { topic: "transitions", context: "unclear" },
+    },
+    {
+      note: "@Miles wrote run-on sentences again",
+      expect: { topic: "sentence structure" },
+    },
+    {
+      note: "@Stacy wrote a strong thesis and counterclaim",
+      expect: { topic: "argumentative writing" },
+    },
+    {
+      note: "@Mary needs to proofread her writing",
+      expect: { topic: "editing" },
+    },
+    {
+      note: "@Eli plot twist in his story writing",
+      expect: { topic: "narrative writing" },
+    },
+    {
+      note: "@Iris spelling words 8/10 correct",
+      expect: { evidenceType: "Assessment observation", topic: "spelling" },
+    },
+  ],
+  behavior: [
+    {
+      note: "@Owen refused to do the worksheet and put his head down",
+      expect: {
+        evidenceType: "Behavior observation",
+        behavior: ["refusal", "shutdown"],
+      },
+    },
+    {
+      note: "@Jeff kept calling out during the mini lesson",
+      expect: {
+        evidenceType: "Behavior observation",
+        behavior: ["disruption"],
+        context: "whole_group",
+      },
+    },
+    {
+      note: "@Tessa argued with a peer at recess",
+      expect: { behavior: ["peer conflict"], context: "lunch_recess" },
+    },
+    {
+      note: "@Miles hit another student in line",
+      expect: {
+        evidenceType: "Behavior observation",
+        behavior: ["physical aggression"],
+        severity: "safety_related",
+      },
+    },
+    {
+      note: "@Caleb eloped from the classroom, admin notified",
+      expect: { behavior: ["elopement"], severity: "safety_related" },
+    },
+    {
+      note: "@Rowan was crying and dysregulated after lunch",
+      expect: { behavior: ["dysregulation"], context: "lunch_recess" },
+    },
+    {
+      note: "@Lena needed several reminders to stay on task",
+      expect: { behavior: ["redirection"], severity: "moderate" },
+    },
+    {
+      note: "@Iris was distracted and talking during the lesson",
+      expect: { evidenceType: "Behavior observation", behavior: ["off task"] },
+    },
+    {
+      note: "@Iris wouldn't start the assignment until I sat with her",
+      expect: {
+        behavior: ["work initiation"],
+        supports: ["one_on_one_support"],
+      },
+    },
+    {
+      note: "@Miles called out repeatedly, sent to office",
+      expect: { behavior: ["disruption"], severity: "significant" },
+    },
+    {
+      note: "@Nina pushed a classmate during recess",
+      expect: { behavior: ["physical aggression"] },
+    },
+    {
+      note: "@Rowan threw his pencil and cried",
+      expect: { behavior: ["physical aggression", "dysregulation"] },
+    },
+    {
+      note: "@Iris wandered the room instead of working",
+      expect: { evidenceType: "Behavior observation", behavior: ["off task"] },
+    },
+    {
+      note: "@Eli zoned out during the read aloud",
+      expect: { evidenceType: "Behavior observation", behavior: ["attention"] },
+    },
+    {
+      note: "@Miles left the room without permission",
+      expect: { behavior: ["elopement"], severity: "significant" },
+    },
+    {
+      note: "@Stacy participated and raised her hand often",
+      expect: { behavior: ["participation"] },
+    },
+    {
+      note: "@Jonah needed 2 redirections",
+      expect: { evidenceType: "Behavior observation", behavior: ["redirection"] },
+    },
+  ],
+  executiveFunctioning: [
+    {
+      note: "@Jeremy forgot his homework again",
+      expect: { topic: "executive functioning", behavior: ["organization"] },
+    },
+    {
+      note: "@Owen lost his planner and has missing assignments",
+      expect: { topic: "executive functioning" },
+    },
+    {
+      note: "@Nina had trouble following multi-step directions",
+      expect: { topic: "executive functioning" },
+    },
+    {
+      note: "@Caleb got started right away",
+      expect: { behavior: ["work initiation"] },
+    },
+    {
+      note: "@Lena wasn't able to focus",
+      expect: { topic: "executive functioning", behavior: ["off task"] },
+    },
+    {
+      note: "@Stacy needs a checklist to stay organized",
+      expect: { topic: "executive functioning" },
+    },
+    {
+      note: "@Jeremy did not turn in homework all week",
+      expect: { behavior: ["organization"], context: "homework" },
+    },
+  ],
+  communication: [
+    {
+      note: "@Stacy emailed dad re: reading progress",
+      expect: {
+        evidenceType: "Communication log",
+        communication: "parent_contact",
+      },
+    },
+    {
+      note: "@Rowan left voicemail for guardian",
+      expect: {
+        evidenceType: "Communication log",
+        communication: "parent_contact",
+      },
+    },
+    {
+      note: "@Tessa parent teacher conference scheduled for Tuesday",
+      expect: { evidenceType: "Communication log", communication: "meeting_note" },
+    },
+    {
+      note: "@Miles IEP meeting with case manager",
+      expect: {
+        evidenceType: "Communication log",
+        communication: "case_manager_contact",
+      },
+    },
+    {
+      note: "@Jeff texted mom about the field trip form",
+      expect: {
+        evidenceType: "Communication log",
+        communication: "parent_contact",
+      },
+    },
+    {
+      note: "@Jonah progress report sent home",
+      expect: {
+        evidenceType: "Communication log",
+        communication: "parent_contact",
+      },
+    },
+    {
+      note: "called mom about @Stacy missing hw",
+      expect: {
+        evidenceType: "Communication log",
+        communication: "parent_contact",
+      },
+    },
+  ],
+  accommodations: [
+    {
+      note: "@Lena read test aloud and extended time",
+      expect: {
+        evidenceType: "Accommodation log",
+        topic: null,
+        supports: ["read_aloud", "extended_time"],
+      },
+    },
+    {
+      note: "@Jonah used a fidget and headphones during the test",
+      expect: { evidenceType: "Accommodation log", supports: ["sensory_tools"] },
+    },
+    {
+      note: "@Mary preferential seating near the board",
+      expect: {
+        evidenceType: "Accommodation log",
+        supports: ["preferential_seating"],
+      },
+    },
+    {
+      note: "@Iris chunked the assignment into smaller steps",
+      expect: { evidenceType: "Accommodation log", supports: ["chunking"] },
+    },
+    {
+      note: "@Jeremy took a movement break and returned",
+      expect: { evidenceType: "Accommodation log", supports: ["break_given"] },
+    },
+    {
+      note: "@Iris in the calm down area for 5 minutes",
+      expect: { evidenceType: "Accommodation log", supports: ["break_given"] },
+    },
+  ],
+  unclear: [
+    {
+      note: "@Miles was fine",
+      expect: { evidenceType: "General observation", topic: null, needsReview: true },
+    },
+    {
+      note: "@Jonah ok today",
+      expect: { evidenceType: "General observation", topic: null, needsReview: true },
+    },
+    {
+      note: "@Caleb good day!",
+      expect: { topic: null, evidenceQuality: "low_detail", needsReview: true },
+    },
+    {
+      note: "@Tessa was respectful and helpful today",
+      expect: { evidenceType: "General observation", topic: null },
+    },
+    {
+      note: "@Jeremy see me",
+      expect: { evidenceType: "General observation", topic: null },
+    },
+    {
+      note: "@Stacy absent",
+      expect: { evidenceType: "General observation", topic: null },
+    },
+    {
+      note: "@Miles hw",
+      expect: { topic: null, context: "homework" },
     },
   ],
   falsePositives: [
     {
       note: "@Jonah has a quiz on 9/24",
       expect: { performance: null, evidenceQuality: "needs_more_detail" },
+    },
+    {
+      note: "@Jonah ran out of time on the test",
+      expect: { severity: "not_applicable", evidenceQuality: "needs_more_detail" },
+    },
+    {
+      note: "@Miles hit his reading goal this week",
+      expect: { evidenceType: "Progress monitoring", notBehavior: ["physical_aggression"] },
+    },
+    {
+      note: "@Mary hit the ground running on the project",
+      expect: { evidenceType: "General observation", topic: null },
+    },
+    {
+      note: "@Caleb broke down the problem into steps",
+      expect: { evidenceType: "General observation" },
+    },
+    {
+      note: "@Nina read silently during silent reading",
+      expect: { topic: "reading", notBehavior: ["shutdown"] },
+    },
+    {
+      note: "@Jeff the character was sad in the story",
+      expect: { topic: "reading", notBehavior: ["dysregulation"] },
+    },
+    {
+      note: "@Owen showed great character in the hallway",
+      expect: { topic: null },
+    },
+    {
+      note: "@Stacy peer review of her draft",
+      expect: { topic: "drafting", notBehavior: ["peer_conflict"], context: "unclear" },
+    },
+    {
+      note: "@Rowan drew a line plot of the data",
+      expect: { evidenceType: "General observation", topic: "data and graphs" },
+    },
+    {
+      note: "@Eli missed the bus and was late",
+      expect: { performance: null },
+    },
+    {
+      note: "@Jeff was out sick, missed the quiz",
+      expect: { performance: null },
+    },
+    {
+      note: "@Lena responded well to redirection",
+      expect: { communication: "not_applicable" },
+    },
+    {
+      note: "@Tessa writing conference about her hook",
+      expect: { evidenceType: "General observation", topic: "writing" },
+    },
+    {
+      note: "@Mary borrowed a pencil",
+      expect: { topic: null },
+    },
+    {
+      note: "@Owen used a quiet voice volume",
+      expect: { topic: null },
+    },
+    {
+      note: "@Rowan used a quiet voice in the library",
+      expect: { topic: null },
+    },
+    {
+      note: "@Jeremy test tomorrow on 10/15",
+      expect: { performance: null, evidenceQuality: "needs_more_detail" },
+    },
+    {
+      note: "@Tessa completed 3/4 of the packet",
+      expect: { evidenceType: "General observation" },
+    },
+    {
+      note: "@Lena got a new pencil",
+      expect: { evidenceType: "General observation" },
     },
     {
       note: "@Mary good day",

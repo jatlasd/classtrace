@@ -2,46 +2,102 @@ import { scorePercentages } from "./extract-data-points";
 import { compileLexicon, matchLexicon } from "./matcher-utils";
 import type { MatchResult, NoteAnalysis } from "./types";
 
-const PERFORMANCE_LEXICON = compileLexicon({
+export const PERFORMANCE_LEXICON = compileLexicon({
   struggling: [
     "struggling",
     "difficulty",
     "hard time",
     "confused",
-    "not getting it",
+    "confusion",
+    "not getting",
+    "not get it",
     "still stuck",
+    { phrase: "stuck", weight: 1 },
+    "not understand",
+    "needs more practice",
+    { phrase: "behind", weight: 1 },
   ],
   improving: [
     "improving",
     "getting better",
     "more accurate",
     "needed less help",
+    "making progress",
+    { phrase: "increased", weight: 1 },
+    "better than",
   ],
   independent: [
     "independent",
     "independently",
     "on their own",
+    "by themselves",
+    "by himself",
+    "by herself",
     "without help",
+    "without support",
+    "without prompting",
     "no prompting",
+    "no help",
   ],
   needed_support: [
-    "needed help",
+    { phrase: "needed help", whenNegated: "independent" },
+    { phrase: "needed support", whenNegated: "independent" },
+    { phrase: "needed prompting", whenNegated: "independent" },
+    { phrase: "needed assistance", whenNegated: "independent" },
     "with support",
+    "with help",
     "with prompting",
+    "with prompts",
+    "with assistance",
     "after modeling",
     "teacher support",
   ],
-  incorrect: ["incorrect", "wrong", "missed", "error", "mistake"],
-  correct: ["correct", "accurate", "got it right", "mastered"],
+  incorrect: [
+    "incorrect",
+    "wrong",
+    {
+      phrase: "missed",
+      weight: 1,
+      notAfter: [
+        "bus",
+        "school",
+        "class",
+        "day",
+        "lunch",
+        "recess",
+        "instruction",
+        "quiz",
+        "test",
+        "work",
+      ],
+    },
+    "error",
+    "mistake",
+  ],
+  correct: [
+    { phrase: "correct", notAfter: ["per minute"] },
+    "accurate",
+    "got it right",
+    "mastered",
+    "mastery",
+    "all correct",
+  ],
   incomplete: [
     "incomplete",
     "did not finish",
+    "not finished",
+    "did not complete",
     "unfinished",
     "only completed",
+    "partially completed",
+    "half done",
   ],
   refused_or_avoided: [
     "refused",
-    "wouldn't start",
+    "refuse",
+    "would not start",
+    "would not try",
+    "would not attempt",
     "avoided",
     "put head down",
     "shut down",
@@ -71,8 +127,14 @@ function performanceFromData({ dataPoints }: NoteAnalysis): MatchResult | undefi
   return undefined;
 }
 
+/** "correct" and "incorrect" usually name the metric; the numbers decide. */
+const METRIC_WORD_RESULTS = new Set(["correct", "incorrect"]);
+
 export function matchPerformance(analysis: NoteAnalysis): MatchResult {
   const result = matchLexicon(analysis, PERFORMANCE_LEXICON);
-  if (result.value !== "unclear") return result;
-  return performanceFromData(analysis) ?? result;
+  const fromData = performanceFromData(analysis);
+  if (result.value === "unclear" || METRIC_WORD_RESULTS.has(result.value)) {
+    return fromData ?? result;
+  }
+  return result;
 }

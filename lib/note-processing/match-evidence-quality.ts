@@ -1,9 +1,17 @@
 import { compileLexicon, matchLexicon } from "./matcher-utils";
 import type { MatchResult, NoteAnalysis } from "./types";
 
-const EVIDENCE_QUALITY_LEXICON = compileLexicon({
-  low_detail: ["struggling", "bad day", "did well", "difficulty"],
-  specific_observation: ["because", "when", "after", "during"],
+export const EVIDENCE_QUALITY_LEXICON = compileLexicon({
+  low_detail: [
+    "struggling",
+    "bad day",
+    "good day",
+    "great day",
+    "rough day",
+    "did well",
+    "difficulty",
+  ],
+  specific_observation: ["because", "when", "after", "during", "while", "before"],
   contains_support: [
     "prompt",
     "modeled",
@@ -18,8 +26,13 @@ const EVIDENCE_QUALITY_LEXICON = compileLexicon({
     "returned",
     "improved",
     "correct",
+    "turned in",
+    "solved",
   ],
-  contains_data_point: ["out of", "correct", "score", "accuracy"],
+  contains_data_point: [
+    { phrase: "score", weight: 1 },
+    { phrase: "accuracy", weight: 1 },
+  ],
   needs_more_detail: [],
 });
 
