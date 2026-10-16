@@ -29,6 +29,7 @@ const SKIPPED_WORDS = new Set([
   "his",
   "her",
   "their",
+  "them",
   "its",
   "my",
   "your",

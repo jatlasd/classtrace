@@ -11,6 +11,7 @@ import { SEVERITY_LEXICON } from "./match-severity";
 import { SKILLS_BY_DOMAIN } from "./match-skill";
 import { SUPPORTS_LEXICON } from "./match-supports";
 import { compileLexicon, type CompiledLexicon } from "./matcher-utils";
+import { tokenizeSegments } from "./tokenize-note";
 
 const SKILL_LEXICONS = Object.fromEntries(
   Object.entries(SKILLS_BY_DOMAIN).map(([domain, lexicon]) => [
@@ -88,6 +89,18 @@ const LEGACY_KEYS: Record<string, string[]> = {
   ],
 };
 
+const FUNCTION_WORDS = [
+  "all", "also", "am", "an", "and", "any", "are", "as", "at", "be", "been",
+  "both", "but", "by", "can", "could", "did", "do", "does", "each", "for",
+  "from", "had", "has", "have", "he", "her", "here", "him", "his", "how", "i",
+  "if", "in", "into", "is", "it", "its", "just", "me", "more", "most", "my",
+  "of", "on", "one", "or", "our", "out", "over", "she", "so", "some", "than",
+  "that", "the", "their", "them", "then", "there", "these", "they", "this",
+  "those", "to", "too", "up", "us", "very", "was", "we", "were", "what",
+  "when", "where", "which", "while", "who", "why", "will", "with", "would",
+  "you", "your",
+];
+
 describe("lexicon integrity", () => {
   it("keeps note types in sync with saved evidence classifications", () => {
     expect([...NOTE_TYPE_LEXICON.keys].sort()).toEqual(
@@ -141,6 +154,32 @@ describe("lexicon integrity", () => {
         .map((entry) => `${entry.key}: ${entry.phrase}`);
 
       expect(twins).toEqual([]);
+    }
+  );
+
+  it.each(Object.entries(LEXICONS))(
+    "%s has no one-word phrase that a common function word stems into",
+    (_name, lexicon) => {
+      // "them" once stemmed like "theme", turning "lined them up" into a topic.
+      const functionWordStems = new Map(
+        FUNCTION_WORDS.flatMap((word) =>
+          tokenizeSegments(word).flatMap(({ tokens }) =>
+            tokens.map((token) => [token.stem, word] as const)
+          )
+        )
+      );
+      const collisions = lexicon.entries
+        .filter((entry) => !entry.exact && entry.match.length === 1)
+        .filter((entry) => functionWordStems.has(entry.match[0]))
+        .filter(
+          (entry) => functionWordStems.get(entry.match[0]) !== entry.phrase.toLowerCase()
+        )
+        .map(
+          (entry) =>
+            `${entry.key}: "${entry.phrase}" matches "${functionWordStems.get(entry.match[0])}"`
+        );
+
+      expect(collisions).toEqual([]);
     }
   );
 
