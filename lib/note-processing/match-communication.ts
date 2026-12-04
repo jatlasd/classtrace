@@ -1,30 +1,84 @@
-import { matchFromDictionary } from "./matcher-utils";
-import type { MatchResult, ParsedNote } from "./types";
+import { compileLexicon, matchLexicon } from "./matcher-utils";
+import type { MatchResult, NoteAnalysis } from "./types";
 
-const COMMUNICATION_PHRASES: Record<string, string[]> = {
+export const COMMUNICATION_LEXICON = compileLexicon({
   parent_contact: [
     "called home",
+    "called mom",
+    "called dad",
+    "called parent",
+    "called guardian",
     "emailed parent",
     "emailed mom",
     "emailed dad",
+    "emailed home",
+    "emailed family",
     "spoke with parent",
+    "spoke with mom",
+    "spoke with dad",
+    "texted parent",
+    "texted mom",
+    "texted dad",
     "guardian",
+    "parent contact",
+    "contacted home",
+    "contacted parent",
+    "left voicemail",
+    "phone call home",
+    "note home",
+    "message home",
+    "dojo message",
+    { phrase: "parent", weight: 1 },
+    { phrase: "progress report", weight: 1 },
+    { phrase: "mom", weight: 1 },
+    { phrase: "dad", weight: 1 },
   ],
-  admin_contact: ["admin", "principal", "office", "sent to office"],
+  admin_contact: [
+    "admin",
+    "administrator",
+    "principal",
+    "assistant principal",
+    "dean",
+    { phrase: "office", weight: 1 },
+    "sent to office",
+    "office referral",
+  ],
   case_manager_contact: [
     "case manager",
     "sped",
     "special ed",
+    "special education teacher",
+    "resource teacher",
     "IEP team",
+  ],
+  support_staff_contact: [
+    "counselor",
+    "social worker",
+    "school psychologist",
+    "interventionist",
+    "reading specialist",
+    "speech therapist",
+    "occupational therapist",
   ],
   team_discussion: [
     "team discussed",
     "talked with team",
     "grade level team",
+    "team meeting",
+    "plc",
+    "student support team",
+    "mtss",
   ],
-  meeting_note: ["meeting", "conference", "IEP meeting", "parent meeting"],
-};
+  meeting_note: [
+    "meeting",
+    { phrase: "conference", notBefore: ["writing", "reading", "student"] },
+    "IEP meeting",
+    "parent meeting",
+    "504 meeting",
+    "annual review",
+  ],
+});
 
-export function matchCommunication(parsed: ParsedNote): MatchResult {
-  return matchFromDictionary(parsed, COMMUNICATION_PHRASES);
+export function matchCommunication(analysis: NoteAnalysis): MatchResult {
+  return matchLexicon(analysis, COMMUNICATION_LEXICON);
 }

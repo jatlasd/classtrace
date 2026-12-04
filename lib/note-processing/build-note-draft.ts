@@ -1,12 +1,16 @@
+import { analyzeNote } from "./analyze-note";
 import { matchBehavior } from "./match-behavior";
 import { matchCommunication } from "./match-communication";
 import { matchContext } from "./match-context";
 import { matchDomain } from "./match-domain";
 import { matchEvidenceQuality } from "./match-evidence-quality";
-import { matchNoteType } from "./match-note-type";
-import { matchPerformance } from "./match-performance";
+import { matchNoteType, refineNoteTypeWithDomain } from "./match-note-type";
+import {
+  inferPerformanceFromSupports,
+  matchPerformance,
+} from "./match-performance";
 import { matchSeverity } from "./match-severity";
-import { matchSkill } from "./match-skill";
+import { matchSkill, refineDomainWithSkill } from "./match-skill";
 import { matchSupports } from "./match-supports";
 import { notApplicableResult } from "./matcher-utils";
 import { parseRawNote } from "./parse-raw-note";
@@ -17,8 +21,15 @@ import {
 } from "./field-applicability";
 import type { MatchResult, NoteDraft, NoteFieldKey } from "./types";
 
+/** Where something happened matters most for assessed or monitored work. */
+const SETTING_SENSITIVE_NOTE_TYPES = new Set([
+  "assessment_observation",
+  "progress_monitoring",
+]);
+
 function buildSuggestedFollowUps(
   applicable: Set<NoteFieldKey>,
+  noteType: MatchResult,
   performance: MatchResult,
   skill: MatchResult,
   context: MatchResult,
@@ -40,6 +51,7 @@ function buildSuggestedFollowUps(
   }
 
   if (
+    SETTING_SENSITIVE_NOTE_TYPES.has(noteType.value) &&
     isFieldApplicable("skill", applicable) &&
     isFieldApplicable("context", applicable) &&
     skill.value !== "unclear" &&
@@ -68,34 +80,36 @@ function computeNeedsTeacherValidation(
 
 export function buildNoteDraft(rawNote: string): NoteDraft {
   const parsed = parseRawNote(rawNote);
+  const analysis = analyzeNote(parsed);
 
-  const noteType = matchNoteType(parsed);
-  const domain = matchDomain(parsed);
+  const domain = refineDomainWithSkill(analysis, matchDomain(analysis));
+  const noteType = refineNoteTypeWithDomain(matchNoteType(analysis), domain);
   const applicable = getApplicableFields(noteType, domain);
 
   const skill = isFieldApplicable("skill", applicable)
-    ? matchSkill(parsed)
+    ? matchSkill(analysis, domain)
     : notApplicableResult();
-  const performance = isFieldApplicable("performance", applicable)
-    ? matchPerformance(parsed)
-    : notApplicableResult();
-  const context = matchContext(parsed);
+  const context = matchContext(analysis);
   const supports = isFieldApplicable("supports", applicable)
-    ? matchSupports(parsed)
+    ? matchSupports(analysis)
     : [];
+  const performance = isFieldApplicable("performance", applicable)
+    ? inferPerformanceFromSupports(matchPerformance(analysis), supports)
+    : notApplicableResult();
   const behavior = isFieldApplicable("behavior", applicable)
-    ? matchBehavior(parsed)
+    ? matchBehavior(analysis)
     : [];
   const communication = isFieldApplicable("communication", applicable)
-    ? matchCommunication(parsed)
+    ? matchCommunication(analysis)
     : notApplicableResult();
   const severity = isFieldApplicable("severity", applicable)
-    ? matchSeverity(parsed)
+    ? matchSeverity(analysis)
     : notApplicableResult();
-  const evidenceQuality = matchEvidenceQuality(parsed);
+  const evidenceQuality = matchEvidenceQuality(analysis);
 
   const suggestedFollowUps = buildSuggestedFollowUps(
     applicable,
+    noteType,
     performance,
     skill,
     context,

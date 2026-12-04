@@ -1,29 +1,173 @@
-import { matchAllFromDictionary } from "./matcher-utils";
-import type { MatchResult, ParsedNote } from "./types";
+import {
+  compileLexicon,
+  matchAllLexicon,
+  type LexiconEntry,
+} from "./matcher-utils";
+import type { MatchResult, NoteAnalysis } from "./types";
 
-const BEHAVIOR_PHRASES: Record<string, string[]> = {
-  off_task: ["off task", "not focused", "distracted", "talking"],
-  refusal: ["refused", "would not", "wouldn't", "declined to work"],
-  shutdown: ["shut down", "head down", "wouldn't respond", "silent"],
+/** "hit his reading goal" and "hit the ground running" are not aggression. */
+export const PHYSICAL_HIT: LexiconEntry = {
+  phrase: "hit",
+  notAfter: ["target", "goal", "benchmark", "mark", "ground", "books"],
+};
+
+/** "talked through the answer" and "talking about the story" are not off task. */
+export const OFF_TASK_TALKING: LexiconEntry = {
+  phrase: "talking",
+  weight: 1,
+  notAfter: ["about", "with partner", "to partner", "through"],
+};
+
+export const BEHAVIOR_LEXICON = compileLexicon({
+  off_task: [
+    "off task",
+    "not focused",
+    "not focus",
+    "distracted",
+    OFF_TASK_TALKING,
+    "playing around",
+    "wandering",
+    "out of seat",
+    "left seat",
+    "not sit still",
+    "not able to focus",
+    "unable to focus",
+    "trouble focusing",
+    "not working",
+    "doodling",
+  ],
+  refusal: [
+    "refused",
+    "refuse",
+    "refusal",
+    { phrase: "would not", weight: 1 },
+    "declined to work",
+    "said no",
+  ],
+  shutdown: [
+    "shut down",
+    "head down",
+    "would not respond",
+    { phrase: "silent", notAfter: ["reading", "read", "e"] },
+    "withdrawn",
+  ],
   peer_conflict: [
     "arguing",
+    "argued",
+    "argument",
     "peer conflict",
-    "with another student",
-    "conflict",
+    { phrase: "conflict", notNear: ["story", "character", "plot"] },
+    "fight",
+    "fighting",
+    "bickering",
+    "teasing",
+    "teased",
+    "name calling",
+    "called names",
   ],
-  disruption: ["disruptive", "calling out", "interrupting", "loud"],
-  redirection: ["redirected", "reminder", "needed reminders"],
+  disruption: [
+    "disruptive",
+    "disrupted",
+    "disruption",
+    "calling out",
+    "called out",
+    "interrupting",
+    "interrupted",
+    { phrase: "loud", notBefore: ["read", "read out"] },
+    "yelling",
+    "yelled",
+    "blurting",
+    "blurted",
+    "making noises",
+  ],
+  redirection: [
+    "redirected",
+    "redirect",
+    "redirection",
+    "reminder",
+    "needed reminders",
+    "verbal reminder",
+  ],
   work_initiation: [
-    "wouldn't start",
+    "would not start",
     "started after",
     "task initiation",
     "getting started",
+    "slow to start",
+    "started right away",
+    "got started",
+    "did not start",
   ],
-  attention: ["attention", "focus", "distracted"],
-  participation: ["participated", "shared", "answered", "engaged"],
-  avoidance: ["avoided", "asked to leave", "bathroom", "nurse"],
-};
+  attention: [
+    { phrase: "attention", weight: 1 },
+    { phrase: "focus", weight: 1 },
+    "zoning out",
+    "zoned out",
+    "daydreaming",
+  ],
+  participation: [
+    "participated",
+    "participation",
+    "shared",
+    { phrase: "answered", weight: 1, notBefore: ["blurted"] },
+    "engaged",
+    "raised hand",
+    "volunteered",
+    "contributed",
+    { phrase: "discussion", weight: 1 },
+    "shared ideas",
+    "good ideas",
+  ],
+  organization: [
+    "forgot materials",
+    "forgot homework",
+    "lost homework",
+    "missing assignments",
+    "missing work",
+    "unprepared",
+    "did not turn in",
+    "need book",
+    "left it at home",
+    "left at home",
+    "left it in",
+    "did not have materials",
+    "without materials",
+  ],
+  avoidance: [
+    "avoided",
+    "avoiding",
+    "asked to leave",
+    { phrase: "bathroom", weight: 1 },
+    { phrase: "nurse", weight: 1 },
+    "hiding",
+    "under desk",
+  ],
+  physical_aggression: [
+    PHYSICAL_HIT,
+    "kicked",
+    "kicking",
+    "pushed",
+    "threw",
+    "aggressive",
+  ],
+  elopement: [
+    "eloped",
+    "left room",
+    "ran out of room",
+    "left class without permission",
+  ],
+  dysregulation: [
+    "meltdown",
+    "tantrum",
+    "crying",
+    "dysregulated",
+    "escalated",
+    { phrase: "upset", weight: 1 },
+    { phrase: "frustrated", weight: 1 },
+    { phrase: "angry", weight: 1 },
+  ],
+});
 
-export function matchBehavior(parsed: ParsedNote): MatchResult[] {
-  return matchAllFromDictionary(parsed, BEHAVIOR_PHRASES);
+export function matchBehavior(analysis: NoteAnalysis): MatchResult[] {
+  return matchAllLexicon(analysis, BEHAVIOR_LEXICON);
 }

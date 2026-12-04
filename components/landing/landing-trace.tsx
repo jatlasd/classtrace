@@ -14,7 +14,7 @@ export const parseExample = {
   note: "@Mary added fractions with unlike denominators independently",
   matches: [
     ["@Mary", "Student", "Mary"],
-    ["fractions", "Topic / skill", "math"],
+    ["added fractions", "Topic / skill", "adding fractions"],
     ["independently", "Performance", "independent"],
   ],
 } as const;
