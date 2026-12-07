@@ -110,9 +110,10 @@ linked Plates, and dense management data in divided rows.
 - Dynamic error summaries use a live region and receive focus when the teacher
   must act on them.
 - Pending buttons use a real ellipsis (`…`) and name the pending action.
-- Applied Feed search and page state lives in the URL. Explore query state remains
-  transient client state; field edits apply only through Show results or Update
-  results. View changes and pagination use the last applied query.
+- Applied Feed search and page state and Explore query state stay in transient
+  client state. Field edits apply through Search in Feed or Show results and
+  Update results in Explore. View changes and pagination use the last applied
+  query.
 - Destructive actions state permanence, require confirmation, and restore a
   predictable focus position on cancel.
 - Empty states explain the next useful action without marketing language.

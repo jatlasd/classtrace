@@ -3,6 +3,7 @@ import "server-only";
 import { prisma } from "@/lib/db/prisma";
 import { normalizeTag } from "@/lib/format-tag";
 import type { Prisma } from "@/lib/generated/prisma/client";
+import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 type EvidenceFeedWhere = Prisma.EvidenceRecordWhereInput;
 
@@ -169,6 +170,10 @@ function substring(value: string) {
   return { contains: value, mode: "insensitive" as const };
 }
 
+export function normalizeEvidenceFeedQuery(query: string): string {
+  return query.trim().slice(0, INPUT_LIMITS.evidenceSearch);
+}
+
 export function buildEvidenceFeedWhere(
   workspaceId: string,
   query: string
@@ -181,7 +186,7 @@ export function buildEvidenceFeedWhere(
       archivedAt: null,
     },
   };
-  const trimmedQuery = query.trim();
+  const trimmedQuery = normalizeEvidenceFeedQuery(query);
 
   if (!trimmedQuery) return activeEvidence;
 

@@ -238,8 +238,8 @@ Files: `components/dashboard/evidence-feed.tsx`,
   Drafts to review pill when drafts exist, then Saved evidence.
 - Search is an explicitly submitted, full-rounded field beside the Saved
   evidence heading at `sm`, with a visually hidden label.
-  Applied search and page state live in the URL; draft edits remain local until
-  Search is submitted.
+  Applied search and page state stay in client state and never enter the URL.
+  Draft edits remain local until Search is submitted.
 - Saved records alone appear in the feed's open `.trace` motif with ink nodes.
 - Saved records are grouped by sticky calendar-date label headings. Student
   identity (1.15rem display) leads, followed by class, approved note, compact details/tags, optional photo,

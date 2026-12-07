@@ -2,6 +2,7 @@
 
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { EvidenceFeedPage } from "@/lib/evidence/evidence-feed-records";
 
 const mocks = vi.hoisted(() => ({
   redirect: vi.fn((href: string) => {
@@ -30,7 +31,6 @@ vi.mock("@/lib/students/roster-students", () => ({
 }));
 vi.mock("@/lib/evidence/evidence-feed-records", () => ({
   getEvidenceFeedPageForWorkspace: mocks.getEvidenceFeedPageForWorkspace,
-  MAX_EVIDENCE_FEED_PAGE: 10_000,
 }));
 vi.mock("@/lib/evidence/explore-evidence", () => ({
   listExistingEvidenceTagsForWorkspace:
@@ -41,10 +41,7 @@ vi.mock("@/components/dashboard/evidence-feed", () => ({
     workspaceId: string;
     rosterStudents: unknown[];
     classGroups: unknown[];
-    initialEvidenceRecords: unknown[];
-    evidencePage: number;
-    totalMatches: number;
-    initialSearchQuery: string;
+    initialFeed: EvidenceFeedPage;
     initialCaptureStudent?: { id: string };
     initialCaptureStudentError?: string;
     tagSuggestions: string[];
@@ -54,10 +51,9 @@ vi.mock("@/components/dashboard/evidence-feed", () => ({
       data-workspace-id={props.workspaceId}
       data-roster-count={props.rosterStudents.length}
       data-class-count={props.classGroups.length}
-      data-evidence-count={props.initialEvidenceRecords.length}
-      data-page={props.evidencePage}
-      data-total-matches={props.totalMatches}
-      data-search-query={props.initialSearchQuery}
+      data-evidence-count={props.initialFeed.records.length}
+      data-page={props.initialFeed.page}
+      data-total-matches={props.initialFeed.totalMatches}
       data-capture-student-id={props.initialCaptureStudent?.id}
       data-capture-student-error={props.initialCaptureStudentError}
       data-tag-suggestions={props.tagSuggestions.join(",")}
@@ -130,54 +126,50 @@ describe("authenticated app routing", () => {
     );
   });
 
-  it("renders a bounded evidence page with roster-backed student data", async () => {
+  it.each(["?q=sensitive", "?q=sensitive&page=4"])(
+    "opens an unfiltered first page with roster data for legacy Feed URL %s",
+    async (search) => {
+      mocks.getClassRosterReadinessForWorkspace.mockResolvedValue({
+        readyForClassFirstRoster: true,
+      });
+      const searchParams = {
+        student: undefined,
+        ...Object.fromEntries(new URLSearchParams(search)),
+      };
+      const page = await FeedPage({ searchParams: Promise.resolve(searchParams) });
+      render(page);
+
+      const feed = screen.getByTestId("evidence-feed");
+      expect(feed.getAttribute("data-workspace-id")).toBe("workspace_1");
+      expect(feed.getAttribute("data-roster-count")).toBe("1");
+      expect(feed.getAttribute("data-class-count")).toBe("1");
+      expect(feed.getAttribute("data-evidence-count")).toBe("1");
+      expect(feed.getAttribute("data-page")).toBe("1");
+      expect(feed.getAttribute("data-total-matches")).toBe("1");
+      expect(JSON.stringify(page.props)).not.toContain("sensitive");
+      expect(feed.outerHTML).not.toContain("sensitive");
+      expect(feed.getAttribute("data-tag-suggestions")).toBe(
+        "reading,independent"
+      );
+      expect(mocks.getEvidenceFeedPageForWorkspace).toHaveBeenCalledWith(
+        "workspace_1",
+        { page: 1, query: "" }
+      );
+      expect(mocks.listExistingEvidenceTagsForWorkspace).toHaveBeenCalledWith(
+        "workspace_1"
+      );
+      expect(mocks.redirect).not.toHaveBeenCalled();
+    }
+  );
+
+  it("validates student-scoped capture against the active roster alongside ignored feed filters", async () => {
     mocks.getClassRosterReadinessForWorkspace.mockResolvedValue({
       readyForClassFirstRoster: true,
     });
-    mocks.getEvidenceFeedPageForWorkspace.mockResolvedValue({
-      records: [{ id: "evidence_1" }],
-      page: 2,
-      totalMatches: 21,
-      hasNewer: true,
-      hasOlder: false,
-    });
 
-    render(
-      await FeedPage({
-        searchParams: Promise.resolve({ page: "2", q: " reading " }),
-      })
-    );
-
-    const feed = screen.getByTestId("evidence-feed");
-    expect(feed.getAttribute("data-workspace-id")).toBe("workspace_1");
-    expect(feed.getAttribute("data-roster-count")).toBe("1");
-    expect(feed.getAttribute("data-class-count")).toBe("1");
-    expect(feed.getAttribute("data-evidence-count")).toBe("1");
-    expect(feed.getAttribute("data-page")).toBe("2");
-    expect(feed.getAttribute("data-total-matches")).toBe("21");
-    expect(feed.getAttribute("data-search-query")).toBe("reading");
-    expect(feed.getAttribute("data-tag-suggestions")).toBe(
-      "reading,independent"
-    );
-    expect(mocks.getEvidenceFeedPageForWorkspace).toHaveBeenCalledWith(
-      "workspace_1",
-      { page: 2, query: "reading" }
-    );
-    expect(mocks.listExistingEvidenceTagsForWorkspace).toHaveBeenCalledWith(
-      "workspace_1"
-    );
-  });
-
-  it("validates a student-scoped capture against the active workspace roster", async () => {
-    mocks.getClassRosterReadinessForWorkspace.mockResolvedValue({
-      readyForClassFirstRoster: true,
-    });
-
-    render(
-      await FeedPage({
-        searchParams: Promise.resolve({ student: "student_1" }),
-      })
-    );
+    const searchParams = { student: "student_1", q: "sensitive", page: "4" };
+    const page = await FeedPage({ searchParams: Promise.resolve(searchParams) });
+    render(page);
 
     const feed = screen.getByTestId("evidence-feed");
     expect(feed.getAttribute("data-capture-student-id")).toBe("student_1");
@@ -185,27 +177,13 @@ describe("authenticated app routing", () => {
     expect(mocks.listActiveRosterStudentsForWorkspace).toHaveBeenCalledWith(
       "workspace_1"
     );
-  });
-
-  it("bounds and trims feed search before database work", async () => {
-    mocks.getClassRosterReadinessForWorkspace.mockResolvedValue({
-      readyForClassFirstRoster: true,
-    });
-    const oversizedQuery = `  ${"r".repeat(220)}  `;
-
-    render(
-      await FeedPage({
-        searchParams: Promise.resolve({ q: oversizedQuery }),
-      })
-    );
-
-    const normalizedQuery = "r".repeat(200);
     expect(mocks.getEvidenceFeedPageForWorkspace).toHaveBeenCalledWith(
       "workspace_1",
-      { page: 1, query: normalizedQuery }
+      { page: 1, query: "" }
     );
-    expect(screen.getByTestId("evidence-feed").getAttribute("data-search-query"))
-      .toBe(normalizedQuery);
+    expect(JSON.stringify(page.props)).not.toContain("sensitive");
+    expect(feed.outerHTML).not.toContain("sensitive");
+    expect(mocks.redirect).not.toHaveBeenCalled();
   });
 
   it("discards an unavailable student-scoped capture with a safe message", async () => {
@@ -226,27 +204,19 @@ describe("authenticated app routing", () => {
     );
   });
 
-  it("redirects an empty non-first page while preserving feed controls", async () => {
+  it("keys the Feed's client state to the authenticated workspace", async () => {
     mocks.getClassRosterReadinessForWorkspace.mockResolvedValue({
       readyForClassFirstRoster: true,
     });
-    mocks.getEvidenceFeedPageForWorkspace.mockResolvedValue({
-      records: [],
-      page: 1,
-      totalMatches: 2,
-      hasNewer: false,
-      hasOlder: false,
-    });
+    const firstWorkspace = await FeedPage({});
 
-    await expect(
-      FeedPage({
-        searchParams: Promise.resolve({
-          page: "4",
-          filter: "validated",
-          q: "reading",
-          student: "student_1",
-        }),
-      })
-    ).rejects.toThrow("redirect:/app/feed?q=reading");
+    mocks.getCurrentAppWorkspace.mockResolvedValueOnce({
+      workspaceId: "workspace_2",
+      workspaceCreatedAt: new Date("2026-06-02T12:00:00.000Z"),
+    });
+    const secondWorkspace = await FeedPage({});
+
+    expect(firstWorkspace.key).toBe("workspace_1");
+    expect(secondWorkspace.key).toBe("workspace_2");
   });
 });

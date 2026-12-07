@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
+  queryEvidenceFeed,
   saveValidatedEvidence,
+  type QueryEvidenceFeedActionResult,
   type SaveValidatedEvidenceActionInput,
   type SaveValidatedEvidenceActionResult,
 } from "@/actions/evidence";
@@ -45,7 +47,7 @@ import {
   evidenceCalendarDayKey,
   formatEvidenceDayLabel,
 } from "@/lib/evidence/evidence-calendar-date";
-import type { EvidenceFeedRecord } from "@/lib/evidence/evidence-feed-records";
+import type { EvidenceFeedPage } from "@/lib/evidence/evidence-feed-records";
 import {
   isCurrentLocalDay,
   loadSessionDrafts,
@@ -75,15 +77,18 @@ type EvidenceFeedProps = {
   workspaceCreatedAt: string;
   rosterStudents: CaptureRosterStudent[];
   classGroups: StudentResolutionClassOption[];
-  initialEvidenceRecords: EvidenceFeedRecord[];
-  evidencePage: number;
-  totalMatches: number;
-  hasNewerEvidence: boolean;
-  hasOlderEvidence: boolean;
-  initialSearchQuery: string;
+  initialFeed: EvidenceFeedPage;
   tagSuggestions: string[];
   initialCaptureStudent?: CaptureRosterStudent;
   initialCaptureStudentError?: string;
+};
+
+type FeedAction = "search" | "clear" | "page" | "refresh";
+
+type FeedRequest = {
+  page: number;
+  query: string;
+  intent: FeedAction;
 };
 
 type DraftFeedItem = {
@@ -119,7 +124,6 @@ type BlockedCaptureStudentResolution = Extract<
 >;
 
 const EMPTY_FEED_ITEMS: DraftFeedItem[] = [];
-const EVIDENCE_RESULTS_HASH = "#evidence-inbox-heading";
 
 function feedResultCountLabel(count: number, hasQuery: boolean): string {
   const noun = hasQuery
@@ -169,17 +173,26 @@ export function EvidenceFeed({
   workspaceCreatedAt,
   rosterStudents,
   classGroups,
-  initialEvidenceRecords,
-  evidencePage,
-  totalMatches,
-  hasNewerEvidence,
-  hasOlderEvidence,
-  initialSearchQuery,
+  initialFeed,
   tagSuggestions,
   initialCaptureStudent,
   initialCaptureStudentError,
 }: EvidenceFeedProps) {
   const router = useRouter();
+  const [feedPage, setFeedPage] = useState(initialFeed);
+  const [appliedQuery, setAppliedQuery] = useState("");
+  const [feedQueryError, setFeedQueryError] = useState<string | null>(null);
+  const [pendingFeedAction, setPendingFeedAction] = useState<FeedAction | null>(
+    null
+  );
+  const activeQueryRef = useRef({ page: initialFeed.page, query: "" });
+  const feedRequestIdRef = useRef(0);
+  const pendingFeedRequestRef = useRef<FeedRequest | null>(null);
+  const resultsSectionRef = useRef<HTMLElement>(null);
+  const { page: evidencePage, totalMatches, hasNewer, hasOlder, records } =
+    feedPage;
+  const isUserFeedPending =
+    pendingFeedAction !== null && pendingFeedAction !== "refresh";
   const [draftItems, setDraftItems] = useState<DraftFeedItem[]>([]);
   const [locallyCreatedRosterStudents, setLocallyCreatedRosterStudents] =
     useState<CaptureRosterStudent[]>([]);
@@ -187,7 +200,6 @@ export function EvidenceFeed({
     null
   );
   const sessionStorageRef = useRef<SessionDraftStorage | null>(null);
-  const feedNavigationRequestedRef = useRef(false);
   const [resultsAnnouncement, setResultsAnnouncement] = useState("");
   const [composerFocusRequestKey, setComposerFocusRequestKey] = useState(0);
   const [isDraftQueueOpen, setIsDraftQueueOpen] = useState(false);
@@ -418,16 +430,6 @@ export function EvidenceFeed({
   }, [sessionDraftsReady, workspaceId]);
 
   useEffect(() => {
-    if (!feedNavigationRequestedRef.current) return;
-
-    feedNavigationRequestedRef.current = false;
-    document.getElementById("evidence-inbox-heading")?.focus();
-    setResultsAnnouncement(
-      `${feedResultCountLabel(totalMatches, Boolean(initialSearchQuery))}. Page ${evidencePage}.`
-    );
-  }, [evidencePage, initialSearchQuery, totalMatches]);
-
-  useEffect(() => {
     if (!toast) return;
 
     const timer = window.setTimeout(() => setToast(null), 5000);
@@ -500,11 +502,8 @@ export function EvidenceFeed({
   );
 
   const visibleEvidenceRecords = useMemo(
-    () =>
-      initialEvidenceRecords.filter(
-        (record) => !hiddenSavedEvidenceIds.has(record.id)
-      ),
-    [hiddenSavedEvidenceIds, initialEvidenceRecords]
+    () => records.filter((record) => !hiddenSavedEvidenceIds.has(record.id)),
+    [hiddenSavedEvidenceIds, records]
   );
 
   async function handleDraft(
@@ -625,7 +624,6 @@ export function EvidenceFeed({
     setDraftItems((current) => current.filter((item) => item.id !== id));
     setToast({
       // Saved toast IDs intentionally use the current timestamp for replacement semantics.
-      // eslint-disable-next-line react-hooks/purity
       id: Date.now(),
       kind: "saved",
       studentId: saveInput.rosterStudentId,
@@ -635,6 +633,7 @@ export function EvidenceFeed({
         : `Saved to ${studentName}'s trace.`,
     });
     router.refresh();
+    refreshFeedAfterMutation();
   }
 
   function handleEditCapture(id: string, rawNote: string): CaptureEditResult {
@@ -785,37 +784,88 @@ export function EvidenceFeed({
       next.add(evidenceId);
       return next;
     });
+    refreshFeedAfterMutation();
   }
 
-  function markFeedNavigation(): void {
-    feedNavigationRequestedRef.current = true;
+  function refreshFeedAfterMutation(): void {
+    // Repeat an in-flight user request so its result includes the committed change.
+    const request: FeedRequest = pendingFeedRequestRef.current ?? {
+      ...activeQueryRef.current,
+      intent: "refresh",
+    };
+    void loadFeedPage(request, false);
   }
 
-  function evidencePageHref(page: number): string {
-    const params = new URLSearchParams();
-    if (page > 1) params.set("page", String(page));
-    if (initialSearchQuery) params.set("q", initialSearchQuery);
-    return `${routes.feed}${params.size ? `?${params}` : ""}${EVIDENCE_RESULTS_HASH}`;
+  async function loadFeedPage(
+    request: FeedRequest,
+    focusResults = request.intent !== "refresh"
+  ): Promise<void> {
+    const { page, query, intent } = request;
+    const requestId = ++feedRequestIdRef.current;
+    pendingFeedRequestRef.current = request;
+    setPendingFeedAction(intent);
+    setFeedQueryError(null);
+    if (intent !== "refresh") {
+      setResultsAnnouncement("");
+    }
+
+    try {
+      let result: QueryEvidenceFeedActionResult;
+      try {
+        result = await queryEvidenceFeed({ page, query });
+      } catch {
+        result = {
+          success: false,
+          error: "We could not load saved evidence. Try again.",
+        };
+      }
+
+      if (requestId !== feedRequestIdRef.current) return;
+      if (!result.success) {
+        setFeedQueryError(result.error);
+        return;
+      }
+
+      activeQueryRef.current = { page: result.feed.page, query };
+      setFeedPage(result.feed);
+      setAppliedQuery(query);
+      setHiddenSavedEvidenceIds(new Set());
+      if (intent !== "refresh") {
+        if (focusResults) {
+          resultsSectionRef.current
+            ?.querySelector<HTMLElement>("#evidence-inbox-heading")
+            ?.focus();
+        }
+        setResultsAnnouncement(
+          `${feedResultCountLabel(result.feed.totalMatches, Boolean(query))}. Page ${result.feed.page}.`
+        );
+      }
+    } finally {
+      if (requestId === feedRequestIdRef.current) {
+        pendingFeedRequestRef.current = null;
+        setPendingFeedAction(null);
+      }
+    }
   }
 
   function handleSearch(query: string): void {
-    const params = new URLSearchParams();
-    if (query) params.set("q", query);
-    markFeedNavigation();
-    if (query === initialSearchQuery && evidencePage === 1) {
-      feedNavigationRequestedRef.current = false;
-      document.getElementById("evidence-inbox-heading")?.focus();
-      setResultsAnnouncement(
-        `${feedResultCountLabel(totalMatches, Boolean(initialSearchQuery))}. Page 1.`
-      );
-    }
-    router.push(
-      `${routes.feed}${params.size ? `?${params}` : ""}${EVIDENCE_RESULTS_HASH}`
-    );
+    void loadFeedPage({ page: 1, query, intent: "search" });
+  }
+
+  function handleClearSearch(): void {
+    void loadFeedPage({ page: 1, query: "", intent: "clear" });
+  }
+
+  function handlePageChange(page: number): void {
+    void loadFeedPage({
+      page,
+      query: activeQueryRef.current.query,
+      intent: "page",
+    });
   }
 
   function renderPager(placement: "heading" | "footer") {
-    if (!hasNewerEvidence && !hasOlderEvidence) return null;
+    if (!hasNewer && !hasOlder) return null;
 
     const headingPlacement = placement === "heading";
     return (
@@ -832,47 +882,41 @@ export function EvidenceFeed({
         }
       >
         <div>
-          {hasNewerEvidence ? (
+          {hasNewer ? (
             <Button
-              asChild
+              type="button"
               variant="outline"
               size={headingPlacement ? "icon-xs" : "sm"}
               className="rounded-full"
+              onClick={() => handlePageChange(evidencePage - 1)}
+              disabled={isUserFeedPending}
+              aria-label={`Newer evidence, page ${evidencePage - 1}`}
             >
-              <Link
-                href={evidencePageHref(evidencePage - 1)}
-                onClick={markFeedNavigation}
-                aria-label={`Newer evidence, page ${evidencePage - 1}`}
-              >
-                {headingPlacement ? (
-                  <ChevronLeft aria-hidden="true" />
-                ) : (
-                  "Newer evidence"
-                )}
-              </Link>
+              {headingPlacement ? (
+                <ChevronLeft aria-hidden="true" />
+              ) : (
+                "Newer evidence"
+              )}
             </Button>
           ) : null}
         </div>
         <p className="label whitespace-nowrap text-fg-3">Page {evidencePage}</p>
         <div>
-          {hasOlderEvidence ? (
+          {hasOlder ? (
             <Button
-              asChild
+              type="button"
               variant="outline"
               size={headingPlacement ? "icon-xs" : "sm"}
               className="rounded-full"
+              onClick={() => handlePageChange(evidencePage + 1)}
+              disabled={isUserFeedPending}
+              aria-label={`Older evidence, page ${evidencePage + 1}`}
             >
-              <Link
-                href={evidencePageHref(evidencePage + 1)}
-                onClick={markFeedNavigation}
-                aria-label={`Older evidence, page ${evidencePage + 1}`}
-              >
-                {headingPlacement ? (
-                  <ChevronRight aria-hidden="true" />
-                ) : (
-                  "Older evidence"
-                )}
-              </Link>
+              {headingPlacement ? (
+                <ChevronRight aria-hidden="true" />
+              ) : (
+                "Older evidence"
+              )}
             </Button>
           ) : null}
         </div>
@@ -933,19 +977,21 @@ export function EvidenceFeed({
       );
     }
 
-    if (totalMatches === 0 && initialSearchQuery) {
+    if (totalMatches === 0 && appliedQuery) {
       return (
         <FeedEmptyState
           title="No saved evidence matches"
           body="Try another term, student handle, or exact tag."
           action={
-            <Button asChild variant="outline" size="sm" className="rounded-full">
-              <Link
-                href={`${routes.feed}${EVIDENCE_RESULTS_HASH}`}
-                onClick={markFeedNavigation}
-              >
-                Clear search
-              </Link>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="rounded-full"
+              onClick={handleClearSearch}
+              disabled={isUserFeedPending}
+            >
+              Clear search
             </Button>
           }
         />
@@ -1038,6 +1084,7 @@ export function EvidenceFeed({
       </section>
 
       <section
+        ref={resultsSectionRef}
         className="mt-12 min-w-0 sm:mt-16"
         aria-labelledby="evidence-inbox-heading"
       >
@@ -1046,10 +1093,7 @@ export function EvidenceFeed({
             <RecentCapturesLabel />
             <div className="mt-1.5 flex items-center gap-3">
               <p className="label text-fg-3">
-                {feedResultCountLabel(
-                  totalMatches,
-                  Boolean(initialSearchQuery)
-                )}
+                {feedResultCountLabel(totalMatches, Boolean(appliedQuery))}
                 <span aria-hidden="true"> · </span>
                 Newest first
               </p>
@@ -1058,8 +1102,9 @@ export function EvidenceFeed({
           </div>
 
           <EvidenceSearchControl
-            key={initialSearchQuery}
-            query={initialSearchQuery}
+            key={appliedQuery}
+            query={appliedQuery}
+            isPending={pendingFeedAction === "search"}
             onSearch={handleSearch}
           />
         </div>
@@ -1069,6 +1114,14 @@ export function EvidenceFeed({
         </p>
 
         <div className="pt-4">
+          {feedQueryError ? (
+            <div
+              role="alert"
+              className="mb-4 rounded-lg border border-danger/40 bg-danger-soft px-4 py-3 text-sm text-danger"
+            >
+              {feedQueryError}
+            </div>
+          ) : null}
           {renderFeedList()}
           {renderPager("footer")}
         </div>

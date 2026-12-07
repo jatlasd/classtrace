@@ -425,30 +425,33 @@ describe("Sentry privacy boundary", () => {
     expect(JSON.stringify(sanitized)).not.toContain("SENTINEL");
   });
 
-  it("turns an allowlisted operation into an actionable safe issue title", () => {
-    const event: Event = {
-      tags: {
-        "classtrace.operation": "evidence.save",
-        unsafe: "SENTINEL_TAG",
-      },
-      exception: {
-        values: [{ type: "TypeError", value: "SENTINEL_STUDENT_NOTE" }],
-      },
-    };
+  it.each(["evidence.save", "evidence.feed"])(
+    "turns the allowlisted operation %s into an actionable safe issue title",
+    (operation) => {
+      const event: Event = {
+        tags: {
+          "classtrace.operation": operation,
+          unsafe: "SENTINEL_TAG",
+        },
+        exception: {
+          values: [{ type: "TypeError", value: "SENTINEL_STUDENT_NOTE" }],
+        },
+      };
 
-    expect(sanitizeSentryEvent(event)).toMatchObject({
-      tags: { "classtrace.operation": "evidence.save" },
-      exception: {
-        values: [
-          {
-            type: "TypeError",
-            value: "ClassTrace operation failed: evidence.save",
-          },
-        ],
-      },
-    });
-    expect(JSON.stringify(event)).not.toContain("SENTINEL");
-  });
+      expect(sanitizeSentryEvent(event)).toMatchObject({
+        tags: { "classtrace.operation": operation },
+        exception: {
+          values: [
+            {
+              type: "TypeError",
+              value: `ClassTrace operation failed: ${operation}`,
+            },
+          ],
+        },
+      });
+      expect(JSON.stringify(event)).not.toContain("SENTINEL");
+    }
+  );
 
   it("explains a known missing-table failure without retaining raw Prisma data", () => {
     const error = Object.assign(

@@ -287,9 +287,11 @@ These limits protect resource usage and database hygiene; they are not substitut
 - The global evidence feed applies its bounded free-text query inside the
   authenticated workspace predicate, counts the same predicate, and reads at
   most 20 records per page.
-- Applied Feed search and page state is represented in the URL and survives
-  refresh/back navigation. Search and pagination exclude archived evidence and
-  evidence for archived students before count, skip, and take.
+- Applied Feed search and page state stay in transient client state and never
+  enter the URL. A workspace-scoped Server Action queries the feed. A browser
+  refresh or navigation away and back resets the feed to unfiltered page 1.
+  Search and pagination exclude archived evidence and evidence for archived
+  students before count, skip, and take.
 - Explore Evidence uses a versioned (v2) direct filter with only result view,
   student IDs, normalized tag any/all/exclude values, saved evidence-type
   labels, case-insensitive exact topics, one local-calendar date rule, class
