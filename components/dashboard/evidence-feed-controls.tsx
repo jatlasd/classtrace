@@ -7,9 +7,11 @@ import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 export function EvidenceSearchControl({
   query,
+  isPending,
   onSearch,
 }: {
   query: string;
+  isPending?: boolean;
   onSearch: (query: string) => void;
 }) {
   const searchId = useId();
@@ -17,13 +19,13 @@ export function EvidenceSearchControl({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    onSearch(draftQuery.trim().slice(0, INPUT_LIMITS.evidenceSearch));
+    const normalized = draftQuery.trim().slice(0, INPUT_LIMITS.evidenceSearch);
+    setDraftQuery(normalized);
+    onSearch(normalized);
   }
 
   return (
     <form
-      action={routes.feed}
-      method="get"
       onSubmit={handleSubmit}
       role="search"
       className="min-w-0 sm:w-[22rem]"
@@ -36,7 +38,6 @@ export function EvidenceSearchControl({
           <input
             id={searchId}
             type="search"
-            name="q"
             autoComplete="off"
             maxLength={INPUT_LIMITS.evidenceSearch}
             value={draftQuery}
@@ -49,8 +50,14 @@ export function EvidenceSearchControl({
             className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-3"
           />
         </div>
-        <Button type="submit" variant="solid" size="sm" className="rounded-full">
-          Search
+        <Button
+          type="submit"
+          variant="solid"
+          size="sm"
+          className="rounded-full"
+          disabled={isPending}
+        >
+          {isPending ? "Searching…" : "Search"}
         </Button>
       </div>
     </form>

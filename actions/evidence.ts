@@ -8,6 +8,12 @@ import {
   type DeleteEvidenceResult,
 } from "@/lib/evidence/delete-evidence";
 import {
+  getEvidenceFeedPageForWorkspace,
+  normalizeEvidenceFeedQuery,
+  type EvidenceFeedInput,
+  type EvidenceFeedPage,
+} from "@/lib/evidence/evidence-feed-records";
+import {
   exportStudentEvidenceForWorkspace,
   type ExportStudentEvidenceInput,
   type ExportStudentEvidenceResult,
@@ -27,6 +33,10 @@ export type DeleteEvidenceActionInput = DeleteEvidenceInput;
 export type DeleteEvidenceActionResult = DeleteEvidenceResult;
 export type ExportStudentEvidenceActionInput = ExportStudentEvidenceInput;
 export type ExportStudentEvidenceActionResult = ExportStudentEvidenceResult;
+export type QueryEvidenceFeedActionInput = EvidenceFeedInput;
+export type QueryEvidenceFeedActionResult =
+  | { success: true; feed: EvidenceFeedPage }
+  | { success: false; error: string };
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -190,5 +200,35 @@ export async function exportStudentEvidence(
   } catch (error) {
     captureOperationalError("evidence.export", error);
     return { success: false, error: "Failed to export evidence." };
+  }
+}
+
+export async function queryEvidenceFeed(
+  input: QueryEvidenceFeedActionInput
+): Promise<QueryEvidenceFeedActionResult> {
+  const failure = {
+    success: false,
+    error: "We could not load saved evidence. Try again.",
+  } as const;
+
+  try {
+    const workspace = await getCurrentWorkspace();
+    if (
+      !isObject(input) ||
+      typeof input.query !== "string" ||
+      typeof input.page !== "number" ||
+      !Number.isFinite(input.page)
+    ) {
+      return failure;
+    }
+
+    const feed = await getEvidenceFeedPageForWorkspace(workspace.workspaceId, {
+      page: input.page,
+      query: normalizeEvidenceFeedQuery(input.query),
+    });
+    return { success: true, feed };
+  } catch (error) {
+    captureOperationalError("evidence.feed", error);
+    return failure;
   }
 }

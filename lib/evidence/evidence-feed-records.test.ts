@@ -17,6 +17,7 @@ import {
   MAX_EVIDENCE_FEED_PAGE,
   type EvidenceFeedDatabase,
 } from "@/lib/evidence/evidence-feed-records";
+import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 type EvidenceWhere = Parameters<EvidenceFeedDatabase["countEvidence"]>[0];
 type DatabaseRecord = Awaited<
@@ -142,6 +143,24 @@ describe("buildEvidenceFeedWhere", () => {
 });
 
 describe("getEvidenceFeedPageForWorkspace", () => {
+  it("trims and bounds oversized search text before counting or reading records", async () => {
+    const { database, calls } = buildDatabase();
+    const boundedQuery = "r".repeat(INPUT_LIMITS.evidenceSearch);
+
+    await getEvidenceFeedPageForWorkspace(
+      "workspace_1",
+      { page: 1, query: `  ${boundedQuery}extra  ` },
+      database
+    );
+
+    const expectedWhere = buildEvidenceFeedWhere("workspace_1", boundedQuery);
+    expect(expectedWhere.OR).toContainEqual({
+      evidenceNote: { contains: boundedQuery, mode: "insensitive" },
+    });
+    expect(calls.count).toEqual([expectedWhere]);
+    expect(calls.list[0]?.where).toEqual(expectedWhere);
+  });
+
   it("counts and reads the same filtered predicate before pagination", async () => {
     const { database, calls } = buildDatabase([buildRecord()], 21);
 
