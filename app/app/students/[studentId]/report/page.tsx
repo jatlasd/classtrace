@@ -4,30 +4,23 @@ import { StudentReportPage } from "@/components/students/student-report-page";
 import { Button } from "@/components/ui/button";
 import { getCurrentAppWorkspace } from "@/lib/auth/get-current-workspace";
 import { getStudentReportRecordsForWorkspace } from "@/lib/evidence/student-report-records";
-import {
-  parseStudentTimelineSearchParams,
-  type StudentTimelineRawSearchParams,
-} from "@/lib/evidence/student-timeline-query";
 import { routes } from "@/lib/routes";
 
 type StudentReportRouteProps = {
   params: Promise<{ studentId: string }>;
-  searchParams: Promise<StudentTimelineRawSearchParams>;
 };
 
 export default async function StudentReportRoute({
   params,
-  searchParams,
 }: StudentReportRouteProps): Promise<ReactElement> {
-  const { studentId } = await params;
-  const workspace = await getCurrentAppWorkspace();
-  const { input, dateError } = parseStudentTimelineSearchParams(
-    await searchParams
-  );
+  const [{ studentId }, workspace] = await Promise.all([
+    params,
+    getCurrentAppWorkspace(),
+  ]);
   const report = await getStudentReportRecordsForWorkspace(
     workspace.workspaceId,
     studentId,
-    input
+    { query: "", tags: [] }
   );
 
   if (!report) {
@@ -50,12 +43,9 @@ export default async function StudentReportRoute({
 
   return (
     <StudentReportPage
-      student={report.student}
-      evidenceRecords={report.evidenceRecords}
-      totalEvidenceCount={report.totalEvidenceCount}
-      options={report.options}
-      filters={input}
-      dateError={dateError}
+      key={`${workspace.workspaceId}:${report.student.id}`}
+      workspaceId={workspace.workspaceId}
+      initialReport={report}
     />
   );
 }

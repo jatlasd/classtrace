@@ -425,7 +425,7 @@ describe("Sentry privacy boundary", () => {
     expect(JSON.stringify(sanitized)).not.toContain("SENTINEL");
   });
 
-  it.each(["evidence.save", "evidence.feed"])(
+  it.each(["evidence.save", "evidence.feed", "evidence.student-timeline", "evidence.student-report"])(
     "turns the allowlisted operation %s into an actionable safe issue title",
     (operation) => {
       const event: Event = {

@@ -1,11 +1,14 @@
 import { clearAllPhotoDrafts } from "@/lib/evidence/photo-draft-storage";
 import { clearSessionDrafts } from "@/lib/evidence/session-draft-storage";
+import { clearStudentReportFilterHandoff } from "@/lib/evidence/student-report-filter-handoff";
 
 const CLEANUP_SIGNAL_KEY = "classtrace:temporary-draft-cleanup";
 
 function clearCurrentTabSessionDrafts(): void {
   try {
-    clearSessionDrafts(window.sessionStorage);
+    const storage = window.sessionStorage;
+    clearSessionDrafts(storage);
+    clearStudentReportFilterHandoff(storage);
   } catch {
     clearSessionDrafts(null);
   }

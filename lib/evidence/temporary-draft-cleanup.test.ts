@@ -19,10 +19,13 @@ import {
   subscribeToTemporaryDraftCleanup,
 } from "./temporary-draft-cleanup";
 
+import { STUDENT_REPORT_FILTER_HANDOFF_KEY } from "./student-report-filter-handoff";
+
 describe("clearTemporaryEvidenceDrafts", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
+    window.sessionStorage.setItem(STUDENT_REPORT_FILTER_HANDOFF_KEY, "pending");
     mocks.clearAllPhotoDrafts.mockResolvedValue(undefined);
   });
 
@@ -31,6 +34,7 @@ describe("clearTemporaryEvidenceDrafts", () => {
 
     expect(mocks.clearSessionDrafts).toHaveBeenCalledWith(window.sessionStorage);
     expect(mocks.clearAllPhotoDrafts).toHaveBeenCalledOnce();
+    expect(window.sessionStorage.getItem(STUDENT_REPORT_FILTER_HANDOFF_KEY)).toBeNull();
   });
 
   it("clears the current tab when another tab broadcasts sign-out", () => {
@@ -45,6 +49,7 @@ describe("clearTemporaryEvidenceDrafts", () => {
 
     expect(mocks.clearSessionDrafts).toHaveBeenCalledWith(window.sessionStorage);
     expect(mocks.clearAllPhotoDrafts).toHaveBeenCalledOnce();
+    expect(window.sessionStorage.getItem(STUDENT_REPORT_FILTER_HANDOFF_KEY)).toBeNull();
     unsubscribe();
   });
 });
