@@ -1,5 +1,8 @@
+"use client";
+
 import Link from "next/link";
-import type { ReactElement } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
+import { queryStudentReport } from "@/actions/evidence";
 import { Button } from "@/components/ui/button";
 import {
   EvidenceReportBody,
@@ -9,29 +12,29 @@ import {
 import {
   StudentReportFilters,
   StudentReportUnappliedFiltersProvider,
+  useSetStudentReportUnappliedFilters,
 } from "@/components/students/student-report-filters";
 import { StudentReportPrintAction } from "@/components/students/student-report-print-action";
-import type { StudentEvidenceFilterOptions } from "@/lib/evidence/student-timeline-records";
+import { consumeStudentReportFilterHandoff } from "@/lib/evidence/student-report-filter-handoff";
 import {
   hasStudentTimelineFilters,
-  serializeStudentTimelineSearchParams,
+  studentTimelineFiltersKey,
   type StudentTimelineFilters,
 } from "@/lib/evidence/student-timeline-query";
 import { formatReportDateSpan } from "@/lib/evidence/evidence-report-summary";
 import { routes } from "@/lib/routes";
 import type {
-  StudentReportEvidenceRecord,
+  StudentReportRecordsResult,
   StudentReportStudent,
 } from "@/lib/evidence/student-report-records";
 
 type StudentReportPageProps = {
-  student: StudentReportStudent;
-  evidenceRecords: StudentReportEvidenceRecord[];
-  totalEvidenceCount: number;
-  options: StudentEvidenceFilterOptions;
-  filters: StudentTimelineFilters;
-  dateError?: string;
+  workspaceId: string;
+  initialReport: StudentReportRecordsResult;
 };
+
+const EMPTY_REPORT_FILTERS: StudentTimelineFilters = { query: "", tags: [] };
+const REPORT_QUERY_ERROR = "We could not load this student's report. Try again.";
 
 type ReportHeaderProps = {
   student: StudentReportStudent;
@@ -176,43 +179,144 @@ function ReportEmptyEvidence({ filtered }: { filtered: boolean }) {
   );
 }
 
-export function StudentReportPage({
-  student,
-  evidenceRecords,
-  totalEvidenceCount,
-  options,
-  filters,
-  dateError,
-}: StudentReportPageProps): ReactElement {
-  const appliedKey = serializeStudentTimelineSearchParams({
-    ...filters,
-    page: 1,
-  }).toString();
+export function StudentReportPage(props: StudentReportPageProps): ReactElement {
+  const [appliedFilters, setAppliedFilters] = useState(EMPTY_REPORT_FILTERS);
+  const appliedKey = studentTimelineFiltersKey(appliedFilters);
 
   return (
-    <StudentReportUnappliedFiltersProvider appliedKey={appliedKey}>
-      <div className="evidence-report-page mx-auto w-full max-w-[880px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
-        <EvidenceReportPageIdentity
-          label={`${student.displayName} \u00b7 Evidence report`}
-        />
-        <ReportHeader
-          student={student}
-          filters={filters}
-          matchingCount={evidenceRecords.length}
-          totalEvidenceCount={totalEvidenceCount}
-        />
-        <StudentReportFilters
-          studentId={student.id}
-          filters={filters}
-          options={options}
-          dateError={dateError}
-        />
-        {evidenceRecords.length === 0 ? (
-          <ReportEmptyEvidence filtered={hasStudentTimelineFilters(filters)} />
-        ) : (
-          <EvidenceReportBody key={appliedKey} records={evidenceRecords} />
-        )}
-      </div>
+    <StudentReportUnappliedFiltersProvider appliedKey={appliedKey} initiallyUnapplied>
+      <StudentReportContent
+        {...props}
+        appliedFilters={appliedFilters}
+        setAppliedFilters={setAppliedFilters}
+        appliedKey={appliedKey}
+      />
     </StudentReportUnappliedFiltersProvider>
+  );
+}
+
+function StudentReportContent({
+  workspaceId,
+  initialReport,
+  appliedFilters,
+  setAppliedFilters,
+  appliedKey,
+}: StudentReportPageProps & {
+  appliedFilters: StudentTimelineFilters;
+  setAppliedFilters: (filters: StudentTimelineFilters) => void;
+  appliedKey: string;
+}): ReactElement {
+  const studentId = initialReport.student.id;
+  const [report, setReport] = useState(initialReport);
+  const [draftOverride, setDraftOverride] = useState<StudentTimelineFilters | null>(null);
+  const [isPending, setIsPending] = useState(false);
+  const [queryError, setQueryError] = useState<string | null>(null);
+  const setUnapplied = useSetStudentReportUnappliedFilters();
+  const requestIdRef = useRef(0);
+  const pendingHandoffRef = useRef<{
+    filters: StudentTimelineFilters;
+    request: ReturnType<typeof queryStudentReport>;
+  } | null | undefined>(undefined);
+
+  const loadReport = useCallback(async (
+    filters: StudentTimelineFilters,
+    request?: ReturnType<typeof queryStudentReport>
+  ): Promise<void> => {
+    const requestId = ++requestIdRef.current;
+    setIsPending(true);
+    setUnapplied(true);
+    setQueryError(null);
+
+    try {
+      const result = await (request ?? queryStudentReport({ studentId, filters }));
+      if (requestId !== requestIdRef.current) return;
+
+      if (!result.success) {
+        setQueryError(result.error);
+        return;
+      }
+
+      pendingHandoffRef.current = null;
+      setReport(result.report);
+      setAppliedFilters(result.appliedFilters);
+      setDraftOverride(null);
+      setUnapplied(false);
+    } catch {
+      if (requestId === requestIdRef.current) setQueryError(REPORT_QUERY_ERROR);
+    } finally {
+      if (requestId === requestIdRef.current) setIsPending(false);
+    }
+  }, [studentId, setAppliedFilters, setUnapplied]);
+
+  useEffect(() => {
+    if (pendingHandoffRef.current === undefined) {
+      let filters: StudentTimelineFilters | null = null;
+      try {
+        filters = consumeStudentReportFilterHandoff(window.sessionStorage, workspaceId, studentId);
+      } catch {
+        // Accessing the storage property itself can fail.
+      }
+      const consumedFilters = filters;
+      pendingHandoffRef.current = consumedFilters ? {
+        filters: consumedFilters,
+        // StrictMode replays this effect. Both setups share the one request.
+        request: Promise.resolve().then(() => queryStudentReport({ studentId, filters: consumedFilters })),
+      } : null;
+    }
+
+    const handoff = pendingHandoffRef.current;
+    const requestId = requestIdRef.current;
+    queueMicrotask(() => {
+      if (requestId !== requestIdRef.current) return;
+      if (handoff) {
+        setDraftOverride(handoff.filters);
+        void loadReport(handoff.filters, handoff.request);
+      } else {
+        setUnapplied(false);
+      }
+    });
+
+    return () => {
+      requestIdRef.current += 1;
+    };
+  }, [loadReport, setUnapplied, studentId, workspaceId]);
+
+  function applyFilters(filters: StudentTimelineFilters): void {
+    pendingHandoffRef.current = null;
+    void loadReport(filters);
+  }
+
+  const { student, evidenceRecords, totalEvidenceCount, options } = report;
+
+  return (
+    <div className="evidence-report-page mx-auto w-full max-w-[880px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
+      <EvidenceReportPageIdentity
+        label={`${student.displayName} · Evidence report`}
+      />
+      <ReportHeader
+        student={student}
+        filters={appliedFilters}
+        matchingCount={evidenceRecords.length}
+        totalEvidenceCount={totalEvidenceCount}
+      />
+      {queryError ? (
+        <div role="alert" className="evidence-report-screen-only mb-4 rounded-lg border border-danger/40 bg-danger-soft px-4 py-3 text-sm text-danger">
+          {queryError}
+        </div>
+      ) : null}
+      <StudentReportFilters
+        filters={appliedFilters}
+        options={options}
+        isPending={isPending}
+        draftOverride={draftOverride}
+        onApplyFilters={applyFilters}
+        onClearFilters={() => applyFilters(EMPTY_REPORT_FILTERS)}
+      />
+      {evidenceRecords.length === 0 ? (
+        <ReportEmptyEvidence filtered={hasStudentTimelineFilters(appliedFilters)} />
+      ) : (
+        <EvidenceReportBody key={appliedKey} records={evidenceRecords} />
+      )}
+    </div>
   );
 }

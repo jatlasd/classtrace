@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   saveValidatedEvidenceForWorkspace: vi.fn(),
   deleteEvidenceForWorkspace: vi.fn(),
   getEvidenceFeedPageForWorkspace: vi.fn(),
+  getStudentTimelineRecordsForWorkspace: vi.fn(),
+  getStudentReportRecordsForWorkspace: vi.fn(),
   exportStudentEvidenceForWorkspace: vi.fn(),
 }));
 
@@ -27,6 +29,12 @@ vi.mock("@/lib/evidence/evidence-feed-records", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/evidence/evidence-feed-records")>()),
   getEvidenceFeedPageForWorkspace: mocks.getEvidenceFeedPageForWorkspace,
 }));
+vi.mock("@/lib/evidence/student-timeline-records", () => ({
+  getStudentTimelineRecordsForWorkspace: mocks.getStudentTimelineRecordsForWorkspace,
+}));
+vi.mock("@/lib/evidence/student-report-records", () => ({
+  getStudentReportRecordsForWorkspace: mocks.getStudentReportRecordsForWorkspace,
+}));
 vi.mock("@/lib/monitoring/capture-operational-error", { spy: true });
 vi.mock("@/lib/evidence/export-student-evidence", () => ({
   exportStudentEvidenceForWorkspace: mocks.exportStudentEvidenceForWorkspace,
@@ -36,6 +44,8 @@ import {
   deleteEvidence,
   exportStudentEvidence,
   queryEvidenceFeed,
+  queryStudentReport,
+  queryStudentTimeline,
   saveValidatedEvidence,
   type QueryEvidenceFeedActionInput,
 } from "./evidence";
@@ -314,5 +324,140 @@ describe("evidence Server Actions", () => {
         consoleError.mockRestore();
       }
     });
+  });
+});
+
+describe.each([
+  {
+    operation: "evidence.student-timeline",
+    read: mocks.getStudentTimelineRecordsForWorkspace,
+    run: queryStudentTimeline,
+    field: "input",
+    dataKey: "timeline",
+    page: { page: 2 },
+    result: { results: { page: 1 } },
+    safeError: "We could not load this student's evidence. Try again.",
+  },
+  {
+    operation: "evidence.student-report",
+    read: mocks.getStudentReportRecordsForWorkspace,
+    run: queryStudentReport,
+    field: "filters",
+    dataKey: "report",
+    page: {},
+    result: { evidenceRecords: [] },
+    safeError: "We could not load this student's report. Try again.",
+  },
+])("$operation Server Action", ({ operation, read, run, field, dataKey, page, result, safeError }) => {
+  const studentId = "student_mary";
+  const filters = { query: "reading", tags: [] };
+  const validRequest = { studentId, [field]: { ...filters, ...page } };
+  const safeFailure = { success: false, error: safeError };
+
+  function request(input: unknown) {
+    // Exercise the wire boundary with payloads that bypass TypeScript.
+    return run(input as Parameters<typeof queryStudentTimeline>[0] & Parameters<typeof queryStudentReport>[0]);
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getCurrentWorkspace.mockResolvedValue(workspace);
+  });
+
+  it("uses authenticated ownership, bounds text and drops reversed dates without revalidating", async () => {
+    const query = "r".repeat(INPUT_LIMITS.evidenceSearch);
+    const normalized = { query, tags: ["fluency"], ...page };
+    read.mockResolvedValueOnce(result);
+
+    await expect(request({
+      studentId,
+      workspaceId: "workspace_elsewhere",
+      [field]: {
+        ...page,
+        query: `  ${query}extra `,
+        tags: ["#Fluency", "fluency"],
+        from: "2026-03-10",
+        to: "2026-03-09",
+        fromOffsetMinutes: 240,
+        toOffsetMinutes: 240,
+      },
+    })).resolves.toEqual({
+      success: true,
+      [dataKey]: result,
+      appliedFilters: { ...normalized, ...("page" in page ? { page: 1 } : {}) },
+    });
+    expect(read).toHaveBeenCalledExactlyOnceWith(workspace.workspaceId, studentId, normalized);
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("keeps a valid one-sided date and drops invalid dates and dates missing an offset", async () => {
+    read.mockResolvedValue(result);
+    await request({
+      studentId,
+      [field]: { ...filters, ...page, from: "2026-02-30", fromOffsetMinutes: 240, to: "2026-03-09" },
+    });
+    expect(read).toHaveBeenLastCalledWith(workspace.workspaceId, studentId, { ...filters, ...page });
+    await request({
+      studentId,
+      [field]: { ...filters, ...page, from: "2026-03-08", fromOffsetMinutes: 0, to: "2026-03-09" },
+    });
+    expect(read).toHaveBeenLastCalledWith(workspace.workspaceId, studentId, {
+      ...filters, ...page, from: "2026-03-08", fromOffsetMinutes: 0,
+    });
+  });
+
+  it.each([
+    null,
+    { ...validRequest, studentId: "x".repeat(INPUT_LIMITS.identifier + 1) },
+    { ...validRequest, studentId: 7 },
+    { studentId, [field]: { ...filters, ...page, query: 7 } },
+    { studentId, [field]: { ...filters, ...page, tags: [7] } },
+    { studentId, [field]: { ...filters, ...page, topic: null } },
+    { studentId, [field]: { ...filters, ...page, fromOffsetMinutes: Infinity } },
+    { studentId, [field]: { ...filters, ...page, toOffsetMinutes: "240" } },
+    ...(field === "input" ? [{ studentId, input: { ...filters, page: "2" } }] : []),
+  ])("rejects malformed request %j before any workspace or evidence read", async (input) => {
+    await expect(request(input)).resolves.toEqual(safeFailure);
+    expect(mocks.getCurrentWorkspace).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it.each(["AUTH_REQUIRED", "BETA_AGREEMENT_REQUIRED"])("fails closed for %s", async (code) => {
+    mocks.getCurrentWorkspace.mockRejectedValueOnce(Object.assign(new Error("workspace unavailable"), { code }));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(request(validRequest)).resolves.toEqual(safeFailure);
+      expect(read).not.toHaveBeenCalled();
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it.each(["student_missing", "student_archived", "student_elsewhere"])(
+    "uses uniform copy when %s is outside the active roster",
+    async (id) => {
+      read.mockResolvedValueOnce(null);
+      await expect(request({ ...validRequest, studentId: id })).resolves.toEqual({
+        success: false, error: "This student could not be found on your roster.",
+      });
+      expect(read).toHaveBeenCalledExactlyOnceWith(workspace.workspaceId, id, { ...filters, ...page });
+    }
+  );
+
+  it("reports the allowlisted operation and keeps filter terms out of logs and response", async () => {
+    const query = "sentinel filter term";
+    const failure = new Error(query);
+    read.mockRejectedValueOnce(failure);
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(request({ studentId, [field]: { ...filters, ...page, query } })).resolves.toEqual(safeFailure);
+      expect(captureOperationalError).toHaveBeenCalledExactlyOnceWith(operation, failure);
+      expect(consoleError).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ operation }));
+      expect(JSON.stringify(consoleError.mock.calls)).not.toContain(query);
+      expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 });

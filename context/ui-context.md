@@ -93,10 +93,11 @@ small lower-right node is amber. There is no `CT` tile.
   divided Plate rows for class management, and inline disclosures for adding or
   managing roster records.
 - A student timeline keeps the student's identity and all-time summary primary,
-  then offers low-emphasis URL-backed search and optional type, tag, and date
+  then offers low-emphasis search and optional type, topic, tag, and date
   filters above the month-grouped saved trace. Reports use print-safe ruled
   rows. The header Print report covers full history; a filtered timeline adds
-  Print these results, which opens the report with the same applied filters.
+  Print these results, which opens the report with the same applied filters
+  through a single-use handoff.
 
 These patterns are contextual. Do not impose a blanket “all cards” or “all
 ledgers” rule: active/provisional work belongs in Plates, secondary controls in
@@ -110,10 +111,9 @@ linked Plates, and dense management data in divided rows.
 - Dynamic error summaries use a live region and receive focus when the teacher
   must act on them.
 - Pending buttons use a real ellipsis (`…`) and name the pending action.
-- Applied Feed search and page state and Explore query state stay in transient
-  client state. Field edits apply through Search in Feed or Show results and
-  Update results in Explore. View changes and pagination use the last applied
-  query.
+- Feed search, Explore queries, and student timeline and report filters use
+  transient client state. Search and filter edits apply through explicit
+  submission. View changes and pagination use the last applied query.
 - Destructive actions state permanence, require confirmation, and restore a
   predictable focus position on cancel.
 - Empty states explain the next useful action without marketing language.

@@ -7,11 +7,11 @@ import {
   useId,
   useRef,
   useState,
-  useTransition,
   type FormEvent,
   type ReactElement,
 } from "react";
 import { PenLine, Printer, Search, SlidersHorizontal } from "lucide-react";
+import { queryStudentTimeline } from "@/actions/evidence";
 import { EvidenceRecordContent } from "@/components/evidence/evidence-record-content";
 import { RelativeDay } from "@/components/evidence/relative-day";
 import { StudentEvidenceExportAction } from "@/components/students/student-evidence-export-action";
@@ -21,7 +21,6 @@ import {
   filtersFromDraft,
   StudentEvidenceFilterFields,
 } from "@/components/students/student-evidence-filter-fields";
-import { studentReportHref } from "@/components/students/student-report-filters";
 import { StudentQuickJump } from "@/components/students/student-quick-jump";
 import { Button } from "@/components/ui/button";
 import type {
@@ -31,22 +30,25 @@ import type {
 } from "@/lib/evidence/student-timeline-records";
 import {
   hasStudentTimelineFilters,
-  serializeStudentTimelineSearchParams,
   type StudentTimelineInput,
 } from "@/lib/evidence/student-timeline-query";
+import { saveStudentReportFilterHandoff } from "@/lib/evidence/student-report-filter-handoff";
 import { routes } from "@/lib/routes";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 type StudentTimelinePageProps = {
-  timeline: StudentTimelineResult;
-  appliedFilters: StudentTimelineInput;
-  dateError?: string;
+  workspaceId: string;
+  initialTimeline: StudentTimelineResult;
 };
 
 type StudentTimelineEvidenceItemProps = {
   record: StudentTimelineEvidenceRecord;
 };
 
+type TimelineAction = "search" | "filters" | "tag" | "clear" | "page";
+
+const EMPTY_TIMELINE_FILTERS: StudentTimelineInput = { page: 1, query: "", tags: [] };
+const TIMELINE_QUERY_ERROR = "We could not load this student's evidence. Try again.";
 const EVIDENCE_HEADING_ID = "student-evidence-heading";
 
 function formatTimelineDate(value: string): string {
@@ -115,11 +117,6 @@ function groupByMonth(records: StudentTimelineEvidenceRecord[]) {
 function resultCountLabel(count: number, filtered: boolean): string {
   if (filtered) return `${count} matching ${count === 1 ? "record" : "records"}`;
   return `${count} ${count === 1 ? "record" : "records"}`;
-}
-
-function timelineHref(studentId: string, input: StudentTimelineInput): string {
-  const params = serializeStudentTimelineSearchParams(input);
-  return `${routes.student(studentId)}${params.size ? `?${params}` : ""}#${EVIDENCE_HEADING_ID}`;
 }
 
 function firstName(displayName: string): string {
@@ -212,11 +209,13 @@ function StudentProfileHeader({
 }
 
 function StudentEvidenceSummary({
-  studentId,
   summary,
+  isPending,
+  onTag,
 }: {
-  studentId: string;
   summary: StudentTimelineResult["summary"];
+  isPending: boolean;
+  onTag: (tag: string) => void;
 }) {
   if (summary.followUpCount === 0 && summary.topTags.length === 0) {
     return null;
@@ -243,14 +242,16 @@ function StudentEvidenceSummary({
             <ul className="flex flex-wrap gap-1.5">
               {summary.topTags.map(({ tag, count }) => (
                 <li key={tag}>
-                  <Link
-                    href={timelineHref(studentId, { page: 1, query: "", tags: [tag] })}
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => onTag(tag)}
                     aria-label={`Show ${count} ${count === 1 ? "observation" : "observations"} tagged ${tag}`}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-plate px-3 font-mono text-[13px] text-fg-2 outline-none transition-colors hover:border-line-2 hover:text-fg focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-plate px-3 font-mono text-[13px] text-fg-2 outline-none transition-colors hover:border-line-2 hover:text-fg focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base disabled:opacity-50"
                   >
                     #{tag}
                     <span className="tabular-nums text-fg-3">{count}</span>
-                  </Link>
+                  </button>
                 </li>
               ))}
             </ul>
@@ -307,7 +308,7 @@ function StudentTimelineEmptyState({
   );
 }
 
-function StudentTimelineNoMatches({ onClear }: { onClear: () => void }) {
+function StudentTimelineNoMatches({ onClear, isPending }: { onClear: () => void; isPending: boolean }) {
   return (
     <div className="rounded-lg border border-dashed border-line-2 px-6 py-12 text-center text-[15px] leading-relaxed text-fg-2">
       <p className="font-display text-2xl font-semibold text-fg">
@@ -317,88 +318,79 @@ function StudentTimelineNoMatches({ onClear }: { onClear: () => void }) {
         Try different words, remove a filter, or clear the question to see the
         complete trace again.
       </p>
-      <Button type="button" variant="outline" className="mt-5" onClick={onClear}>
+      <Button type="button" variant="outline" className="mt-5" onClick={onClear} disabled={isPending}>
         Clear search and filters
       </Button>
     </div>
   );
 }
 
-function StudentTimelineRetrieval({
-  timeline,
-  appliedFilters,
-  dateError,
-}: StudentTimelinePageProps) {
+export function StudentTimelinePage({
+  workspaceId,
+  initialTimeline,
+}: StudentTimelinePageProps): ReactElement {
   const router = useRouter();
   const searchId = useId();
-  const navigationRequestedRef = useRef(false);
-  const [isPending, startTransition] = useTransition();
+  const requestIdRef = useRef(0);
+  const [timeline, setTimeline] = useState(initialTimeline);
+  const [appliedFilters, setAppliedFilters] = useState(EMPTY_TIMELINE_FILTERS);
+  const [pendingAction, setPendingAction] = useState<TimelineAction | null>(null);
+  const [queryError, setQueryError] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [draftQuery, setDraftQuery] = useState(appliedFilters.query);
-  const [draftFilters, setDraftFilters] = useState(() =>
-    filterDraftFrom(appliedFilters)
-  );
+  const [draftQuery, setDraftQuery] = useState("");
+  const [draftFilters, setDraftFilters] = useState(() => filterDraftFrom(EMPTY_TIMELINE_FILTERS));
   const [localDateError, setLocalDateError] = useState<string | null>(null);
   const [resultsAnnouncement, setResultsAnnouncement] = useState("");
-  const appliedSignature = serializeStudentTimelineSearchParams(
-    appliedFilters
-  ).toString();
-  const [previousAppliedSignature, setPreviousAppliedSignature] =
-    useState(appliedSignature);
+  const isPending = pendingAction !== null;
   const filtered = hasStudentTimelineFilters(appliedFilters);
   const { results } = timeline;
   const groups = groupByMonth(results.records);
-  const hasAppliedFieldFilters = Boolean(
-    appliedFilters.evidenceType ||
-      appliedFilters.topic ||
-      appliedFilters.tags.length > 0 ||
-      appliedFilters.from ||
-      appliedFilters.to
-  );
+  const hasAppliedFieldFilters = hasStudentTimelineFilters({ ...appliedFilters, query: "" });
 
-  if (previousAppliedSignature !== appliedSignature) {
-    setPreviousAppliedSignature(appliedSignature);
-    setDraftQuery(appliedFilters.query);
-    setDraftFilters(filterDraftFrom(appliedFilters));
-    setLocalDateError(null);
-  }
+  useEffect(() => () => {
+    requestIdRef.current += 1;
+  }, []);
 
   useEffect(() => {
-    if (!navigationRequestedRef.current) return;
-    navigationRequestedRef.current = false;
-    document.getElementById(EVIDENCE_HEADING_ID)?.focus();
-    setResultsAnnouncement(
-      `${resultCountLabel(results.totalMatches, filtered)}. Page ${results.page}.`
-    );
-  }, [appliedSignature, filtered, results.page, results.totalMatches]);
+    if (resultsAnnouncement) document.getElementById(EVIDENCE_HEADING_ID)?.focus();
+  }, [timeline, resultsAnnouncement]);
 
-  function focusAndAnnounceCurrentResults(): void {
-    document.getElementById(EVIDENCE_HEADING_ID)?.focus();
-    setResultsAnnouncement(
-      `${resultCountLabel(results.totalMatches, filtered)}. Page ${results.page}.`
-    );
-  }
+  async function loadTimeline(input: StudentTimelineInput, action: TimelineAction): Promise<void> {
+    const requestId = ++requestIdRef.current;
+    setPendingAction(action);
+    setQueryError(null);
 
-  function navigate(input: StudentTimelineInput): void {
-    const nextSignature = serializeStudentTimelineSearchParams(input).toString();
-    if (nextSignature === appliedSignature) {
-      focusAndAnnounceCurrentResults();
-      return;
+    try {
+      const result = await queryStudentTimeline({ studentId: timeline.student.id, input });
+      if (requestId !== requestIdRef.current) return;
+
+      if (!result.success) {
+        setQueryError(result.error);
+        return;
+      }
+
+      setTimeline(result.timeline);
+      setAppliedFilters(result.appliedFilters);
+      setDraftQuery(result.appliedFilters.query);
+      // Search and paging use applied fields while the drawer retains any edits.
+      if (action !== "search" && action !== "page") {
+        setDraftFilters(filterDraftFrom(result.appliedFilters));
+        setLocalDateError(null);
+        setFiltersOpen(false);
+      }
+      const { totalMatches, page } = result.timeline.results;
+      const label = resultCountLabel(totalMatches, hasStudentTimelineFilters(result.appliedFilters));
+      setResultsAnnouncement(`${label}. Page ${page}.`);
+    } catch {
+      if (requestId === requestIdRef.current) setQueryError(TIMELINE_QUERY_ERROR);
+    } finally {
+      if (requestId === requestIdRef.current) setPendingAction(null);
     }
-
-    navigationRequestedRef.current = true;
-    startTransition(() => {
-      router.push(timelineHref(timeline.student.id, input));
-    });
   }
 
   function handleSearch(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    navigate({
-      ...appliedFilters,
-      page: 1,
-      query: draftQuery.trim().slice(0, INPUT_LIMITS.evidenceSearch),
-    });
+    void loadTimeline({ ...appliedFilters, page: 1, query: draftQuery }, "search");
   }
 
   function handleApplyFilters(event: FormEvent<HTMLFormElement>): void {
@@ -407,19 +399,20 @@ function StudentTimelineRetrieval({
     setLocalDateError(error);
     if (error) return;
 
-    setFiltersOpen(false);
-    navigate({
-      page: 1,
-      ...filtersFromDraft(draftFilters, appliedFilters.query),
-    });
+    void loadTimeline({ page: 1, ...filtersFromDraft(draftFilters, appliedFilters.query) }, "filters");
   }
 
   function handleClear(): void {
-    setDraftQuery("");
-    setDraftFilters(filterDraftFrom({ query: "", tags: [] }));
-    setLocalDateError(null);
-    setFiltersOpen(false);
-    navigate({ page: 1, query: "", tags: [] });
+    void loadTimeline(EMPTY_TIMELINE_FILTERS, "clear");
+  }
+
+  function printResults(): void {
+    try {
+      saveStudentReportFilterHandoff(window.sessionStorage, workspaceId, timeline.student.id, appliedFilters);
+    } catch {
+      // Accessing the storage property itself can fail.
+    }
+    router.push(routes.studentReport(timeline.student.id));
   }
 
   function renderPager(placement: "heading" | "footer") {
@@ -441,7 +434,7 @@ function StudentTimelineRetrieval({
           size="sm"
           disabled={!results.hasNewer || isPending}
           aria-label={compact ? "Newer timeline evidence" : undefined}
-          onClick={() => navigate({ ...appliedFilters, page: results.page - 1 })}
+          onClick={() => void loadTimeline({ ...appliedFilters, page: results.page - 1 }, "page")}
         >
           {compact ? "Newer" : "Newer evidence"}
         </Button>
@@ -452,7 +445,7 @@ function StudentTimelineRetrieval({
           size="sm"
           disabled={!results.hasOlder || isPending}
           aria-label={compact ? "Older timeline evidence" : undefined}
-          onClick={() => navigate({ ...appliedFilters, page: results.page + 1 })}
+          onClick={() => void loadTimeline({ ...appliedFilters, page: results.page + 1 }, "page")}
         >
           {compact ? "Older" : "Older evidence"}
         </Button>
@@ -460,7 +453,7 @@ function StudentTimelineRetrieval({
     );
   }
 
-  return (
+  const retrieval = (
     <>
       <section aria-labelledby="timeline-find-heading" className="mb-6">
         <h2 id="timeline-find-heading" className="sr-only">
@@ -495,7 +488,7 @@ function StudentTimelineRetrieval({
                 className="h-11! rounded-full lg:h-10!"
                 disabled={isPending}
               >
-                {isPending ? "Searching…" : "Search"}
+                {pendingAction === "search" ? "Searching…" : "Search"}
               </Button>
             </div>
           </form>
@@ -550,19 +543,16 @@ function StudentTimelineRetrieval({
                 timezone.
               </p>
               <Button type="submit" size="sm" disabled={isPending}>
-                {isPending ? "Applying…" : "Apply filters"}
+                {pendingAction === "filters" ? "Applying…" : "Apply filters"}
               </Button>
             </div>
           </form>
         ) : null}
 
-        {dateError ? (
-          <p
-            role="status"
-            className="mt-3 rounded-md border-l-2 border-live-bright bg-live-soft px-3 py-2 text-[13px] leading-relaxed text-fg-2"
-          >
-            {dateError}
-          </p>
+        {queryError ? (
+          <div role="alert" className="mt-3 rounded-lg border border-danger/40 bg-danger-soft px-4 py-3 text-sm text-danger">
+            {queryError}
+          </div>
         ) : null}
       </section>
 
@@ -584,25 +574,19 @@ function StudentTimelineRetrieval({
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
             {filtered && results.totalMatches > 0 ? (
-              <Button asChild variant="outline" size="sm">
-                <Link href={studentReportHref(timeline.student.id, appliedFilters)}>
-                  <Printer aria-hidden="true" />
-                  Print these results
-                </Link>
+              <Button type="button" variant="outline" size="sm" disabled={isPending} onClick={printResults}>
+                <Printer aria-hidden="true" />
+                Print these results
               </Button>
             ) : null}
             {renderPager("heading")}
           </div>
         </div>
 
-        <p className="sr-only" role="status" aria-live="polite">
-          {resultsAnnouncement}
-        </p>
-
         <div className="min-w-0">
           {results.totalMatches === 0 ? (
             <div className="mt-4">
-              <StudentTimelineNoMatches onClear={handleClear} />
+              <StudentTimelineNoMatches onClear={handleClear} isPending={isPending} />
             </div>
           ) : (
             <ol>
@@ -628,13 +612,7 @@ function StudentTimelineRetrieval({
       </section>
     </>
   );
-}
 
-export function StudentTimelinePage({
-  timeline,
-  appliedFilters,
-  dateError,
-}: StudentTimelinePageProps): ReactElement {
   return (
     <div className="mx-auto w-full max-w-[880px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
       <StudentProfileHeader
@@ -642,14 +620,22 @@ export function StudentTimelinePage({
         summary={timeline.summary}
       />
       <StudentEvidenceSummary
-        studentId={timeline.student.id}
         summary={timeline.summary}
+        isPending={isPending}
+        onTag={(tag) => {
+          setFiltersOpen(false);
+          void loadTimeline({ page: 1, query: "", tags: [tag] }, "tag");
+        }}
       />
+      <p className="sr-only" role="status" aria-live="polite">
+        {resultsAnnouncement}
+      </p>
       {timeline.summary.totalEvidenceCount === 0 ? (
         <section aria-labelledby={EVIDENCE_HEADING_ID}>
           <div className="mb-2 border-b border-line pb-3">
             <h2
               id={EVIDENCE_HEADING_ID}
+              tabIndex={-1}
               className="font-display text-2xl font-semibold text-fg"
             >
               Evidence
@@ -660,11 +646,7 @@ export function StudentTimelinePage({
           </div>
         </section>
       ) : (
-        <StudentTimelineRetrieval
-          timeline={timeline}
-          appliedFilters={appliedFilters}
-          dateError={dateError}
-        />
+        retrieval
       )}
     </div>
   );

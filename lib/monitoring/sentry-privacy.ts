@@ -24,6 +24,8 @@ const SAFE_OPERATIONS = [
   "evidence.explore.report",
   "evidence.explore.supporting",
   "evidence.feed",
+  "evidence.student-report",
+  "evidence.student-timeline",
   "evidence.photo-read",
   "evidence.save",
   "feedback.submit",

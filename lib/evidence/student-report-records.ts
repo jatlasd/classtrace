@@ -2,7 +2,10 @@ import "server-only";
 
 import { prisma } from "@/lib/db/prisma";
 import type { Prisma } from "@/lib/generated/prisma/client";
-import type { StudentTimelineFilters } from "@/lib/evidence/student-timeline-query";
+import {
+  normalizeStudentTimelineFilters,
+  type StudentTimelineFilters,
+} from "@/lib/evidence/student-timeline-query";
 import {
   buildStudentTimelineWhere,
   getStudentEvidenceFilterOptions,
@@ -269,7 +272,11 @@ export async function getStudentReportRecordsForWorkspace(
 
   const [evidenceRecords, totalEvidenceCount, options] = await Promise.all([
     database.evidenceRecord.findMany({
-      where: buildStudentTimelineWhere(workspaceId, student.id, filters),
+      where: buildStudentTimelineWhere(
+        workspaceId,
+        student.id,
+        normalizeStudentTimelineFilters(filters)
+      ),
       orderBy: [{ evidenceDate: "asc" }, { createdAt: "asc" }],
       select: {
         id: true,

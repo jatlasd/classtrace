@@ -2,7 +2,7 @@
 
 Scope: universal hardening that is worth doing regardless of district adoption. Retains the existing SaaS architecture. Excludes district-specific infrastructure, paid service upgrades, and pilot-specific changes. Requires no new dependencies and preserves current functionality and UX.
 
-Status: planned, not implemented. Each task is independently shippable and testable.
+Status: Tasks 1 and 2 implemented; Tasks 3–5 planned. Each task is independently shippable and testable.
 
 ## Decisions already made
 

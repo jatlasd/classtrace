@@ -182,7 +182,7 @@ Photo-only and legacy structured records may have a null Evidence note. Photo-on
 ### Client Components
 
 - Own composer, review, filter, confirmation, and pending state.
-- Use `sessionStorage` only through the draft-storage helper.
+- Use `sessionStorage` through the draft-storage and student report handoff helpers.
 - Call Server Actions with domain input, never ownership identity.
 - Optimistically hide rows only after a successful action result and then refresh the server view.
 
@@ -313,7 +313,13 @@ These limits protect resource usage and database hygiene; they are not substitut
 - Query definitions, selected IDs, tags, evidence content, and photo bytes are
   not logged or sent to telemetry. Query evaluation checks only the owned photo
   relation and reuses authenticated photo delivery for results.
-- Student timelines and reports remain student- and workspace-scoped.
+- Student timeline and report filters, including timeline pagination, stay in
+  transient client state and query the authenticated workspace through Server
+  Actions. Filter values never enter the URL. Refresh resets to unfiltered results.
+- **Print these results** hands the applied filters to the dedicated report route
+  through one `sessionStorage` entry scoped by workspace and student. The entry
+  expires after five minutes, is consumed and deleted when the report mounts,
+  and is cleared on sign-out across tabs. It serves only this navigation.
 - Report grouping and entry selection are client-only page state; they are
   never persisted, and the report summary counts only the included entries.
 - Report date boundaries include the browser’s offset for each boundary so daylight-saving changes and non-UTC teachers are interpreted correctly.

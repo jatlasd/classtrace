@@ -373,17 +373,18 @@ Files: `components/students/student-timeline-page.tsx`,
   Switch student actions.
 - A ruled summary row appears when the student has follow-ups or tags: the
   follow-up count with an amber rule, and up to four most-used tags as pill
-  links (with counts) to the timeline filtered by that tag.
+  buttons (with counts) that filter the timeline by that tag.
 - One search row follows (visually hidden “Find in this timeline” heading and
   label): full-rounded search, Search, and a Filters pill (icon-only below
   `sm`). Type, student-specific Topic, tag multi-select, and From/To inputs sit
-  in the Filters disclosure and apply explicitly. Only applied state enters the
-  URL. The same filter fields are shared with the report.
+  in the Filters disclosure and apply explicitly. Timeline and report filters use
+  client state and workspace-scoped Server Actions. The shared filter fields
+  validate dates on the client before submission.
 - The Evidence heading shows the matching count and compact Newer/Older paging;
-  a filtered timeline with matches adds an outline Print these results link
-  that carries the applied filters (without page) to the report. Full paging
-  repeats below the trace. Explicit retrieval navigation moves
-  focus to that heading and announces its result count and page.
+  a filtered timeline with matches adds an outline Print these results button.
+  It passes applied filters through a single-use session handoff and opens the
+  dedicated report URL. Full paging repeats below the trace. Successful queries
+  move focus to the Evidence heading and announce the result count and page.
 - Timeline, empty-state, and report Capture actions preserve the active student
   in the Capture URL. The feed validates that value within the current
   workspace, selects the mention in the composer, and focuses the composer; an
@@ -399,12 +400,12 @@ Files: `components/students/student-timeline-page.tsx`,
   line with handle and class; the readable Period and Prepared date sit at the
   right, with "All dates" when no date range applies; a filtered report adds
   a printed "Filtered to" line naming type, topic, tags as "#a or #b", and
-  search text with the match count), a screen-only Filters toggle (collapsed
-  unless the server reports a date error, with Clear filters beside it when
-  filters apply) that opens the filter Well (search text plus the shared
-  filter fields, Apply filters, Clear filters). While edits are unapplied, a
-  status line under the toggle says so, Print / Save as PDF is disabled, and a
-  browser print shows only a "This report was not printed" notice. Then a
+  search text with the match count), and a screen-only Filters toggle that opens
+  the filter Well (search text plus the shared filter fields, Apply filters,
+  Clear filters). A timeline handoff prefills and opens the Well. While edits
+  are unapplied or a handoff is pending or failed, a status line appears under
+  the toggle, Print / Save as PDF is disabled, and a browser print shows only
+  a "This report was not printed" notice. Then a
   screen-only ruled
   bar with an "Organize by" radio group (Date by month, Evidence type, Topic),
   the included-entry count, and Include all / Include none.

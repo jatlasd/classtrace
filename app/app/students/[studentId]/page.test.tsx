@@ -20,20 +20,7 @@ vi.mock("@/lib/evidence/student-timeline-records", () => ({
     mocks.getStudentTimelineRecordsForWorkspace,
 }));
 vi.mock("@/components/students/student-timeline-page", () => ({
-  StudentTimelinePage: ({ timeline, appliedFilters, dateError }: {
-    timeline: { student: { id: string }; results: { page: number } };
-    appliedFilters: { query: string; tags: string[]; page: number };
-    dateError?: string;
-  }) => (
-    <div
-      data-testid="student-timeline"
-      data-student-id={timeline.student.id}
-      data-page={appliedFilters.page}
-      data-query={appliedFilters.query}
-      data-tags={appliedFilters.tags.join(",")}
-      data-date-error={dateError}
-    />
-  ),
+  StudentTimelinePage: () => <h1>Mary&apos;s timeline</h1>,
 }));
 
 import StudentProfilePage from "./page";
@@ -48,8 +35,8 @@ const timeline = {
   results: {
     records: [],
     totalMatches: 1,
-    page: 2,
-    hasNewer: true,
+    page: 1,
+    hasNewer: false,
     hasOlder: false,
   },
   options: { tags: ["reading"] },
@@ -66,87 +53,22 @@ describe("student profile route", () => {
     mocks.getStudentTimelineRecordsForWorkspace.mockResolvedValue(timeline);
   });
 
-  it("normalizes URL state before the workspace-scoped timeline read", async () => {
-    render(
-      await StudentProfilePage({
-        params: Promise.resolve({ studentId: "student_mary" }),
-        searchParams: Promise.resolve({
-          q: "  reading  ",
-          type: "Academic check-in",
-          tag: ["#Reading", "support"],
-          from: "2026-03-08",
-          to: "2026-03-09",
-          fromOffset: "300",
-          toOffset: "240",
-          page: "2",
-        }),
-      })
-    );
+  it("ignores incoming filters and loads unfiltered page one with a scoped key", async () => {
+    const routeProps = {
+      params: Promise.resolve({ studentId: "student_mary" }),
+      searchParams: Promise.resolve({ q: "sensitive", tag: "behavior", page: "9" }),
+    };
+    const page = await StudentProfilePage(routeProps);
+    const { container } = render(page);
 
-    expect(mocks.getStudentTimelineRecordsForWorkspace).toHaveBeenCalledWith(
-      "workspace_1",
-      "student_mary",
-      {
-        page: 2,
-        query: "reading",
-        evidenceType: "Academic check-in",
-        tags: ["reading", "support"],
-        from: "2026-03-08",
-        to: "2026-03-09",
-        fromOffsetMinutes: 300,
-        toOffsetMinutes: 240,
-      }
+    expect(mocks.getStudentTimelineRecordsForWorkspace).toHaveBeenCalledExactlyOnceWith(
+      "workspace_1", "student_mary", { page: 1, query: "", tags: [] }
     );
-    expect(screen.getByTestId("student-timeline").getAttribute("data-query"))
-      .toBe("reading");
-  });
-
-  it("retains valid retrieval state when an out-of-range page resolves to one", async () => {
-    mocks.getStudentTimelineRecordsForWorkspace.mockResolvedValue({
-      ...timeline,
-      results: { ...timeline.results, page: 1 },
-    });
-
-    await expect(
-      StudentProfilePage({
-        params: Promise.resolve({ studentId: "student_mary" }),
-        searchParams: Promise.resolve({
-          q: "reading",
-          tag: ["fluency", "support"],
-          page: "9",
-        }),
-      })
-    ).rejects.toThrow(
-      "redirect:/app/students/student_mary?q=reading&tag=fluency&tag=support"
-    );
-  });
-
-  it("ignores invalid date state and passes a safe inline explanation", async () => {
-    mocks.getStudentTimelineRecordsForWorkspace.mockResolvedValue({
-      ...timeline,
-      results: { ...timeline.results, page: 1 },
-    });
-
-    render(
-      await StudentProfilePage({
-        params: Promise.resolve({ studentId: "student_mary" }),
-        searchParams: Promise.resolve({
-          from: "2026-02-30",
-          fromOffset: "300",
-        }),
-      })
-    );
-
-    expect(mocks.getStudentTimelineRecordsForWorkspace).toHaveBeenCalledWith(
-      "workspace_1",
-      "student_mary",
-      { page: 1, query: "", tags: [] }
-    );
-    expect(
-      screen.getByTestId("student-timeline").getAttribute("data-date-error")
-    ).toBe(
-      "One or more date filters were ignored because the URL contained an invalid date."
-    );
+    expect(page.key).toBe("workspace_1:student_mary");
+    expect(page.props).toEqual({ workspaceId: "workspace_1", initialTimeline: timeline });
+    expect(screen.getByRole("heading", { name: "Mary's timeline" })).toBeTruthy();
+    expect(container.textContent).not.toMatch(/sensitive|behavior/);
+    expect(mocks.redirect).not.toHaveBeenCalled();
   });
 
   it("renders the scoped not-found state when the active student cannot resolve", async () => {
@@ -154,7 +76,6 @@ describe("student profile route", () => {
     render(
       await StudentProfilePage({
         params: Promise.resolve({ studentId: "student_archived" }),
-        searchParams: Promise.resolve({}),
       })
     );
 
