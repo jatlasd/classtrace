@@ -2,7 +2,7 @@
 
 Scope: universal hardening that is worth doing regardless of district adoption. Retains the existing SaaS architecture. Excludes district-specific infrastructure, paid service upgrades, and pilot-specific changes. Requires no new dependencies and preserves current functionality and UX.
 
-Status: Tasks 1 and 2 implemented; Tasks 3–5 planned. Each task is independently shippable and testable.
+Status: Tasks 1–3 implemented; Tasks 4–5 planned. Each task is independently shippable and testable.
 
 ## Decisions already made
 
@@ -70,7 +70,7 @@ Items from the earlier Stage 1 draft that were cut or demoted after checking the
   - `Referrer-Policy: no-referrer`
   - `Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(), usb=()` (`camera=(self)` keeps mobile photo capture working)
   - `Strict-Transport-Security: max-age=63072000; includeSubDomains` (production only, so local HTTP dev is unaffected)
-- Authenticated routes (`/app/:path*`, `/beta-acknowledgements`, `/operator`): `Cache-Control: private, no-store, max-age=0`
+- Authenticated routes (`/app/:path*`, `/beta-acknowledgements`, `/operator/:path*`): `Cache-Control: private, no-store, max-age=0`
 - Keep the explicit `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff` on `app/app/evidence/[evidenceId]/photo/route.ts` as defense in depth.
 
 **Acceptance criteria:**

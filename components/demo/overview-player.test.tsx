@@ -27,6 +27,7 @@ describe("overview player", () => {
 
     const frame = screen.getByTitle("ClassTrace overview video");
     expect(frame.getAttribute("src")).toBe(overviewEmbedUrl(0));
+    expect(frame.getAttribute("referrerpolicy")).toBe("strict-origin-when-cross-origin");
     expect(document.activeElement).toBe(frame);
   });
 

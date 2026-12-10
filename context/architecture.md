@@ -17,6 +17,19 @@ AI service, or shared district identity layer. The two narrow external paths
 are Settings feedback sent through Resend to the configured operator and
 privacy-scrubbed application errors and sampled traces sent to Sentry.
 
+## HTTP response headers
+
+Next.js applies `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+`Referrer-Policy: no-referrer`, and a `Permissions-Policy` that allows same-origin
+camera access and disables microphone, geolocation, payment, and USB. Production
+also sends `Strict-Transport-Security: max-age=63072000; includeSubDomains`
+without `preload`.
+
+The authenticated route boundary (`/app/:path*`, `/beta-acknowledgements`, and
+`/operator/:path*`) sets `Cache-Control: private, no-store, max-age=0`. The
+evidence photo handler also sets its own `Cache-Control: private, no-store` and
+`X-Content-Type-Options: nosniff`.
+
 ## Ownership model
 
 ```text
