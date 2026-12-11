@@ -2,7 +2,7 @@
 
 Scope: universal hardening that is worth doing regardless of district adoption. Retains the existing SaaS architecture. Excludes district-specific infrastructure, paid service upgrades, and pilot-specific changes. Requires no new dependencies and preserves current functionality and UX.
 
-Status: Tasks 1–3 implemented; Tasks 4–5 planned. Each task is independently shippable and testable.
+Status: Tasks 1–4 implemented. Task 5 is optional and deferred.
 
 ## Decisions already made
 
@@ -11,7 +11,7 @@ Items from the earlier Stage 1 draft that were cut or demoted after checking the
 - **Cut: full-workspace ZIP/photo export.** Not a vulnerability. It would add a dependency or custom binary streaming plus memory risk for large photo sets. Single-student CSV export (`lib/evidence/export-student-evidence.ts`) and printable reports already exist. Revisit when real offboarding demands it.
 - **Cut: removing or hiding `schoolLocalId`.** Already nullable and optional everywhere (`prisma/schema.prisma`, `lib/import/parse-roster-import.ts`, exports, reports). Removal is migration and test churn without fixing a vulnerability; teachers can leave it blank.
 - **Cut: runtime logging refactor.** An audit of `console.*` in `app/`, `actions/`, `lib/`, and `components/` found only four error-logging sites (`instrumentation.ts`, `lib/monitoring/capture-operational-error.ts`, `actions/error-reporting.ts`, `lib/feedback/feedback-delivery.ts`). All emit allowlisted metadata without notes, student IDs, or payloads.
-- **Simplified: CSP uses Clerk's built-in `contentSecurityPolicy` support in `clerkMiddleware`, not strict per-request nonces.** Nonces would force public pages (`/`, `/privacy`, `/terms`, `/demo`) to dynamic rendering and conflict with inline print styles (`components/reports/evidence-report-body.tsx`) and Clerk's UI.
+- **Simplified: CSP is non-strict and integrated with Clerk middleware.** Per-request nonces would force public pages (`/`, `/privacy`, `/terms`, `/demo`) to render dynamically and complicate inline print styles (`components/reports/evidence-report-body.tsx`) and Clerk's UI.
 - **Demoted to optional: teacher display name on printed reports.** A report UX refinement, not a security fix.
 
 ## Task 1 (priority 1): remove free-text search from `/app/feed` URLs
@@ -82,7 +82,7 @@ Items from the earlier Stage 1 draft that were cut or demoted after checking the
 
 **Risk:** Without CSP, a future XSS or compromised client script could exfiltrate student notes or photos to arbitrary hosts, or frame the app.
 
-**Design:** configure `@clerk/nextjs` v7's built-in `contentSecurityPolicy` option in `proxy.ts` through a small unit-testable helper in `lib/security/content-security-policy.ts`, without `strict: true`:
+**Design:** `proxy.ts` sets a ClassTrace-owned, non-strict policy on Clerk middleware responses using `lib/security/content-security-policy.ts`.
 
 - `frame-ancestors 'none'`
 - `object-src 'none'`
@@ -90,9 +90,9 @@ Items from the earlier Stage 1 draft that were cut or demoted after checking the
 - `form-action 'self'`
 - `img-src 'self' blob: data:` (keeps local `blob:` photo draft previews and authenticated WebP images)
 - `style-src 'self' 'unsafe-inline'` (keeps Tailwind/Clerk styles and `@page` print CSS)
-- `connect-src 'self'` plus the Sentry ingest origin derived from `NEXT_PUBLIC_SENTRY_DSN` when configured
+- `connect-src 'self'` plus the configured Clerk Frontend API, Clerk Protect, the exact Clerk SDK telemetry host, and the Sentry ingest origin derived from `NEXT_PUBLIC_SENTRY_DSN` when configured
 - `frame-src https://www.youtube-nocookie.com` (keeps click-to-load video on `/demo`)
-- Clerk's middleware merges its own Frontend API and Turnstile origins.
+- The policy explicitly allows Clerk's documented Turnstile and Protect script and frame sources, Clerk images, and blob workers.
 
 **Acceptance criteria:**
 
@@ -109,7 +109,7 @@ Include only if wanted now; safe to defer to pilot prep.
 
 ## Remaining uncertainties and unverified assumptions
 
-1. **Clerk v7 CSP at runtime.** The option signature was verified in `node_modules/@clerk/nextjs`, but not in a real browser: whether Clerk's merged directives cover Turnstile and development-instance domains, React dev-mode `unsafe-eval`, and Sentry ingest without violations. Mitigation: test in dev and a Vercel preview, or run `reportOnly: true` for one pass before enforcing.
+1. **Clerk 7.5.2 CSP at runtime.** The installed merge preserves standalone `'none'`, combines frame sources, and supports `reportOnly`. The production header from the built-in option included the Clerk Frontend API, Turnstile, and Sentry ingest, with `'unsafe-eval'` omitted. It also permitted arbitrary HTTP(S) scripts and wildcard Clerk telemetry connections and omitted Clerk Protect. The ClassTrace-owned fallback limits script hosts, allows only the exact Clerk SDK telemetry origin, and explicitly includes the [documented Protect sources](https://clerk.com/docs/guides/secure/best-practices/csp-headers). A Playwright pass against the Clerk development instance, under both `next dev` and `next build`/`next start`, recorded zero CSP violations on `/`, `/demo` (YouTube embed), `/sign-in`, `/sign-up` (Clerk widget), `/app` capture with a local photo preview and save, the saved photo reloading from `/app/evidence/[id]/photo`, `/app/explore`, `/app/roster`, the student CSV export, and the student report in print media. Not yet exercised: a real invitation ticket, an interactive Turnstile challenge, and a Vercel deployment.
 2. **`Cache-Control` on App Router RSC navigations.** Verify during Task 3 that `private, no-store, max-age=0` on `/app/:path*` does not cause double-fetches or interfere with Clerk handshake redirects, and that it overrides defaults on real responses.
 3. **Tests coupled to URL search params.** `app/app/routing.test.tsx`, `components/dashboard/evidence-feed.test.tsx`, `app/app/students/[studentId]/page.test.tsx`, and any `e2e/` specs probably assert `?q=` / `?tag=` today. Expect targeted updates alongside Tasks 1 and 2.
 4. **Refresh and back-button behavior.** Removing `q` and `tag` from URLs means Refresh or Back returns to the unfiltered Feed or Timeline (as Explore does). Confirm this trade-off before Tasks 1 and 2.

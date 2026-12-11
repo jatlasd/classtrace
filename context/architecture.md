@@ -30,6 +30,19 @@ The authenticated route boundary (`/app/:path*`, `/beta-acknowledgements`, and
 evidence photo handler also sets its own `Cache-Control: private, no-store` and
 `X-Content-Type-Options: nosniff`.
 
+`proxy.ts` adds an enforcing, non-strict Content Security Policy to the
+responses handled by Clerk middleware. The policy limits data exfiltration
+through connections, image loads, and form submissions. It disallows framing
+the app and loading objects, restricts base URLs and forms to the same origin,
+and limits framed content to the app, the demo player, and Clerk challenges.
+Connections include the configured Clerk Frontend API, Clerk Protect, the
+Clerk SDK telemetry endpoint, and the HTTPS Sentry ingest origin when configured.
+
+Inline scripts and styles remain allowed for static public pages, Clerk UI,
+and inline `@page` print rules. Image sources include local photo-preview blobs,
+embedded blur placeholders, and Clerk images. Script evaluation is allowed
+only in development for Next.js tooling.
+
 ## Ownership model
 
 ```text
