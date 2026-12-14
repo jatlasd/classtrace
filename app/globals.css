@@ -181,37 +181,6 @@
   .focus-ring:focus-visible {
     box-shadow: 0 0 0 2px var(--base), 0 0 0 4px var(--live-bright);
   }
-  .slot {
-    display: inline;
-    padding: 0 0.1em;
-    margin: 0 -0.1em;
-    border-radius: 4px;
-    color: var(--fg);
-    text-decoration-line: underline;
-    text-decoration-thickness: 0.08em;
-    text-underline-offset: 0.16em;
-    text-decoration-color: var(--line-2);
-    text-decoration-style: dashed;
-    outline: none;
-    transition: text-decoration-color 120ms ease, color 120ms ease, background-color 120ms ease;
-  }
-  .slot:hover {
-    text-decoration-color: var(--fg-2);
-  }
-  .slot[data-set="true"] {
-    text-decoration-style: solid;
-    text-decoration-color: var(--live-bright);
-    background: var(--live-soft);
-    padding: 0 0.12em;
-    margin: 0 -0.02em;
-    border-radius: 0.25em;
-    -webkit-box-decoration-break: clone;
-    box-decoration-break: clone;
-  }
-  .slot:focus-visible {
-    background: var(--live-soft);
-    text-decoration-color: var(--live-bright);
-  }
   .trace {
     position: relative;
   }

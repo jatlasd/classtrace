@@ -108,7 +108,7 @@ and legible.
 
 Key characteristics:
 
-- Sentence-first Capture and Explore interactions.
+- Fast capture and results-first exploration of saved evidence.
 - Bricolage Grotesque used expressively at display scale and plainly for work.
 - Warm ivory page ground, aubergine ink hierarchy, and focused amber state.
 - Rounded plates for active or contained work and wells for inset controls.
@@ -277,18 +277,21 @@ the explicit stamp.
 
 ### Explore
 
-Explore begins as a readable question: “Show me evidence for … tagged … from
-…”. Each editable phrase is a dashed-underlined slot; a set slot becomes solid
-and receives Live Soft. Selecting a slot opens and focuses the corresponding
-field in the optional filter Plate.
+Explore opens on saved evidence. A single Ink bar gives direct access to
+Student, Date, Tags, Class, Evidence type, Topic, and Photo. On smaller screens,
+More reveals the last four in a second row. Amber marks the open category.
+A dot marks each category with a selection.
 
-Filters group into Who, What, and When. Fields remain Well controls and results
-do not update until Show results or Update results. Unapplied edits use an amber
-status panel. Results return to the open ink trace, or to an alphabetical
-student list whose supporting evidence opens in a Well. Counts stay with the
-result heading. Do not replace the question with dashboard metrics, charts, or
-a spreadsheet grid. Print report turns the applied question into the same ruled
-printable report used for students, stating the question in words.
+One editor opens at a time. A plain-language preview sits beside it on desktop
+and below it on mobile. Closing keeps unfinished changes. Undo changes restores
+the applied filters. Only Show results or Update results runs the draft.
+
+Evidence and By student each carry their full matching count. An amber rule
+marks the current view. Applied filters sit directly above the records and
+reopen their category. Align identity, note, and date for scanning on wide
+screens. On phones, put identity and date above the note. Expand a student's
+count to read supporting records in place. Print report uses the applied
+question and the shared student report layout.
 
 ### Students and student trace
 

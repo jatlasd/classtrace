@@ -81,9 +81,9 @@ small lower-right node is amber. There is no `CT` tile.
 - Saved evidence appears in an open chronological trace rather than repeated
   cards. Evidence text leads; identity, date, class, structured details, photo,
   follow-up, and actions support scanning.
-- Explore is a sentence with editable slots. The optional Who/What/When filter
-  Plate elaborates those slots; results change only through Show results or
-  Update results and return as an evidence trace or grouped student list.
+- Explore opens on saved records with a category bar and counted Evidence and
+  By student views. Edit one category at a time, preview the combined search,
+  and explicitly apply or undo changes. Applied filters stay with the results.
 - Students uses linked student Plates in a responsive grid for the overview,
   divided Plate rows for class management, and inline disclosures for adding or
   managing roster records.

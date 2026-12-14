@@ -16,6 +16,7 @@ type ExploreMultiSelectProps = {
   onChange: (ids: string[]) => void;
   placeholder: string;
   emptyMessage: string;
+  presentation?: "dropdown" | "list" | "compact";
   inputRef?: RefObject<HTMLInputElement | null>;
 };
 
@@ -27,13 +28,15 @@ export function ExploreMultiSelect({
   placeholder,
   emptyMessage,
   inputRef,
+  presentation = "dropdown",
 }: ExploreMultiSelectProps) {
+  const inline = presentation !== "dropdown";
   const inputId = useId();
   const listboxId = useId();
   const localInputRef = useRef<HTMLInputElement>(null);
   const resolvedInputRef = inputRef ?? localInputRef;
   const [search, setSearch] = useState("");
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(presentation === "list");
   const [activeIndex, setActiveIndex] = useState(0);
 
   const selected = useMemo(
@@ -56,17 +59,19 @@ export function ExploreMultiSelect({
 
   const boundedActiveIndex = Math.min(activeIndex, Math.max(available.length - 1, 0));
   const activeOption = available[boundedActiveIndex];
-  const activeOptionId = isOpen && activeOption ? `${listboxId}-${activeOption.id}` : undefined;
+  const activeOptionId = isOpen && activeOption ? `${listboxId}-${boundedActiveIndex}` : undefined;
 
   useEffect(() => {
-    if (activeOptionId) document.getElementById(activeOptionId)?.scrollIntoView({ block: "nearest" });
-  }, [activeOptionId]);
+    if (activeOptionId && resolvedInputRef.current === document.activeElement) {
+      document.getElementById(activeOptionId)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [activeOptionId, resolvedInputRef]);
 
   function selectOption(option: ExploreSelectOption): void {
     onChange([...selectedIds, option.id]);
     setSearch("");
     setActiveIndex(0);
-    setIsOpen(false);
+    setIsOpen(presentation === "list");
   }
 
   function removeOption(id: string): void {
@@ -123,7 +128,7 @@ export function ExploreMultiSelect({
             placeholder={selected.length ? "Add another…" : placeholder}
             onFocus={() => setIsOpen(true)}
             onClick={() => setIsOpen(true)}
-            onBlur={() => setIsOpen(false)}
+            onBlur={() => { if (!inline) setIsOpen(false); }}
             onChange={(event) => {
               setSearch(event.target.value);
               setActiveIndex(0);
@@ -163,7 +168,7 @@ export function ExploreMultiSelect({
                 removeOption(selectedIds[selectedIds.length - 1]);
               }
             }}
-            className="min-h-11 min-w-0 flex-1 bg-transparent text-base text-fg outline-none placeholder:text-fg-3 sm:text-sm lg:min-h-8"
+            className="min-h-11 min-w-0 flex-1 bg-transparent text-[16px] text-fg outline-none placeholder:text-fg-2 sm:text-sm lg:min-h-8"
           />
           <button
             type="button"
@@ -188,7 +193,7 @@ export function ExploreMultiSelect({
           id={listboxId}
           role="listbox"
           aria-label={`${label} choices`}
-          className="absolute left-0 right-0 top-full z-30 mt-1.5 max-h-56 overflow-y-auto rounded-lg border border-line bg-plate p-1 shadow-lift"
+          className={inline ? "mt-1.5 max-h-[164px] overflow-y-auto rounded-md bg-plate p-1" : "absolute left-0 right-0 top-full z-30 mt-1.5 max-h-56 overflow-y-auto rounded-lg border border-line bg-plate p-1 shadow-lift"}
         >
           {available.length === 0 ? (
             <p className="px-2.5 py-2 text-sm text-fg-2">
@@ -198,7 +203,7 @@ export function ExploreMultiSelect({
             available.map((option, index) => (
               <button
                 key={option.id}
-                id={`${listboxId}-${option.id}`}
+                id={`${listboxId}-${index}`}
                 type="button"
                 tabIndex={-1}
                 role="option"
@@ -210,13 +215,13 @@ export function ExploreMultiSelect({
                   index === boundedActiveIndex ? "bg-live-soft" : ""
                 }`}
               >
-                <span className="min-w-0">
+                <span className={inline ? "flex min-w-0 flex-wrap items-baseline gap-x-2" : "min-w-0"}>
                   <span className="block break-words text-sm font-medium [overflow-wrap:anywhere]">
                     {option.label}
                   </span>
                   {option.description ? (
                     <span
-                      className="mt-0.5 block break-words text-xs text-fg-3 [overflow-wrap:anywhere]"
+                      className="mt-0.5 block break-words text-xs text-fg-2 [overflow-wrap:anywhere]"
                     >
                       {option.description}
                     </span>

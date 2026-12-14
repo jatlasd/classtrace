@@ -21,12 +21,11 @@ Source: `app/globals.css`
 | Live/provisional copy | `live` | Dark amber copy with accessible contrast |
 | Live action/node | `live-bright` | Amber action fills, focus, and provisional nodes |
 | On-live text | `live-fg` | Dark ink on bright amber |
-| Provisional wash | `live-soft` | Mention, set slot, changed state, focus halo |
+| Provisional wash | `live-soft` | Mention, changed state, focus halo |
 | Invalid/destructive | `danger`, `danger-soft` | Errors and permanent deletion |
 | Strong elevation | `shadow-lift` | Overlays, menus, mobile sheet |
 | Field | `.field` | Well input, 44px mobile / 40px desktop, live focus halo |
 | Label | `.label` | 13px/18px semibold sentence-case context |
-| Question slot | `.slot` | Dashed unset phrase; amber-backed solid set phrase |
 | Evidence trace | `.trace`, `.trace-node` | Vertical rule and ink node; `data-live` supports amber |
 | Atmospheric field | `.grain` | Pale radial Live Soft / Well treatment on auth and acknowledgement pages |
 | Night field | `.night-field` | Landing-only Night band with faint grid and amber/violet glow |
@@ -255,34 +254,33 @@ Reuse this component set in every authenticated read surface.
 ## Explore
 
 Files: `components/explore/explore-evidence-page.tsx`,
+`components/explore/explore-filters.tsx`,
 `components/explore/explore-multi-select.tsx`,
 `components/explore/explore-report-view.tsx`
 
-- `1100px` page led by the prominent sentence
-  “Show me evidence for … tagged … from …”; the page `h1` is screen-reader
-  only and the navigation marks Explore as current.
-- Every phrase is a `.slot` button. Unset slots use a dashed underline; set
-  slots use a solid amber underline plus Live Soft fill. Activating a slot opens
-  the filter editor and focuses its field.
-- Filters is an outline/Well disclosure. Evidence / Group by student use a
-  full-rounded Well toggle with the selected view in Ink.
-- The optional filter editor is one Plate split into Who / What / When columns
-  at `md`, stacked with rules below that breakpoint.
-- Student, class-at-capture, tag, evidence type, and topic selectors are
-  searchable multi-selects; type and topic sit in the What column and add
-  "as …" / "about …" slots to the sentence only when set. Date and photo use
-  `.field`. Secondary tag groups and exclusion appear only
-  when requested.
-- The Plate footer uses a light Well, Clear filters, Close, and explicit Show
-  results / Update results. Draft edits never query implicitly.
-- Unapplied changes use an amber-bordered Live Soft status. Query failures use
-  Danger Soft and retain the last successful results.
-- Result counts, ordering, and applied-filter pills stay at the result heading.
-  Evidence results use the open trace. Grouped students use divided rows and
-  reveal supporting evidence inside a rounded Well.
-- Explore state is transient. View changes and pagination use the applied query,
-  and applying filters collapses the editor and focuses results.
-- An outline `sm` Print report action sits beside the result counts. It is
+- The `1100px` page opens with a visible Explore heading and Print report.
+  An Ink filter bar exposes Student, Date, Tags, Class, Evidence type, Topic,
+  and Photo. Below `lg`, More reveals the last four categories. Live Bright
+  marks the open category. A dot marks a selection in the draft.
+- The editor opens one category at a time. Student, class at capture, type,
+  and topic use searchable lists. Tag selection offers all/any matching,
+  an optional complementary group and exclusions. Date and Photo use radio
+  choices. Exact dates and ranges use labeled date fields.
+- The plain-language search preview sits alongside the editor at `md` and
+  above, and below it on smaller screens. Close preserves unfinished changes.
+  Undo changes restores the applied query. Clear filters stages a reset.
+  Only Show results or Update results applies edits. Invalid dates block
+  submission even while another category is open.
+- The counted Evidence and By student buttons sit above the applied filters.
+  Applied filters reopen the corresponding editor. Records align name and
+  class, note and photo, and date on desktop. On phones the note follows the
+  name and date. Alphabetical student rows expand via the matching record
+  count to show supporting evidence in a Well. When a student has moved
+  classes, distinguish the class recorded at capture from the current class.
+- Explore state is transient. View changes and pagination use the applied
+  query. Applying filters closes the editor and focuses results. Failures
+  retain the last successful results and offer Retry.
+- The outline Print report action is
   disabled with unapplied edits or no matches. It loads the applied question
   into an in-page report view (no URL change): "Evidence report" heading, the
   question in words, matching count, Prepared date, a printed notice when the
@@ -294,8 +292,8 @@ Files: `components/explore/explore-evidence-page.tsx`,
   print rules). Back to results restores the same results and refocuses Print
   report.
 
-Do not replace the sentence with standing dashboard controls, metric cards,
-charts, summaries, or database-filter jargon.
+Keep the records central. Avoid metric cards, charts, generated summaries,
+and database-filter jargon.
 
 ## Students and roster
 
