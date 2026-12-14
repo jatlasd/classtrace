@@ -1,9 +1,19 @@
 // @vitest-environment jsdom
 
 import { useState } from "react";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DraftReviewQueue, type DraftReviewQueueItem } from "./draft-review-queue";
+import {
+  DraftReviewQueue,
+  type DraftReviewQueueItem,
+} from "./draft-review-queue";
 
 const items: DraftReviewQueueItem[] = [
   {
@@ -98,9 +108,7 @@ function QueueHarness({
 }
 
 function openQueue(): HTMLElement {
-  fireEvent.click(
-    screen.getByRole("button", { name: "Drafts to review, 3" })
-  );
+  fireEvent.click(screen.getByRole("button", { name: "Drafts to review, 3" }));
   return screen.getByRole("dialog", { name: "Drafts to review" });
 }
 
@@ -110,40 +118,27 @@ afterEach(() => {
 });
 
 describe("DraftReviewQueue", () => {
-  it("keeps the desktop queue between its trigger and the viewport edge", () => {
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      if (this.getAttribute("aria-label") === "Drafts to review, 3") {
-        return {
-          bottom: 520,
-          height: 40,
-          left: 760,
-          right: 1000,
-          top: 480,
-          width: 240,
-          x: 760,
-          y: 480,
-          toJSON: () => ({}),
-        };
-      }
-      return {
-        bottom: 0,
-        height: 0,
-        left: 0,
-        right: 0,
-        top: 0,
-        width: 0,
-        x: 0,
-        y: 0,
-        toJSON: () => ({}),
-      };
-    });
-
+  it("opens a draft directly, moves between records and returns to the original trigger", () => {
     render(<QueueHarness />);
-    const dialog = openQueue();
-
-    expect(dialog.style.getPropertyValue("--draft-queue-top")).toBe("424px");
-    expect(dialog.style.getPropertyValue("--draft-queue-right")).toBe("24px");
-    expect(dialog.style.getPropertyValue("--draft-queue-max-height")).toBe("320px");
+    const opener = screen.getByRole("button", { name: /Middle note/ });
+    fireEvent.click(opener);
+    const dialog = screen.getByRole("dialog", { name: "Drafts to review" });
+    expect(
+      within(dialog).getByRole("region", { name: "Review Middle" })
+    ).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Next draft" }));
+    expect(
+      within(dialog).getByRole("region", { name: "Review Last" })
+    ).toBeTruthy();
+    expect(
+      within(dialog).getByRole("button", { name: "Next draft" })
+    ).toHaveProperty("disabled", true);
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Previous draft" })
+    );
+    expect(within(dialog).getByText("2 of 3")).toBeTruthy();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(document.activeElement).toBe(opener);
   });
 
   it("keeps every draft in one scrollable list and expands only one at a time", () => {
@@ -164,69 +159,51 @@ describe("DraftReviewQueue", () => {
     expect(rows[1].getAttribute("aria-expanded")).toBe("true");
   });
 
-  it("wraps only through visible tab stops when every review is collapsed", () => {
+  it("wraps through enabled controls in the selected review only", () => {
     render(<QueueHarness />);
     const dialog = openQueue();
-    const rows = rowButtons(dialog);
-    const closeButton = within(dialog).getByRole("button", {
-      name: "Close drafts to review",
+    const first = within(dialog).getByRole("button", { name: "Next draft" });
+    const last = within(dialog).getByRole("button", {
+      name: "Edit first note",
     });
-
-    closeButton.focus();
-    fireEvent.keyDown(closeButton, { key: "Tab", shiftKey: true });
-    expect(document.activeElement).toBe(rows[2]);
-    expect(document.activeElement?.closest("[hidden]")).toBeNull();
-
-    rows[2].focus();
-    fireEvent.keyDown(rows[2], { key: "Tab" });
-    expect(document.activeElement).toBe(closeButton);
-    expect(document.activeElement?.closest("[hidden]")).toBeNull();
-  });
-
-  it("wraps around expanded controls without entering a later collapsed review", () => {
-    render(<QueueHarness />);
-    const dialog = openQueue();
-    const rows = rowButtons(dialog);
-    fireEvent.click(rows[0]);
-
-    const closeButton = within(dialog).getByRole("button", {
-      name: "Close drafts to review",
-    });
-    const lastRow = rowButtons(dialog)[2];
-    expect(within(dialog).getByRole("button", { name: "Edit first note" })).toBeTruthy();
     expect(
-      (within(dialog).getByRole("button", { name: "Approve and save" }) as HTMLButtonElement)
-        .disabled
-    ).toBe(true);
-
-    closeButton.focus();
-    fireEvent.keyDown(closeButton, { key: "Tab", shiftKey: true });
-    expect(document.activeElement).toBe(lastRow);
-    expect(document.activeElement?.closest("[hidden]")).toBeNull();
-
-    lastRow.focus();
-    fireEvent.keyDown(lastRow, { key: "Tab" });
-    expect(document.activeElement).toBe(closeButton);
+      within(dialog).getByRole("button", { name: "Approve and save" })
+    ).toHaveProperty("disabled", true);
+    first.focus();
+    fireEvent.keyDown(first, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(last);
+    fireEvent.keyDown(last, { key: "Tab" });
+    expect(document.activeElement).toBe(first);
+    fireEvent.click(first);
+    expect(
+      within(dialog).queryByRole("button", { name: "Edit first note" })
+    ).toBeNull();
+    const previous = within(dialog).getByRole("button", {
+      name: "Previous draft",
+    });
+    previous.focus();
+    fireEvent.keyDown(previous, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole("button", { name: "Remove active" })
+    );
   });
 
   it("recovers to the matching dialog boundary when focus starts outside", () => {
     render(<QueueHarness />);
     const dialog = openQueue();
-    const closeButton = within(dialog).getByRole("button", {
-      name: "Close drafts to review",
-    });
-    const lastRow = rowButtons(dialog)[2];
     const outside = screen.getByRole("button", {
       name: "Remove middle externally",
     });
-
     outside.focus();
     fireEvent.keyDown(outside, { key: "Tab" });
-    expect(document.activeElement).toBe(closeButton);
-
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole("button", { name: "Next draft" })
+    );
     outside.focus();
     fireEvent.keyDown(outside, { key: "Tab", shiftKey: true });
-    expect(document.activeElement).toBe(lastRow);
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole("button", { name: "Edit first note" })
+    );
   });
 
   it.each([
@@ -234,7 +211,7 @@ describe("DraftReviewQueue", () => {
     ["middle", "Last"],
     ["last", "Middle"],
   ] as const)(
-    "focuses the next surviving row after removing the active %s row",
+    "opens and focuses the next record after removing the active %s draft",
     async (removedId, expectedStudent) => {
       render(<QueueHarness />);
       const dialog = openQueue();
@@ -246,13 +223,17 @@ describe("DraftReviewQueue", () => {
       );
 
       await waitFor(() => {
-        const focusedRow = document.activeElement;
-        expect(focusedRow?.getAttribute("aria-expanded")).toBe("false");
-        expect(focusedRow?.textContent).toContain(expectedStudent);
+        expect(document.activeElement).toBe(
+          within(dialog).getByRole("region", {
+            name: `Review ${expectedStudent}`,
+          })
+        );
       });
-      expect(rowButtons(dialog).every((row) => row.getAttribute("aria-expanded") === "false")).toBe(
-        true
-      );
+      expect(
+        rowButtons(dialog).filter(
+          (row) => row.getAttribute("aria-expanded") === "true"
+        )
+      ).toHaveLength(1);
     }
   );
 

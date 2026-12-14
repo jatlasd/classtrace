@@ -97,7 +97,7 @@ describe("QuickCaptureCard mentions editor", () => {
     }
 
     expect(input.style.border).toBe("0px");
-    expect(input.style.lineHeight).toBe("34px");
+    expect(input.style.lineHeight).toBe("28px");
   });
 
   it("starts with a validated student mention selected and focuses the composer", async () => {
@@ -135,6 +135,23 @@ describe("QuickCaptureCard mentions editor", () => {
     );
   });
 
+  it("attaches a roster student to a sentence already in progress and resets for the next capture", async () => {
+    const onDraft = vi.fn();
+    render(<QuickCaptureCard rosterStudents={roster} onDraft={onDraft} />);
+    const input = screen.getByLabelText("What happened?");
+    fireEvent.change(input, { target: { value: "Read two pages #reading" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Choose a student" }), {
+      target: { value: "student_mary" },
+    });
+    expect(input).toHaveProperty("value", "@mary Read two pages #reading");
+    expect(document.activeElement).toBe(input);
+    fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(input).toHaveProperty("value", ""));
+    expect(onDraft).toHaveBeenCalledOnce();
+    expect(onDraft.mock.calls[0][0].parsed.mentions).toEqual(["mary"]);
+    expect(screen.getByRole("combobox", { name: "Choose a student" })).toBeTruthy();
+  });
+
   it("selects a mention without changing its text width", async () => {
     const { container } = render(
       <QuickCaptureCard rosterStudents={roster} onDraft={vi.fn()} />
@@ -154,6 +171,25 @@ describe("QuickCaptureCard mentions editor", () => {
     expect(mention).toBeTruthy();
     expect((mention as HTMLElement).style.fontWeight).toBe("inherit");
     expect((mention as HTMLElement).style.backgroundColor).toContain("var(--live-soft)");
+  });
+
+  it("captures the written tag with the shortcut while suggestions are open", async () => {
+    const onDraft = vi.fn();
+    render(
+      <QuickCaptureCard rosterStudents={roster} tagSuggestions={["reading"]} onDraft={onDraft} />
+    );
+    const input = screen.getByLabelText("What happened?") as HTMLTextAreaElement;
+    input.focus();
+    fireEvent.change(input, { target: { value: "@Mary practiced #re" } });
+    input.setSelectionRange(input.value.length, input.value.length);
+    fireEvent.select(input);
+    expect(await screen.findByRole("option", { name: "reading" })).toBeTruthy();
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 13, metaKey: true });
+    await waitFor(() => expect(input.value).toBe(""));
+    expect(onDraft).toHaveBeenCalledOnce();
+    expect(onDraft.mock.calls[0][0].parsed.tags).toEqual(["re"]);
+    expect(document.activeElement).toBe(input);
+    expect(screen.queryByRole("listbox")).toBeNull();
   });
 
   it("suggests existing workspace tags with prefix matches first", async () => {

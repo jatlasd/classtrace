@@ -185,6 +185,7 @@ describe("EvidenceFeed capture review", () => {
       expect((captureButton as HTMLButtonElement).disabled).toBe(false)
     );
     fireEvent.click(captureButton);
+    await waitFor(() => expect(composer).toHaveProperty("value", ""));
   }
 
   function queueRows(dialog: HTMLElement): HTMLButtonElement[] {
@@ -239,7 +240,7 @@ describe("EvidenceFeed capture review", () => {
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Drafts to review, 2" }));
     const dialog = screen.getByRole("dialog", { name: "Drafts to review" });
-    const rows = within(dialog).getAllByRole("button", { expanded: false });
+    const rows = queueRows(dialog);
     expect(rows).toHaveLength(2);
 
     fireEvent.click(rows[0]);
@@ -341,6 +342,8 @@ describe("EvidenceFeed capture review", () => {
       expect(queueRows(dialog)[0].textContent).not.toContain("Needs correction")
     );
 
+    expect(within(dialog).getByRole("heading", { name: "Mary" })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Edit note or details" }));
     fireEvent.change(within(dialog).getByLabelText("Evidence date"), {
       target: { value: "2026-05-31" },
     });
@@ -516,15 +519,29 @@ describe("EvidenceFeed capture review", () => {
     );
 
     await waitFor(() => {
-      expect(document.activeElement?.getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(within(dialog).getByRole("region", { name: "Review Mary" }));
       expect(document.activeElement?.textContent).toContain("first queued note");
     });
-    expect(queueRows(dialog).every((row) => row.getAttribute("aria-expanded") === "false")).toBe(
-      true
-    );
+    expect(queueRows(dialog)[1].getAttribute("aria-expanded")).toBe("true");
   });
 
-  it("returns focus to the composer after removing a sole photo-only draft", async () => {
+  it("advances after approval without approving the next draft", async () => {
+    renderFeed();
+    await finishDraftHydration();
+    await capture("@Mary used a reading strategy independently.");
+    await capture("@Mary explained equivalent fractions.");
+    const dialog = await openQueueFromToast();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Approve and save" }));
+    expect(await within(dialog).findByText("Saved to Mary's trace.")).toBeTruthy();
+    expect(within(dialog).getByRole("link", { name: "Open trace" })).toBeTruthy();
+    const nextRecord = within(dialog).getByRole("region", { name: "Review Mary" });
+    expect(within(nextRecord).getByText("used a reading strategy independently.")).toBeTruthy();
+    expect(within(nextRecord).getByRole("button", { name: "Approve and save" })).toBeTruthy();
+    expect(mocks.saveValidatedEvidence).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(nextRecord);
+  });
+
+  it("confirms before removing the last photo-only draft and returns focus to capture", async () => {
     const capturedAt = Date.now();
     const photo = {
       blob: new Blob([new Uint8Array([1])], { type: "image/webp" }),
@@ -573,6 +590,9 @@ describe("EvidenceFeed capture review", () => {
       within(dialog).getByRole("button", { name: "Remove photo" })
     );
 
+    expect(within(dialog).getByRole("alertdialog", { name: "Confirm draft deletion" })).toBeTruthy();
+    expect(photoMocks.removePhotoDraft).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete this draft" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Drafts to review" })).toBeNull()
     );

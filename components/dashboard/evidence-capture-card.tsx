@@ -19,7 +19,6 @@ import {
   type CaptureValidation,
   type InterpretationFields,
 } from "@/lib/evidence/capture-validation";
-import { draftToDisplay } from "@/lib/note-processing/draft-to-display";
 import type { NoteDraft } from "@/lib/note-processing/types";
 import type { CaptureRosterStudent } from "@/lib/students/resolve-capture-students";
 import {
@@ -29,8 +28,7 @@ import {
 import { ImagePlus, PenLine, Trash2, X } from "lucide-react";
 
 export type CaptureEditResult =
-  | { success: true }
-  | { success: false; error: string };
+  { success: true } | { success: false; error: string };
 
 type EvidenceCaptureCardProps = {
   draft: NoteDraft;
@@ -64,7 +62,7 @@ type EvidenceCaptureCardProps = {
   photoRecoveryWarning?: string;
   onPhotoChange?: (photo: PhotoDraft) => Promise<void> | void;
   onPhotoRemove?: () => void;
-  embedded?: boolean;
+  reviewIdentity?: { studentLabel: string; studentContext?: string };
 };
 
 type ValidatedEvidenceSaveInput = {
@@ -82,8 +80,7 @@ type ValidatedEvidenceSaveInput = {
 };
 
 type ValidatedEvidenceSaveResult =
-  | ValidatedEvidenceSaveSuccess
-  | { success: false; error: string };
+  ValidatedEvidenceSaveSuccess | { success: false; error: string };
 
 type ValidatedEvidenceSaveSuccess = {
   success: true;
@@ -113,7 +110,7 @@ export function EvidenceCaptureCard({
   photoRecoveryWarning,
   onPhotoChange,
   onPhotoRemove,
-  embedded = false,
+  reviewIdentity,
 }: EvidenceCaptureCardProps) {
   const sourceEditorId = useId();
   const sourceEditErrorId = useId();
@@ -123,8 +120,6 @@ export function EvidenceCaptureCard({
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [editText, setEditText] = useState("");
   const [sourceEditError, setSourceEditError] = useState("");
-  const [resolvedStudentOverride, setResolvedStudentOverride] =
-    useState<CaptureRosterStudent | null>(null);
   const [detailsWereOpenBeforeEdit, setDetailsWereOpenBeforeEdit] =
     useState(false);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
@@ -132,23 +127,14 @@ export function EvidenceCaptureCard({
   const photoInputRef = useRef<HTMLInputElement>(null);
   const [photoError, setPhotoError] = useState("");
   const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
-  const parserDisplay = resolveCaptureDisplay(draft, validation, rosterStudents);
-  const parserUnresolvedMentions = parserDisplay.studentMentions.filter(
-    (ref) => ref.status === "unresolved"
+  const reviewDisplay = resolveCaptureDisplay(
+    draft,
+    validation,
+    rosterStudents
   );
-  const displayRosterStudents =
-    resolvedStudentOverride && parserUnresolvedMentions.length === 1
-      ? rosterStudents.map((student) =>
-          student.id === resolvedStudentOverride.id
-            ? {
-                ...student,
-                mentionHandle: parserUnresolvedMentions[0].mention,
-              }
-            : student
-        )
-      : rosterStudents;
-  const reviewDisplay = draftToDisplay(draft, displayRosterStudents);
-  const showActions = Boolean((onEdit && draft.parsed.rawNote.trim()) || onDelete);
+  const showActions = Boolean(
+    (onEdit && draft.parsed.rawNote.trim()) || onDelete
+  );
   const canSaveEdit = editText.trim().length > 0;
 
   useEffect(() => {
@@ -180,7 +166,10 @@ export function EvidenceCaptureCard({
     saveInput: ValidatedEvidenceSaveInput
   ): Promise<ValidatedEvidenceSaveResult> {
     if (isProcessingPhoto) {
-      return { success: false, error: "Wait for the photo to finish processing." };
+      return {
+        success: false,
+        error: "Wait for the photo to finish processing.",
+      };
     }
     if (photoMissing && !photo) {
       return {
@@ -220,7 +209,6 @@ export function EvidenceCaptureCard({
 
     setSourceEditError("");
     if (trimmed !== draft.parsed.rawNote) {
-      setResolvedStudentOverride(null);
       onResolvedStudentChange?.(null);
     }
     setIsEditing(false);
@@ -254,24 +242,31 @@ export function EvidenceCaptureCard({
   return (
     <article
       className={
-        embedded
-          ? "overflow-hidden border-t border-line bg-plate"
+        reviewIdentity
+          ? "bg-plate"
           : "plate overflow-hidden border-l-2 border-l-live-bright"
       }
     >
-      <div
-        className={`flex items-start gap-x-3 gap-y-2 px-4 sm:px-6 ${
-          embedded ? "justify-end pt-3" : "justify-between pt-4"
-        }`}
-      >
-        {!embedded ? (
+      <div className="flex items-start justify-between gap-3 px-4 pt-5 sm:px-6 sm:pt-6">
+        {reviewIdentity ? (
+          <div className="min-w-0 [overflow-wrap:anywhere]">
+            <h3 className="font-display text-3xl font-semibold">
+              {reviewIdentity.studentLabel}
+            </h3>
+            {reviewIdentity.studentContext && (
+              <p className="mt-1 text-sm text-fg-2">
+                {reviewIdentity.studentContext}
+              </p>
+            )}
+          </div>
+        ) : (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="label text-live">Pending approval</span>
             <span className="label text-fg-3">
               {timestamp} · clears at midnight
             </span>
           </div>
-        ) : null}
+        )}
 
         {showActions && !isEditing ? (
           <div className="-mr-2 -mt-1 flex shrink-0 flex-wrap items-center">
@@ -279,12 +274,13 @@ export function EvidenceCaptureCard({
               <Button
                 type="button"
                 variant="ghost"
-                size="xs"
+                size="icon"
+                title="Edit original capture"
                 disabled={isReviewSavePending || isProcessingPhoto}
                 onClick={handleStartEdit}
               >
                 <PenLine aria-hidden="true" />
-                <span className="max-sm:sr-only">Edit original capture</span>
+                <span className="sr-only">Edit original capture</span>
               </Button>
             ) : null}
             {onDelete ? (
@@ -292,20 +288,21 @@ export function EvidenceCaptureCard({
                 ref={deleteButtonRef}
                 type="button"
                 variant="ghost"
-                size="xs"
+                size="icon"
+                title="Delete draft"
                 className="hover:text-danger"
                 disabled={isReviewSavePending || isProcessingPhoto}
                 onClick={handleRequestDraftDelete}
               >
                 <Trash2 aria-hidden="true" />
-                <span className="max-sm:sr-only">Delete draft</span>
+                <span className="sr-only">Delete draft</span>
               </Button>
             ) : null}
           </div>
         ) : null}
       </div>
 
-      <div className="px-4 pb-4 pt-2 sm:px-6 sm:pb-5">
+      <div className="px-4 pb-5 pt-5 sm:px-6 sm:pb-6">
         {isConfirmingDelete ? (
           <ConfirmationPanel
             ariaLabel="Confirm draft deletion"
@@ -332,13 +329,17 @@ export function EvidenceCaptureCard({
             aria-describedby={photoError ? photoErrorId : undefined}
             tabIndex={-1}
             disabled={isProcessingPhoto || isReviewSavePending}
-            onChange={(event) => void handlePhotoFile(event.target.files?.[0])}
+            onChange={(event) => {
+              void handlePhotoFile(event.target.files?.[0]);
+              event.target.value = "";
+            }}
           />
         ) : null}
 
         {photo ? (
-          <div className="mb-4 grid gap-3 rounded-lg border border-line bg-well p-3 sm:grid-cols-[7rem_1fr] sm:items-start">
+          <div className="mb-4 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-lg border border-line bg-well p-3">
             <LocalPhotoPreview
+              className="size-20! sm:size-24!"
               blob={photo.blob}
               alt="Temporary photo evidence preview"
               width={photo.width}
@@ -355,7 +356,11 @@ export function EvidenceCaptureCard({
                 </p>
               ) : null}
               {photoError ? (
-                <p id={photoErrorId} role="alert" className="text-xs text-danger">
+                <p
+                  id={photoErrorId}
+                  role="alert"
+                  className="text-xs text-danger"
+                >
                   {photoError}
                 </p>
               ) : null}
@@ -364,28 +369,32 @@ export function EvidenceCaptureCard({
                   Processing photo…
                 </p>
               ) : null}
-              <div className="flex flex-wrap gap-1.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={isProcessingPhoto || isReviewSavePending}
-                  onClick={() => photoInputRef.current?.click()}
-                >
-                  <ImagePlus aria-hidden="true" className="size-4" />
-                  {isProcessingPhoto ? "Processing…" : "Replace photo"}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={isProcessingPhoto || isReviewSavePending}
-                  onClick={onPhotoRemove}
-                >
-                  <X aria-hidden="true" className="size-4" />
-                  Remove photo
-                </Button>
-              </div>
+            </div>
+            <div className="col-span-2 flex flex-wrap gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={isProcessingPhoto || isReviewSavePending}
+                onClick={() => photoInputRef.current?.click()}
+              >
+                <ImagePlus aria-hidden="true" className="size-4" />
+                {isProcessingPhoto ? "Processing…" : "Replace photo"}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={isProcessingPhoto || isReviewSavePending}
+                onClick={
+                  draft.parsed.rawNote.trim()
+                    ? onPhotoRemove
+                    : handleRequestDraftDelete
+                }
+              >
+                <X aria-hidden="true" className="size-4" />
+                Remove photo
+              </Button>
             </div>
           </div>
         ) : photoMissing ? (
@@ -394,7 +403,10 @@ export function EvidenceCaptureCard({
               <p className="text-sm font-medium text-danger">
                 Photo needs attention
               </p>
-              <p role="alert" className="mt-1 text-xs leading-relaxed text-danger">
+              <p
+                role="alert"
+                className="mt-1 text-xs leading-relaxed text-danger"
+              >
                 {photoRecoveryWarning}
               </p>
             </div>
@@ -453,9 +465,7 @@ export function EvidenceCaptureCard({
                 setSourceEditError("");
               }}
               aria-invalid={Boolean(sourceEditError)}
-              aria-describedby={
-                sourceEditError ? sourceEditErrorId : undefined
-              }
+              aria-describedby={sourceEditError ? sourceEditErrorId : undefined}
               className="min-h-[120px] text-[17px] leading-relaxed"
             />
             {sourceEditError ? (
@@ -490,7 +500,7 @@ export function EvidenceCaptureCard({
           </div>
         ) : null}
 
-        <div hidden={isEditing}>
+        <div hidden={isEditing || isConfirmingDelete}>
           <InterpretationReviewPanel
             display={reviewDisplay}
             resetKey={draft.parsed.rawNote}
@@ -503,16 +513,13 @@ export function EvidenceCaptureCard({
             onCreateStudent={onCreateStudent}
             onSavePendingChange={setIsReviewSavePending}
             onReviewProjectionChange={onReviewProjectionChange}
-            onResolvedStudentChange={(student) => {
-              setResolvedStudentOverride(student);
-              onResolvedStudentChange?.(student);
-            }}
+            onResolvedStudentChange={onResolvedStudentChange}
             hasPhoto={Boolean(photo)}
             photoChangePending={isProcessingPhoto}
             photoResolutionRequired={photoMissing && !photo}
             capturedAt={capturedAt}
             workspaceCreatedAt={workspaceCreatedAt}
-            embedded={embedded}
+            embedded={Boolean(reviewIdentity)}
           />
         </div>
       </div>

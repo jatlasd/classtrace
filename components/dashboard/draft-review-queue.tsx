@@ -1,6 +1,16 @@
 "use client";
 
-import { ChevronDown, Image as ImageIcon, X } from "lucide-react";
+import {
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  Image as ImageIcon,
+  Inbox,
+  X,
+} from "lucide-react";
+import { createPortal } from "react-dom";
+import { Button } from "@/components/ui/button";
 import {
   useCallback,
   useEffect,
@@ -19,28 +29,29 @@ const FOCUSABLE_SELECTOR = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(",");
 
-const DESKTOP_QUEUE_EDGE_GAP = 24;
-const DESKTOP_QUEUE_MIN_HEIGHT = 320;
-const DESKTOP_QUEUE_TRIGGER_GAP = 8;
-
 function getVisibleTabStops(dialog: HTMLElement | null): HTMLElement[] {
   if (!dialog) {
     return [];
   }
 
+  const list = dialog.querySelector("ul");
+  const hiddenList =
+    list && getComputedStyle(list).display === "none" ? list : null;
   return Array.from(
     dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
   ).filter(
     (element) =>
       element.tabIndex >= 0 &&
       !element.matches("[aria-disabled='true']") &&
-      !element.closest("[hidden], [aria-hidden='true']")
+      !element.closest("[hidden], [aria-hidden='true']") &&
+      !hiddenList?.contains(element)
   );
 }
 
 export type DraftReviewQueueItem = {
   id: string;
   studentLabel: string;
+  studentContext?: string;
   note: string;
   filing: string;
   timestamp: string;
@@ -55,7 +66,8 @@ type DraftReviewQueueProps = {
   activeDraftId: string | null;
   onActiveDraftChange: (id: string | null) => void;
   suppressFocusRecovery?: boolean;
-  renderReview: (id: string) => ReactNode;
+  notification?: ReactNode;
+  renderReview: (id: string, item: DraftReviewQueueItem) => ReactNode;
 };
 
 export function DraftReviewQueue({
@@ -65,6 +77,7 @@ export function DraftReviewQueue({
   activeDraftId,
   onActiveDraftChange,
   suppressFocusRecovery = false,
+  notification,
   renderReview,
 }: DraftReviewQueueProps) {
   const panelId = useId();
@@ -72,66 +85,55 @@ export function DraftReviewQueue({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
-  const rowButtonRefs = useRef(new Map<string, HTMLButtonElement>());
-  const previousItemIdsRef = useRef(items.map((item) => item.id));
-  const previousActiveDraftIdRef = useRef(activeDraftId);
+  const openerRef = useRef<HTMLButtonElement | null>(null);
+  const recordRef = useRef<HTMLDivElement>(null);
+  const previousIndexRef = useRef(0);
   const visibleOpen = open && items.length > 0;
+  const selectedIndex = items.findIndex((item) => item.id === activeDraftId);
+  const activeIndex = selectedIndex < 0 ? 0 : selectedIndex;
 
   useLayoutEffect(() => {
     if (!visibleOpen) return;
-
-    if (!dialogRef.current || !triggerRef.current) return;
-    const dialog = dialogRef.current;
-    const trigger = triggerRef.current;
-
-    function positionDesktopQueue(): void {
-      if (window.innerWidth < 640) return;
-
-      const triggerBounds = trigger.getBoundingClientRect();
-      const latestViewportHeight = window.visualViewport?.height ?? window.innerHeight;
-      const latestViewportWidth = window.visualViewport?.width ?? window.innerWidth;
-      const latestViewportOffsetTop = window.visualViewport?.offsetTop ?? 0;
-      const latestViewportOffsetLeft = window.visualViewport?.offsetLeft ?? 0;
-      const maximumTop =
-        latestViewportOffsetTop +
-        latestViewportHeight -
-        DESKTOP_QUEUE_EDGE_GAP -
-        DESKTOP_QUEUE_MIN_HEIGHT;
-      const top = Math.max(
-        latestViewportOffsetTop + DESKTOP_QUEUE_EDGE_GAP,
-        Math.min(
-          triggerBounds.bottom + DESKTOP_QUEUE_TRIGGER_GAP,
-          maximumTop
-        )
+    if (selectedIndex === -1) {
+      onActiveDraftChange(
+        items[Math.min(previousIndexRef.current, items.length - 1)].id
       );
-      const right = Math.max(
-        DESKTOP_QUEUE_EDGE_GAP,
-        latestViewportOffsetLeft +
-          latestViewportWidth -
-          triggerBounds.right
-      );
-
-      dialog.style.setProperty("--draft-queue-top", `${top}px`);
-      dialog.style.setProperty("--draft-queue-right", `${right}px`);
-      dialog.style.setProperty(
-        "--draft-queue-max-height",
-        `${latestViewportOffsetTop + latestViewportHeight - top - DESKTOP_QUEUE_EDGE_GAP}px`
-      );
+      if (!suppressFocusRecovery) recordRef.current?.focus();
+      return;
     }
+    previousIndexRef.current = selectedIndex;
+  }, [
+    items,
+    onActiveDraftChange,
+    selectedIndex,
+    suppressFocusRecovery,
+    visibleOpen,
+  ]);
 
-    positionDesktopQueue();
-    window.addEventListener("resize", positionDesktopQueue);
-    window.visualViewport?.addEventListener("resize", positionDesktopQueue);
+  useLayoutEffect(() => {
+    if (!visibleOpen) return;
+    if (recordRef.current) recordRef.current.scrollTop = 0;
+    dialogRef.current
+      ?.querySelector<HTMLElement>('[aria-expanded="true"]')
+      ?.scrollIntoView?.({ block: "nearest" });
+  }, [activeDraftId, visibleOpen]);
 
-    return () => {
-      window.removeEventListener("resize", positionDesktopQueue);
-      window.visualViewport?.removeEventListener("resize", positionDesktopQueue);
-    };
-  }, [visibleOpen]);
+  function stepTo(index: number) {
+    onActiveDraftChange(items[index].id);
+    recordRef.current?.focus();
+  }
+
+  function openDraft(id: string, opener: HTMLButtonElement) {
+    openerRef.current = opener;
+    onActiveDraftChange(id);
+    onOpenChange(true);
+  }
 
   const closeQueue = useCallback(() => {
     onOpenChange(false);
-    triggerRef.current?.focus();
+    const opener = openerRef.current;
+    (opener?.isConnected ? opener : triggerRef.current)?.focus();
+    openerRef.current = null;
   }, [onOpenChange]);
 
   useEffect(() => {
@@ -139,12 +141,12 @@ export function DraftReviewQueue({
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const focusTimer = window.setTimeout(
-      () => closeButtonRef.current?.focus(),
-      0
-    );
+    closeButtonRef.current?.focus();
 
     function handleKeyDown(event: KeyboardEvent): void {
+      if (event.defaultPrevented) return;
+      const modal = document.activeElement?.closest('[role="dialog"]');
+      if (modal && modal !== dialogRef.current) return;
       if (event.key === "Escape") {
         event.preventDefault();
         closeQueue();
@@ -182,174 +184,231 @@ export function DraftReviewQueue({
     document.addEventListener("keydown", handleKeyDown);
 
     return () => {
-      window.clearTimeout(focusTimer);
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [closeQueue, visibleOpen]);
 
-  useEffect(() => {
-    const previousItemIds = previousItemIdsRef.current;
-    const removedActiveDraftId = previousActiveDraftIdRef.current;
-    const currentItemIds = items.map((item) => item.id);
-    const removedActiveIndex = removedActiveDraftId
-      ? previousItemIds.indexOf(removedActiveDraftId)
-      : -1;
-
-    if (removedActiveIndex !== -1 && !currentItemIds.includes(removedActiveDraftId!)) {
-      onActiveDraftChange(null);
-
-      if (!suppressFocusRecovery && visibleOpen && currentItemIds.length > 0) {
-        const nextIndex = Math.min(
-          removedActiveIndex,
-          currentItemIds.length - 1
-        );
-        rowButtonRefs.current.get(currentItemIds[nextIndex])?.focus();
-      }
-    }
-
-    previousItemIdsRef.current = currentItemIds;
-    previousActiveDraftIdRef.current = activeDraftId;
-  }, [
-    activeDraftId,
-    items,
-    onActiveDraftChange,
-    suppressFocusRecovery,
-    visibleOpen,
-  ]);
-
   if (items.length === 0) {
-    return null;
+    return (
+      <div className="mt-6 flex items-center gap-3 px-2 text-fg-2">
+        <Inbox aria-hidden="true" className="size-6 shrink-0" />
+        <div>
+          <h2 className="font-semibold text-fg">No drafts to review</h2>
+          <p className="text-sm">New drafts stay in this tab until midnight.</p>
+        </div>
+      </div>
+    );
   }
 
+  const active = items[activeIndex];
+  const showList = items.length > 1;
   return (
-    <div className="relative z-30 mt-3 flex justify-end">
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-label={`Drafts to review, ${items.length}`}
-        aria-haspopup="dialog"
-        aria-expanded={visibleOpen}
-        aria-controls={panelId}
-        onClick={() => onOpenChange(!open)}
-        className="inline-flex min-h-10 items-center gap-2 rounded-full border border-line-2 bg-plate px-3.5 text-sm font-semibold text-fg shadow-sm outline-none transition-colors hover:bg-well focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
-      >
-        Drafts to review
-        <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-live-bright px-1.5 py-0.5 text-xs tabular-nums text-live-fg">
-          {items.length}
-        </span>
-        <ChevronDown
-          aria-hidden="true"
-          className={`size-4 transition-transform ${visibleOpen ? "rotate-180" : ""}`}
-        />
-      </button>
-
-      <div hidden={!visibleOpen}>
+    <div className="mt-5 min-w-0 sm:mt-7">
+      <h2>
         <button
+          ref={triggerRef}
           type="button"
-          tabIndex={-1}
-          aria-label="Dismiss drafts to review"
-          onClick={closeQueue}
-          className="fixed inset-0 z-[70] bg-fg/35 sm:bg-transparent"
-        />
-        <section
-          ref={dialogRef}
-          data-draft-review-queue
-          id={panelId}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={titleId}
-          className="fixed inset-x-0 bottom-0 z-[80] flex max-h-[88dvh] flex-col rounded-t-3xl border-t border-line bg-plate pb-[env(safe-area-inset-bottom)] shadow-lift sm:inset-x-auto sm:bottom-auto sm:right-[var(--draft-queue-right)] sm:top-[var(--draft-queue-top)] sm:max-h-[var(--draft-queue-max-height)] sm:w-[min(42rem,calc(100vw-3rem))] sm:rounded-xl sm:border sm:pb-0"
+          aria-label={`Drafts to review, ${items.length}`}
+          aria-haspopup="dialog"
+          aria-expanded={visibleOpen}
+          aria-controls={panelId}
+          onClick={(event) => openDraft(active.id, event.currentTarget)}
+          className="focus-ring flex min-h-11 w-full items-center gap-2 rounded-md px-1 text-left hover:text-fg-2"
         >
-            <header className="flex shrink-0 items-center justify-between gap-4 border-b border-line px-4 py-3 sm:px-5">
-              <div>
+          <span className="font-display text-[1.4rem] font-semibold">
+            Drafts to review
+          </span>
+          <span className="rounded-full bg-live-bright px-2 text-sm font-semibold tabular-nums text-live-fg">
+            {items.length}
+          </span>
+          <ArrowRight aria-hidden="true" className="ml-auto size-5" />
+        </button>
+      </h2>
+      <p className="mb-3 flex items-center gap-1.5 px-1 text-[13px] text-fg-2">
+        <Clock3 aria-hidden="true" className="size-3.5" />
+        This tab only · Clears at midnight
+      </p>
+      <ul className="max-h-60 divide-y divide-line overflow-y-auto rounded-xl border border-line bg-plate lg:max-h-[clamp(10rem,100dvh-34rem,22rem)]">
+        {items.map((item) => (
+          <li key={item.id}>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={(event) => openDraft(item.id, event.currentTarget)}
+              className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none hover:bg-well/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-live"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-2">
+                  <span className="min-w-0 truncate font-semibold">
+                    {item.studentLabel}
+                  </span>
+                  {item.hasPhoto && (
+                    <ImageIcon
+                      aria-label="Photo included"
+                      className="size-4 shrink-0 text-fg-2"
+                    />
+                  )}
+                  {item.needsCorrection && (
+                    <span className="shrink-0 text-xs font-medium text-danger">
+                      Needs correction
+                    </span>
+                  )}
+                  <span className="ml-auto shrink-0 text-xs tabular-nums text-fg-2">
+                    {item.timestamp}
+                  </span>
+                </span>
+                <span className="mt-0.5 block truncate text-sm text-fg-2">
+                  {item.note}
+                </span>
+              </span>
+              <ChevronRight
+                aria-hidden="true"
+                className="size-4 shrink-0 text-fg-3"
+              />
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      {createPortal(
+        <div hidden={!visibleOpen}>
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Dismiss drafts to review"
+            onClick={closeQueue}
+            className="fixed inset-0 z-[60] bg-night/50"
+          />
+          <section
+            ref={dialogRef}
+            data-draft-review-queue
+            id={panelId}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            className={`fixed inset-x-0 bottom-0 z-[70] mx-auto flex max-h-[95dvh] flex-col overflow-hidden rounded-t-3xl bg-plate pb-[env(safe-area-inset-bottom)] shadow-lift sm:inset-y-0 sm:my-auto sm:h-fit sm:max-h-[88dvh] sm:w-[94vw] sm:rounded-3xl sm:pb-0 ${showList ? "max-w-[60rem]" : "max-w-[40rem]"}`}
+          >
+            <header className="flex shrink-0 items-center gap-1 border-b border-line bg-base px-3 py-3 sm:gap-2 sm:px-6">
+              <div className="mr-auto min-w-0">
                 <h2
                   id={titleId}
-                  className="font-display text-xl font-semibold text-fg"
+                  className="font-display text-[17px] font-semibold text-fg sm:text-xl"
                 >
                   Drafts to review
                 </h2>
-                <p className="mt-0.5 text-xs text-fg-3">
-                  {items.length === 1 ? "1 draft" : `${items.length} drafts`} ·
-                  clears at midnight
-                </p>
+                <p className="text-xs text-fg-2">Clears at midnight</p>
               </div>
-              <button
+              {showList && (
+                <div className="flex items-center">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Previous draft"
+                    disabled={activeIndex === 0}
+                    onClick={() => stepTo(activeIndex - 1)}
+                  >
+                    <ChevronLeft aria-hidden="true" className="size-5" />
+                  </Button>
+                  <span
+                    aria-live="polite"
+                    className="whitespace-nowrap text-sm font-medium tabular-nums"
+                  >
+                    {activeIndex + 1} of {items.length}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Next draft"
+                    disabled={activeIndex === items.length - 1}
+                    onClick={() => stepTo(activeIndex + 1)}
+                  >
+                    <ChevronRight aria-hidden="true" className="size-5" />
+                  </Button>
+                </div>
+              )}
+              <Button
                 ref={closeButtonRef}
                 type="button"
+                variant="ghost"
+                size="icon"
                 aria-label="Close drafts to review"
                 onClick={closeQueue}
-                className="flex size-10 items-center justify-center rounded-full text-fg-2 outline-none transition-colors hover:bg-well hover:text-fg focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-plate"
               >
                 <X aria-hidden="true" className="size-5" />
-              </button>
+              </Button>
             </header>
-
-            <ul
-              aria-label="Drafts awaiting review"
-              className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
-            >
-              {items.map((item) => {
-                const expanded = activeDraftId === item.id;
-                const reviewId = `${panelId}-${item.id}`;
-
-                return (
-                  <li key={item.id} className="border-b border-line last:border-b-0">
+            {notification}
+            <div className="flex min-h-0">
+              <ul
+                aria-label="Drafts awaiting review"
+                className={`hidden w-[32%] shrink-0 divide-y divide-line overflow-y-auto overscroll-contain border-r border-line bg-base ${showList ? "md:block" : ""}`}
+              >
+                {items.map((item) => (
+                  <li key={item.id}>
                     <button
-                      ref={(element) => {
-                        if (element) {
-                          rowButtonRefs.current.set(item.id, element);
-                        } else {
-                          rowButtonRefs.current.delete(item.id);
-                        }
-                      }}
                       type="button"
-                      aria-expanded={expanded}
-                      aria-controls={reviewId}
-                      onClick={() =>
-                        onActiveDraftChange(expanded ? null : item.id)
-                      }
-                      className="block w-full px-4 py-3 text-left outline-none transition-colors hover:bg-well/70 focus-visible:bg-live-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-live-bright sm:px-5"
+                      aria-expanded={active.id === item.id}
+                      aria-controls={`${panelId}-${item.id}`}
+                      onClick={() => onActiveDraftChange(item.id)}
+                      className="block w-full border-l-[3px] border-transparent px-4 py-4 text-left outline-none hover:bg-well focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-live aria-expanded:border-live-bright aria-expanded:bg-live-soft"
                     >
-                      <span className="flex items-center justify-between gap-3">
-                        <span className="min-w-0 truncate text-sm font-semibold text-fg">
+                      <span className="flex items-center gap-2">
+                        <span className="min-w-0 truncate font-semibold">
                           {item.studentLabel}
                         </span>
-                        <span className="flex shrink-0 items-center gap-2">
-                          {item.hasPhoto ? (
-                            <ImageIcon
-                              aria-label="Photo included"
-                              className="size-3.5 text-fg-3"
-                            />
-                          ) : null}
-                          {item.needsCorrection ? (
-                            <span className="rounded-full bg-danger-soft px-2 py-0.5 text-[11px] font-semibold text-danger">
-                              Needs correction
-                            </span>
-                          ) : null}
-                          <span className="text-xs text-fg-3">
-                            {item.timestamp}
-                          </span>
+                        {item.hasPhoto && (
+                          <ImageIcon
+                            aria-label="Photo included"
+                            className="size-4 shrink-0"
+                          />
+                        )}
+                        <span className="ml-auto shrink-0 text-xs text-fg-2">
+                          {item.timestamp}
                         </span>
                       </span>
-                      <span className="mt-1.5 line-clamp-2 break-words text-sm leading-snug text-fg [overflow-wrap:anywhere]">
+                      <span className="mt-1 line-clamp-2 text-sm [overflow-wrap:anywhere]">
                         {item.note}
                       </span>
-                      {item.filing ? (
-                        <span className="mt-1.5 block truncate text-xs text-fg-3">
+                      {item.needsCorrection && (
+                        <span className="mt-1 block text-xs font-medium text-danger">
+                          Needs correction
+                        </span>
+                      )}
+                      {item.filing && (
+                        <span
+                          className="mt-1.5 block truncate text-xs text-fg-2"
+                          title={item.filing}
+                        >
                           {item.filing}
                         </span>
-                      ) : null}
+                      )}
                     </button>
-                    <div id={reviewId} hidden={!expanded}>
-                      {renderReview(item.id)}
-                    </div>
                   </li>
-                );
-              })}
-            </ul>
-        </section>
-      </div>
+                ))}
+              </ul>
+              <div
+                ref={recordRef}
+                role="region"
+                aria-label={`Review ${active.studentLabel}`}
+                tabIndex={-1}
+                className="min-w-0 flex-1 scroll-pb-32 overflow-y-auto overscroll-contain outline-none sm:scroll-pb-20 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-live"
+              >
+                {items.map((item) => (
+                  <div
+                    key={item.id}
+                    id={`${panelId}-${item.id}`}
+                    hidden={active.id !== item.id}
+                  >
+                    {renderReview(item.id, item)}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

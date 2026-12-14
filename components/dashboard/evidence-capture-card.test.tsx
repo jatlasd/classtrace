@@ -216,7 +216,7 @@ describe("EvidenceCaptureCard review flow", () => {
     });
     fireEvent.change(rosterSearch, { target: { value: "@mary" } });
     fireEvent.keyDown(rosterSearch, { key: "Enter" });
-    fireEvent.click(screen.getByRole("button", { name: "Show prepared record" }));
+    expect(screen.getByRole("heading", { name: "Prepared for approval" })).toBeTruthy();
 
     expect(screen.getByText("Mary")).toBeTruthy();
 
@@ -249,7 +249,7 @@ describe("EvidenceCaptureCard review flow", () => {
     });
     fireEvent.change(rosterSearch, { target: { value: "@mary" } });
     fireEvent.keyDown(rosterSearch, { key: "Enter" });
-    fireEvent.click(screen.getByRole("button", { name: "Show prepared record" }));
+    expect(screen.getByRole("heading", { name: "Prepared for approval" })).toBeTruthy();
 
     fireEvent.click(
       screen.getByRole("button", { name: "Edit original capture" })

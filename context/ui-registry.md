@@ -23,7 +23,7 @@ Source: `app/globals.css`
 | On-live text | `live-fg` | Dark ink on bright amber |
 | Provisional wash | `live-soft` | Mention, set slot, changed state, focus halo |
 | Invalid/destructive | `danger`, `danger-soft` | Errors and permanent deletion |
-| Strong elevation | `shadow-lift` | Overlays, menus, mobile sheet, live capture glow |
+| Strong elevation | `shadow-lift` | Overlays, menus, mobile sheet |
 | Field | `.field` | Well input, 44px mobile / 40px desktop, live focus halo |
 | Label | `.label` | 13px/18px semibold sentence-case context |
 | Question slot | `.slot` | Dashed unset phrase; amber-backed solid set phrase |
@@ -100,8 +100,8 @@ announce result counts, and navigate directly to the selected timeline.
 
 ## Surfaces, spacing, and radius
 
-- `.plate`: white, 1px Line border, 16px radius, subtle shadow. Used for the live
-  composer, provisional drafts, filter editor, setup/empty surfaces, and class
+- `.plate`: white, 1px Line border, 16px radius, subtle shadow. Used for
+  provisional drafts, filter editor, setup/empty surfaces, and class
   management ledgers.
 - `.well`: pale violet, 1px Line border, 8px radius. Used for fields, expanded
   management, selected-photo details, secondary evidence, and view controls.
@@ -109,11 +109,11 @@ announce result counts, and navigate directly to the selected timeline.
   rounding is established for major calls to action, search, tabs, filter
   values, and circular icon/identity controls.
 - App pages use `px-4 sm:px-6 lg:px-8`; page padding is normally `py-8 lg:py-12`.
-  Feed is slightly tighter at `py-5 sm:py-7 lg:py-9`.
-- Feed, timeline, and report use `max-w-[880px]`; Explore and Students use
-  `max-w-[1100px]`; navigation and landing use `max-w-[1240px]`.
-- `shadow-lift` is reserved for true overlays, suggestion menus, the mobile
-  sheet, and the active live glow. Do not nest lifted surfaces.
+  Feed is slightly tighter at `py-5 sm:py-8 lg:py-10`.
+- Timeline and report use `max-w-[880px]`; Explore and Students use
+  `max-w-[1100px]`; desktop Feed, navigation and landing use `max-w-[1240px]`.
+- `shadow-lift` is reserved for true overlays, suggestion menus and the mobile
+  sheet. Do not nest lifted surfaces.
 
 Use the content-specific pattern already implemented: Plate for active or
 bounded work, Well for inset structure, trace for chronological evidence,
@@ -165,28 +165,17 @@ and focus returns to the trigger where the owner supports it.
 
 File: `components/dashboard/quick-capture-card.tsx`
 
-- One Plate inside an `880px` feed. The amber “What happened?” label and node
-  establish the live moment.
-- The sentence input uses 23px Bricolage, 34px line height, and a two-line
-  minimum. Textarea and mention highlighter share exact metrics.
-- Resolved mentions use dark amber on Live Soft. Tags use supporting ink.
-- Typing `#` suggests normalized tags already used in active workspace evidence,
-  with prefix matches first; teachers may still enter a new tag.
-- With content, the Plate receives `glow-live`: amber border/focus halo and a
-  restrained amber-tinted lift.
-- Photo inputs stay visually hidden; Camera / Library are quiet actions with
-  explicit Take photo with camera / Choose photo from library accessible
-  names. On phones these actions share a compact wrapping row with Capture
-  while retaining practical touch targets.
-  A selected photo appears in a Well with local-only copy and replace/remove.
-- Student-resolution guidance is explicit. Capture is enabled only for a valid
-  one-student path, one unresolved mention that can be resolved in review, or a
-  photo-only draft to be assigned during review.
-- The Capture action is a full-rounded amber button. Capture creates a temporary
-  draft; it does not persist evidence.
-
-Do not turn the composer into a multi-field form or separate its guidance into
-decorative controls.
+- The ink composer contains a labeled white sentence field with amber focus,
+  18px Bricolage, 28px leading and a three-line minimum. The mention
+  highlighter and textarea share metrics.
+- Choose a student inserts a roster mention without replacing existing text.
+  Typed mentions still work. The matched name and class replace the picker.
+  Typing `#` suggests existing tags with prefix matches first and allows new tags.
+- Camera and library buttons operate hidden file inputs. A local photo preview
+  includes privacy guidance, replacement and removal.
+- Capture and Ctrl/Command+Enter create one temporary draft and refocus the
+  composer. A single unmatched mention or an unassigned photo can proceed to
+  review. Multiple students always block capture.
 
 ## Draft review queue and approval
 
@@ -195,37 +184,22 @@ Files: `components/dashboard/draft-review-queue.tsx`,
 `components/dashboard/interpretation-review-panel.tsx`,
 `components/dashboard/student-resolution-field.tsx`
 
-- Captured drafts live behind a counted Drafts to review pill below the composer
-  and remain separate from saved-feed filtering. Capture confirmation is a
-  transient toast with a direct Review action. Drafts never render inline, so
-  a long post-class queue does not lengthen the Capture page.
-- The queue is an anchored dialog at desktop and a bottom sheet on mobile. Rows
-  stay compact and show student, age, note, concise filing result, optional
-  photo state, and any correction requirement. The queue scrolls when several
-  drafts accumulate, and only one row expands at a time.
-- Inside an expanded row, Edit original capture and Delete draft are quiet `xs`
-  ghost actions at the right, icon-only below `sm`.
-- An ordinary expanded draft is a prepared record: the exact Evidence note at 17px, then
-  a Well “Filed as” line with the shared evidence-type pill, compact details
-  and tags, and the evidence date. Follow-up and photo state follow when
-  present. Optional absent values disappear.
-- “Approve and save” is the dominant full-rounded ink action; “Edit note or
-  details” is a ghost action that expands the detailed fields in place.
-  Parser confidence or `needsTeacherValidation` alone does not force editing.
-- Unsaveable or semantically unresolved drafts expose the necessary correction
-  controls and do not offer a misleading approval action. Student resolution
-  and follow-up use Live Soft or an amber semantic left rule. Delete uses
-  explicit confirmation.
-- A missing restored photo remains an actionable Danger state until reattached
-  or explicitly omitted where a note remains.
-- After a teacher approves or deletes the expanded draft, focus moves to the
-  next surviving collapsed row; when the queue empties, Capture regains focus.
-  Passive midnight expiry never steals focus from elsewhere.
-- Successful saves use a transient toast, separate from feed results and
-  filters, linking to the student's trace.
-
-Never make parser suggestions look saved. Only the reviewed Evidence note,
-reviewed structured values, and validated photo cross into permanent evidence.
+- A counted heading and scrollable list show temporary drafts, their capture
+  times, note previews, photo state, correction needs and midnight expiry.
+  Each row and the transient Review action open the selected draft directly.
+- The centered dialog shows a list beside the selected record at `md` when
+  there are multiple drafts. Smaller screens use previous/next controls and
+  phones use a bottom sheet. Closing returns focus to the opener.
+- The record leads with identity, handle and class. Original capture editing
+  and deletion use distinct icon buttons. The Evidence note is 20px with a
+  separate date and a compact Filed as section. Editing exposes the exact
+  note and structured fields. Unmatched students open matching first.
+- Missing restored photos block approval until reattached or explicitly
+  omitted when a note remains. Removing the sole photo of an otherwise empty
+  draft requires confirmation.
+- Approve and save or confirmed deletion focuses the next surviving record.
+  The final removal returns focus to capture. Passive expiry leaves unrelated
+  focus alone. Save confirmation links to the student's trace.
 
 ## Feed and saved evidence trace
 
@@ -234,16 +208,14 @@ Files: `components/dashboard/evidence-feed.tsx`,
 `components/dashboard/evidence-feed-controls.tsx`,
 `components/dashboard/saved-evidence-row.tsx`
 
-- Capture is one focused `880px` journal: the live composer, the counted
-  Drafts to review pill when drafts exist, then Saved evidence.
-- Search is an explicitly submitted, full-rounded field beside the Saved
-  evidence heading at `sm`, with a visually hidden label.
-  Applied search and page state stay in client state and never enter the URL.
-  Draft edits remain local until Search is submitted.
-- Saved records alone appear in the feed's open `.trace` motif with ink nodes.
-- Saved records are grouped by sticky calendar-date label headings. Student
-  identity (1.15rem display) leads, followed by class, approved note, compact details/tags, optional photo,
-  and a quiet Delete action.
+- At `lg` the Feed uses a 1240px two-column layout. The sticky composer and
+  draft list occupy two fifths of the available width. Smaller screens stack
+  them above Saved evidence within 44rem.
+- Search applies only on submission. Applied queries and pagination stay out
+  of the URL. A visible Clear search action resets an applied query.
+- Sticky day headings separate ruled rows with a linked initial, name and class.
+  Below `lg` the headings include Back to capture. Each row leads with the
+  approved note and supports details, tags, follow-up and an optional photo.
 - Saved feed rows do not repeat a Validated badge. Their location below the
   saved-date heading and accessible article label establish permanence.
 - Delete remains visible on touch layouts and may recede until row hover/focus

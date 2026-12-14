@@ -242,10 +242,6 @@
     background: var(--live-bright);
     box-shadow: 0 0 0 3px var(--base), 0 0 0 5px var(--live-soft);
   }
-  .glow-live {
-    border-color: var(--live-bright);
-    box-shadow: 0 0 0 4px var(--live-soft), 0 12px 32px -16px rgb(255 176 32 / 0.5);
-  }
   .night-field {
     background-color: var(--color-night);
     background-image:
