@@ -8,5 +8,5 @@ export function buildCapturePlaceholder(
   const mentionHandle =
     rosterStudents[0]?.mentionHandle.trim() || GENERIC_CAPTURE_HANDLE;
 
-  return `@${mentionHandle} used a new reading strategy during small group #reading...`;
+  return `@${mentionHandle} read a full page without a prompt #reading`;
 }

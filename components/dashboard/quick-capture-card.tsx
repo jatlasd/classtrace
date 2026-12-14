@@ -15,7 +15,9 @@ import {
   type CaptureStudentResolution,
 } from "@/lib/students/resolve-capture-students";
 import {
-  ArrowUp,
+  ArrowRight,
+  AtSign,
+  ChevronDown,
   Check,
   Camera,
   ImagePlus,
@@ -28,8 +30,8 @@ import {
 } from "@/lib/evidence/photo-draft-storage";
 import { normalizeTag } from "@/lib/format-tag";
 
-const LINE_HEIGHT = 34;
-const MIN_LINES = 2;
+const LINE_HEIGHT = 28;
+const MIN_LINES = 3;
 
 const captureTextLayerStyle = {
   boxSizing: "border-box" as const,
@@ -38,7 +40,7 @@ const captureTextLayerStyle = {
   padding: 0,
   border: 0,
   fontFamily: "var(--font-grotesk), ui-sans-serif, system-ui, sans-serif",
-  fontSize: 23,
+  fontSize: 18,
   fontWeight: 500,
   lineHeight: `${LINE_HEIGHT}px`,
   letterSpacing: "-0.01em",
@@ -59,6 +61,7 @@ const quickCaptureMentionsStyle: MentionsInputStyle = {
     highlighter: {
       ...captureTextLayerStyle,
       minHeight: LINE_HEIGHT * MIN_LINES,
+      maxHeight: "min(28dvh, 15rem)",
       overflow: "hidden",
     },
     input: {
@@ -77,6 +80,9 @@ const quickCaptureMentionsStyle: MentionsInputStyle = {
     borderRadius: 10,
     boxShadow: "var(--shadow-lift)",
     minWidth: 200,
+    maxWidth: "100%",
+    maxHeight: "min(16rem, 40dvh)",
+    overflowY: "auto",
     marginTop: 8,
     list: {
       margin: 0,
@@ -134,8 +140,8 @@ function resolutionMessage(
 
   if (resolution.status === "no_student_mentioned") {
     return {
-      tone: "error",
-      text: "Mention one student before capturing.",
+      tone: "ready",
+      text: "Choose a student or type @.",
     };
   }
 
@@ -164,7 +170,7 @@ export function QuickCaptureCard({
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
   const choosePhotoRef = useRef<HTMLInputElement | null>(null);
   const takePhotoRef = useRef<HTMLInputElement | null>(null);
-  const postedTimerRef = useRef<number | null>(null);
+  const guidanceId = useId();
   const initialStudentFocusHandledRef = useRef(false);
   const [markupValue, setMarkupValue] = useState(() =>
     initialStudent
@@ -174,7 +180,7 @@ export function QuickCaptureCard({
   const [plainText, setPlainText] = useState(() =>
     initialStudent ? `@${initialStudent.mentionHandle} ` : ""
   );
-  const [posted, setPosted] = useState(false);
+  const [posting, setPosting] = useState(false);
   const [photo, setPhoto] = useState<PhotoDraft | null>(null);
   const [photoError, setPhotoError] = useState("");
   const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
@@ -226,13 +232,15 @@ export function QuickCaptureCard({
   );
   const guidance = resolutionMessage(
     studentResolution,
-    trimmedPlainText.length > 0
+    trimmedPlainText.length > 0 &&
+      !(photo && studentResolution.status === "no_student_mentioned")
   );
   const hasCaptureContent = trimmedPlainText.length > 0 || photo !== null;
   const visibleInitialStudentError =
     trimmedPlainText.length === 0 ? initialStudentError : undefined;
   const canCapture =
     !disabled &&
+    !posting &&
     hasCaptureContent &&
     !isProcessingPhoto &&
     (studentResolution.status === "resolved_one_student" ||
@@ -242,16 +250,12 @@ export function QuickCaptureCard({
   useEffect(() => {
     if (focusRequestKey > 0) {
       inputRef.current?.focus();
-      inputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      inputRef.current?.scrollIntoView({ block: "nearest" });
     }
   }, [focusRequestKey]);
 
   useEffect(() => {
-    if (
-      disabled ||
-      !initialStudent ||
-      initialStudentFocusHandledRef.current
-    ) {
+    if (disabled || !initialStudent || initialStudentFocusHandledRef.current) {
       return;
     }
 
@@ -259,14 +263,15 @@ export function QuickCaptureCard({
     inputRef.current?.focus();
   }, [disabled, initialStudent]);
 
-  useEffect(
-    () => () => {
-      if (postedTimerRef.current !== null) {
-        window.clearTimeout(postedTimerRef.current);
-      }
-    },
-    []
-  );
+  function insertStudent(studentId: string) {
+    const student = rosterStudents.find(({ id }) => id === studentId);
+    if (!student || parsedNote.mentions.length) return;
+
+    const handle = student.mentionHandle;
+    setMarkupValue(`@[${handle}](${handle}) ${markupValue}`);
+    setPlainText(`@${handle} ${plainText}`);
+    inputRef.current?.focus();
+  }
 
   function handleChange(
     _event: { target: { value: string } },
@@ -292,90 +297,154 @@ export function QuickCaptureCard({
 
   async function handlePost() {
     if (!canCapture) return;
-    await onDraft(
-      buildNoteDraft(trimmedPlainText),
-      {
-        id: crypto.randomUUID(),
-        capturedAt: Date.now(),
-      },
-      photo ?? undefined
-    );
-    setPosted(true);
-    setMarkupValue("");
-    setPlainText("");
-    setPhoto(null);
-    setPhotoError("");
-    if (postedTimerRef.current !== null) {
-      window.clearTimeout(postedTimerRef.current);
+    setPosting(true);
+    try {
+      await onDraft(
+        buildNoteDraft(trimmedPlainText),
+        { id: crypto.randomUUID(), capturedAt: Date.now() },
+        photo ?? undefined
+      );
+      setMarkupValue("");
+      setPlainText("");
+      setPhoto(null);
+      setPhotoError("");
+      inputRef.current?.focus();
+    } finally {
+      setPosting(false);
     }
-    postedTimerRef.current = window.setTimeout(() => {
-      setPosted(false);
-      postedTimerRef.current = null;
-    }, 2000);
   }
 
-  function handleKeyDown(
-    e: React.KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>
-  ) {
-    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-      e.preventDefault();
-      handlePost();
-    }
+  function handleShortcut(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (
+      event.key !== "Enter" ||
+      !(event.metaKey || event.ctrlKey) ||
+      event.nativeEvent.isComposing
+    )
+      return;
+
+    // A suggestions list handles Enter itself. Capture the written text as-is.
+    event.preventDefault();
+    event.stopPropagation();
+    if (!canCapture || event.repeat) return;
+    inputRef.current?.blur();
+    void handlePost();
   }
 
   return (
-    <section
-      className={`plate relative min-w-0 overflow-visible px-4 pb-4 pt-4 transition-shadow sm:px-7 sm:pt-6 ${
-        hasCaptureContent ? "glow-live" : ""
-      }`}
-    >
-      <div className="flex items-center justify-between gap-4">
-        <label
-          htmlFor="quick-capture"
-          className="label flex items-center gap-2 text-live"
-        >
-          <span aria-hidden="true" className="size-1.5 rounded-full bg-live-bright" />
-          What happened?
-        </label>
-        <p className="label text-fg-3">
-          @student <span className="hidden sm:inline">· #tag · ⌘↵</span>
-        </p>
-      </div>
+    <section className="relative min-w-0 rounded-3xl bg-fg p-4 sm:p-6">
+      <label
+        htmlFor="quick-capture"
+        className="mb-4 block font-display text-[1.75rem] font-semibold leading-tight text-base sm:text-[2rem]"
+      >
+        What happened?
+      </label>
 
-      <div className="quick-capture-mentions mt-2.5 sm:mt-3">
-        <MentionsInput
-          inputRef={(element: HTMLInputElement | HTMLTextAreaElement | null) => {
-            inputRef.current = element;
-          }}
-          id="quick-capture"
-          name="quick-capture"
-          autoComplete="off"
-          disabled={disabled}
-          value={markupValue}
-          onChange={handleChange}
-          onKeyDown={handleKeyDown}
-          placeholder={placeholder}
-          style={quickCaptureMentionsStyle}
-          allowSuggestionsAboveCursor
-          a11ySuggestionsListLabel="Suggested students and tags"
+      <div className="rounded-xl bg-plate px-3 pt-4 focus-within:ring-2 focus-within:ring-live-bright sm:px-4">
+        <div
+          className="quick-capture-mentions"
+          onKeyDownCapture={handleShortcut}
         >
-          <Mention
-            trigger="@"
-            data={studentSuggestions}
-            markup="@[__display__](__id__)"
-            displayTransform={(id) => `@${id}`}
-            appendSpaceOnAdd
-            style={mentionHighlightStyle}
-          />
-          <Mention
-            trigger="#"
-            data={tagSuggestionProvider}
-            markup="#[__display__](__id__)"
-            displayTransform={(id) => `#${id}`}
-            appendSpaceOnAdd
-            style={{ color: "var(--fg-2)" }}
-          />
-        </MentionsInput>
+          <MentionsInput
+            inputRef={(
+              element: HTMLInputElement | HTMLTextAreaElement | null
+            ) => {
+              inputRef.current = element;
+            }}
+            id="quick-capture"
+            name="quick-capture"
+            aria-describedby={guidanceId}
+            readOnly={posting}
+            autoComplete="off"
+            disabled={disabled}
+            value={markupValue}
+            onChange={handleChange}
+            placeholder={placeholder}
+            style={quickCaptureMentionsStyle}
+            allowSuggestionsAboveCursor
+            a11ySuggestionsListLabel="Suggested students and tags"
+          >
+            <Mention
+              trigger="@"
+              data={studentSuggestions}
+              markup="@[__display__](__id__)"
+              displayTransform={(id) => `@${id}`}
+              appendSpaceOnAdd
+              style={mentionHighlightStyle}
+            />
+            <Mention
+              trigger="#"
+              data={tagSuggestionProvider}
+              markup="#[__display__](__id__)"
+              displayTransform={(id) => `#${id}`}
+              appendSpaceOnAdd
+              style={{ color: "var(--fg-2)" }}
+            />
+          </MentionsInput>
+        </div>
+
+        <div className="mt-2 flex min-h-14 items-center justify-between gap-1 border-t border-line">
+          {studentResolution.status === "no_student_mentioned" ? (
+            <label className="relative -ml-2 flex h-11 min-w-0 items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-fg-2 hover:bg-well focus-within:ring-2 focus-within:ring-live">
+              <AtSign aria-hidden="true" className="size-4" />
+              Student
+              <ChevronDown aria-hidden="true" className="size-3.5" />
+              <select
+                aria-label="Choose a student"
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                disabled={disabled || posting}
+                value=""
+                onChange={(event) => insertStudent(event.target.value)}
+              >
+                <option value="" disabled>
+                  Choose a student
+                </option>
+                {rosterStudents.map((student) => (
+                  <option key={student.id} value={student.id}>
+                    {student.displayName} · @{student.mentionHandle} ·{" "}
+                    {student.classGroupName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : studentResolution.status === "resolved_one_student" ? (
+            <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-fg">
+              <Check aria-hidden="true" className="size-4 shrink-0" />
+              <span className="truncate">
+                {studentResolution.student.displayName} ·{" "}
+                {studentResolution.student.classGroupName}
+              </span>
+            </span>
+          ) : null}
+
+          {!photo ? (
+            <div className="ml-auto -mr-2 flex items-center">
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="hover:bg-well"
+                title="Take photo"
+                aria-label="Take photo with camera"
+                disabled={disabled || posting || isProcessingPhoto}
+                onClick={() => takePhotoRef.current?.click()}
+              >
+                <Camera aria-hidden="true" className="size-5" />
+              </Button>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="hover:bg-well"
+                title="Choose photo from library"
+                aria-label="Choose photo from library"
+                disabled={disabled || posting || isProcessingPhoto}
+                onClick={() => choosePhotoRef.current?.click()}
+              >
+                <ImagePlus aria-hidden="true" className="size-5" />
+              </Button>
+            </div>
+          ) : null}
+        </div>
       </div>
 
       <input
@@ -384,27 +453,36 @@ export function QuickCaptureCard({
         accept="image/jpeg,image/png,image/webp,image/avif"
         capture="environment"
         className="sr-only"
+        tabIndex={-1}
         aria-label="Take photo"
         aria-invalid={Boolean(photoError)}
         aria-describedby={photoError ? photoErrorId : undefined}
         disabled={disabled}
-        onChange={(event) => void handlePhotoFile(event.target.files?.[0])}
+        onChange={(event) => {
+          void handlePhotoFile(event.target.files?.[0]);
+          event.target.value = "";
+        }}
       />
       <input
         ref={choosePhotoRef}
         type="file"
         accept="image/jpeg,image/png,image/webp,image/avif"
         className="sr-only"
+        tabIndex={-1}
         aria-label="Choose photo"
         aria-invalid={Boolean(photoError)}
         aria-describedby={photoError ? photoErrorId : undefined}
         disabled={disabled}
-        onChange={(event) => void handlePhotoFile(event.target.files?.[0])}
+        onChange={(event) => {
+          void handlePhotoFile(event.target.files?.[0]);
+          event.target.value = "";
+        }}
       />
 
       {photo ? (
-        <div className="mt-4 grid gap-3 rounded-lg border border-line bg-well p-3 sm:grid-cols-[6rem_1fr] sm:items-start">
+        <div className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-lg border border-line bg-well p-3">
           <LocalPhotoPreview
+            className="size-20! sm:size-24!"
             blob={photo.blob}
             alt="Selected photo evidence preview"
             width={photo.width}
@@ -413,117 +491,91 @@ export function QuickCaptureCard({
           <div className="space-y-2">
             <p className="label text-live">Photo ready</p>
             <p className="text-[13px] leading-relaxed text-fg-2">
-              Check for other students or identifying details. It stays on this
-              device until you approve and save.
+              Check for other students or identifying details. The photo stays
+              on this device until approval.
             </p>
-            <div className="flex flex-wrap gap-1.5">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={disabled || isProcessingPhoto}
-                onClick={() => choosePhotoRef.current?.click()}
-              >
-                <ImagePlus aria-hidden="true" className="size-4" />
-                Replace photo
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={disabled || isProcessingPhoto}
-                onClick={() => setPhoto(null)}
-              >
-                <X aria-hidden="true" className="size-4" />
-                Remove photo
-              </Button>
-            </div>
+          </div>
+          <div className="col-span-2 flex flex-wrap gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={disabled || posting || isProcessingPhoto}
+              onClick={() => choosePhotoRef.current?.click()}
+            >
+              <ImagePlus aria-hidden="true" className="size-4" />
+              Replace photo
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={disabled || posting || isProcessingPhoto}
+              onClick={() => setPhoto(null)}
+            >
+              <X aria-hidden="true" className="size-4" />
+              Remove photo
+            </Button>
           </div>
         </div>
       ) : null}
       {photoError ? (
-        <p id={photoErrorId} role="alert" className="mt-3 text-sm text-danger">
+        <p
+          id={photoErrorId}
+          role="alert"
+          className="mt-3 rounded-md bg-danger-soft p-2 text-sm text-danger"
+        >
           {photoError}
         </p>
       ) : null}
 
-      <div className="mt-3 border-t border-line pt-3">
-        <div aria-live="polite" className="min-w-0">
-          <p
-            className={`text-[13px] leading-relaxed ${
-              guidance?.tone === "error" || visibleInitialStudentError
-                ? "text-danger"
-                : "text-fg-2"
-            }`}
-          >
-            {disabled
-              ? "Restoring drafts before capture opens…"
-              : guidance?.text ??
+      <div className="mt-4 flex items-center justify-between gap-3">
+        <p
+          id={guidanceId}
+          aria-live="polite"
+          className={`min-w-0 flex-1 text-[13px] leading-snug [overflow-wrap:anywhere] ${
+            guidance?.tone === "error" || visibleInitialStudentError
+              ? "rounded-md bg-danger-soft px-2 py-1.5 text-danger"
+              : "text-night-fg"
+          }`}
+        >
+          {disabled
+            ? "Restoring drafts before capture opens…"
+            : isProcessingPhoto
+              ? "Processing photo…"
+              : (guidance?.text ??
                 visibleInitialStudentError ??
-                "Capture makes a draft. Nothing is saved until you approve it."}
-          </p>
-        </div>
-
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          {!photo ? (
-            <div className="flex flex-wrap items-center gap-1">
-              <Button
-                type="button"
-                size="sm"
-                className="h-11"
-                variant="ghost"
-                aria-label="Take photo with camera"
-                disabled={disabled || isProcessingPhoto}
-                onClick={() => takePhotoRef.current?.click()}
-              >
-                <Camera aria-hidden="true" className="size-4" />
-                Camera
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                className="h-11"
-                variant="ghost"
-                aria-label="Choose photo from library"
-                disabled={disabled || isProcessingPhoto}
-                onClick={() => choosePhotoRef.current?.click()}
-              >
-                <ImagePlus aria-hidden="true" className="size-4" />
-                Library
-              </Button>
-              {isProcessingPhoto ? (
-                <span
-                  role="status"
-                  className="inline-flex items-center gap-2 text-xs text-fg-2"
-                >
-                  <LoaderCircle
-                    aria-hidden="true"
-                    className="size-4 animate-spin"
-                  />
-                  Processing photo…
-                </span>
-              ) : null}
-            </div>
-          ) : null}
-
-          <Button
-            onClick={() => void handlePost()}
-            disabled={!canCapture}
-            className="ml-auto shrink-0 rounded-full"
-          >
-            {posted ? (
-              <>
-                <Check aria-hidden="true" className="size-4" strokeWidth={3} />
-                Captured
-              </>
-            ) : (
-              <>
-                Capture
-                <ArrowUp aria-hidden="true" className="size-4" strokeWidth={2.5} />
-              </>
-            )}
-          </Button>
-        </div>
+                (photo
+                  ? "Choose a student now or during review."
+                  : "Capture creates a draft."))}
+        </p>
+        <Button
+          type="button"
+          onClick={() => void handlePost()}
+          disabled={!canCapture}
+          aria-keyshortcuts="Control+Enter Meta+Enter"
+          title="Capture a draft (Ctrl or ⌘ + Enter)"
+          className="ml-auto h-11 rounded-full px-5 text-[15px] disabled:bg-live-soft disabled:text-live-fg/70 disabled:opacity-100 lg:h-11 lg:px-5"
+        >
+          {posting ? (
+            <>
+              <LoaderCircle
+                aria-hidden="true"
+                className="size-4 animate-spin"
+              />
+              Capturing…
+            </>
+          ) : (
+            <>
+              Capture
+              <ArrowRight
+                aria-hidden="true"
+                className="size-4"
+                strokeWidth={2.5}
+              />
+            </>
+          )}
+        </Button>
       </div>
     </section>
   );

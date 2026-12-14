@@ -27,6 +27,7 @@ type EvidenceRecordContentProps = {
   includeClassGroup?: boolean;
   showStructuredSummary?: boolean;
   textClassName?: string;
+  showPhoto?: boolean;
   photoLoading?: "eager" | "lazy";
 };
 
@@ -57,6 +58,7 @@ export function EvidenceRecordContent({
   includeClassGroup = false,
   showStructuredSummary = true,
   textClassName = "mt-1",
+  showPhoto = true,
   photoLoading = "lazy",
 }: EvidenceRecordContentProps) {
   const journal = presentation === "journal";
@@ -114,7 +116,7 @@ export function EvidenceRecordContent({
         </div>
       ) : null}
 
-      {record.hasPhoto && record.id && record.evidenceDate ? (
+      {showPhoto && record.hasPhoto && record.id && record.evidenceDate ? (
         <EvidencePhoto
           evidenceId={record.id}
           evidenceDate={record.evidenceDate}

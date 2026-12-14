@@ -3,7 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  ArrowUp,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  X,
+} from "lucide-react";
 import {
   queryEvidenceFeed,
   saveValidatedEvidence,
@@ -137,17 +143,10 @@ function feedResultCountLabel(count: number, hasQuery: boolean): string {
 }
 
 function formatSessionDraftTimestamp(timestampMs: number): string {
-  const capturedAt = new Date(timestampMs);
-  const ageMs = Date.now() - timestampMs;
-
-  if (ageMs >= 0 && ageMs < 60_000) {
-    return "Just now";
-  }
-
-  return `Today at ${capturedAt.toLocaleTimeString(undefined, {
+  return new Date(timestampMs).toLocaleTimeString(undefined, {
     hour: "numeric",
     minute: "2-digit",
-  })}`;
+  });
 }
 
 function getBrowserSessionStorage(): SessionDraftStorage | null {
@@ -189,8 +188,13 @@ export function EvidenceFeed({
   const feedRequestIdRef = useRef(0);
   const pendingFeedRequestRef = useRef<FeedRequest | null>(null);
   const resultsSectionRef = useRef<HTMLElement>(null);
-  const { page: evidencePage, totalMatches, hasNewer, hasOlder, records } =
-    feedPage;
+  const {
+    page: evidencePage,
+    totalMatches,
+    hasNewer,
+    hasOlder,
+    records,
+  } = feedPage;
   const isUserFeedPending =
     pendingFeedAction !== null && pendingFeedAction !== "refresh";
   const [draftItems, setDraftItems] = useState<DraftFeedItem[]>([]);
@@ -357,11 +361,11 @@ export function EvidenceFeed({
       sessionStorageRef.current,
       workspaceId,
       draftItems.map((item) => ({
-          id: item.id,
-          rawNote: item.draft.parsed.rawNote,
-          capturedAt: item.timestampMs,
-          hasPhoto: Boolean(item.photo) || Boolean(item.photoMissing),
-        }))
+        id: item.id,
+        rawNote: item.draft.parsed.rawNote,
+        capturedAt: item.timestampMs,
+        hasPhoto: Boolean(item.photo) || Boolean(item.photoMissing),
+      }))
     );
   }, [draftItems, sessionDraftsReady, workspaceId]);
 
@@ -388,6 +392,11 @@ export function EvidenceFeed({
         );
         markDraftRemovalIntent("passive", focusIsInsideQueue);
         const activeIds = new Set(active.map((item) => item.id));
+        setToast((current) =>
+          current?.kind === "draft" && !activeIds.has(current.draftId)
+            ? null
+            : current
+        );
         setReviewProjections((current) => {
           const next = new Map(current);
           for (const id of current.keys()) {
@@ -439,30 +448,25 @@ export function EvidenceFeed({
   const queueItems = useMemo<DraftReviewQueueItem[]>(
     () =>
       activeDraftItems.map((item) => {
-        const rosterForDisplay = item.resolvedStudent
-          ? activeRosterStudents.map((student) =>
-              student.id === item.resolvedStudent?.id &&
-              item.draft.parsed.mentions.length === 1
-                ? {
-                    ...student,
-                    mentionHandle: item.draft.parsed.mentions[0],
-                  }
-                : student
-            )
-          : activeRosterStudents;
         const display = resolveCaptureDisplay(
           item.draft,
           undefined,
-          rosterForDisplay
+          activeRosterStudents
         );
-        const studentValidation = validateSingleStudentForInterpretation(display);
+        const validation = validateSingleStudentForInterpretation(display);
+        const student =
+          item.resolvedStudent ??
+          (validation.status === "valid_one_student"
+            ? activeRosterStudents.find(
+                (student) => student.id === validation.studentId
+              )
+            : undefined);
         const studentLabel =
-          studentValidation.status === "valid_one_student"
-            ? studentValidation.studentName
-            : studentValidation.status === "unresolved_student" &&
-                studentValidation.studentNames.length === 1
-              ? `@${studentValidation.studentNames[0]}`
-              : "Student needed";
+          student?.displayName ??
+          (validation.status === "unresolved_student" &&
+          validation.studentNames.length === 1
+            ? `@${validation.studentNames[0]}`
+            : "Student needed");
         const note =
           display.cleanText.trim() ||
           (item.photo
@@ -470,11 +474,12 @@ export function EvidenceFeed({
             : "Evidence note needed.");
         const photoOnly = Boolean(item.photo) && !display.cleanText.trim();
         const parserNeedsCorrection =
-          studentValidation.status !== "valid_one_student" ||
+          !student ||
           Boolean(item.photoMissing) ||
           (!display.cleanText.trim() && !item.photo) ||
           (!photoOnly &&
-            (!display.evidenceType.trim() || display.evidenceType === "Unclear"));
+            (!display.evidenceType.trim() ||
+              display.evidenceType === "Unclear"));
         const filing = photoOnly
           ? "Photo evidence"
           : [
@@ -491,6 +496,11 @@ export function EvidenceFeed({
         return {
           id: item.id,
           studentLabel,
+          studentContext: student
+            ? [`@${student.mentionHandle}`, student.classGroupName]
+                .filter(Boolean)
+                .join(" · ")
+            : undefined,
           note: projection?.note ?? note,
           filing: projection?.filing ?? filing,
           timestamp: item.timestamp,
@@ -527,7 +537,7 @@ export function EvidenceFeed({
     const newItem: DraftFeedItem = {
       id: identity.id,
       draft,
-      timestamp: "Just now",
+      timestamp: formatSessionDraftTimestamp(identity.capturedAt),
       timestampMs: identity.capturedAt,
       detailsOpen: false,
       photo,
@@ -705,7 +715,10 @@ export function EvidenceFeed({
     );
   }
 
-  async function handlePhotoChanged(id: string, photo: PhotoDraft): Promise<void> {
+  async function handlePhotoChanged(
+    id: string,
+    photo: PhotoDraft
+  ): Promise<void> {
     const item = draftItems.find((candidate) => candidate.id === id);
     if (!item) return;
     const stored = await savePhotoDraft({
@@ -731,37 +744,24 @@ export function EvidenceFeed({
   }
 
   function handlePhotoRemoved(id: string): void {
-    const item = draftItems.find((candidate) => candidate.id === id);
-    const removesDraft = Boolean(item && !item.draft.parsed.rawNote.trim());
-    if (removesDraft) {
-      markDraftRemovalIntent("user");
-      clearReviewProjection(id);
-    }
     void removePhotoDraft(workspaceId, id);
     setDraftItems((current) =>
-      current
-        .map((candidate) =>
-          candidate.id === id
-            ? {
-                ...candidate,
-                photo: undefined,
-                photoMissing: false,
-                photoRecoveryWarning: undefined,
-              }
-            : candidate
-        )
-        .filter(
-          (candidate) =>
-            candidate.id !== id || candidate.draft.parsed.rawNote.trim().length > 0
-        )
+      current.map((candidate) =>
+        candidate.id === id
+          ? {
+              ...candidate,
+              photo: undefined,
+              photoMissing: false,
+              photoRecoveryWarning: undefined,
+            }
+          : candidate
+      )
     );
   }
 
   function handleDetailsOpenChange(id: string, detailsOpen: boolean): void {
     setDraftItems((current) =>
-      current.map((item) =>
-        item.id === id ? { ...item, detailsOpen } : item
-      )
+      current.map((item) => (item.id === id ? { ...item, detailsOpen } : item))
     );
   }
 
@@ -924,7 +924,10 @@ export function EvidenceFeed({
     );
   }
 
-  function renderCaptureCard(item: DraftFeedItem) {
+  function renderCaptureCard(
+    item: DraftFeedItem,
+    reviewIdentity: DraftReviewQueueItem
+  ) {
     return (
       <EvidenceCaptureCard
         draft={item.draft}
@@ -957,7 +960,7 @@ export function EvidenceFeed({
         onDetailsOpenChange={(detailsOpen) =>
           handleDetailsOpenChange(item.id, detailsOpen)
         }
-        embedded
+        reviewIdentity={reviewIdentity}
       />
     );
   }
@@ -969,7 +972,12 @@ export function EvidenceFeed({
           title="Roster setup comes first"
           body="Add one active student to keep every capture attached to exactly one roster record."
           action={
-            <Button asChild variant="outline" size="sm" className="rounded-full">
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="rounded-full"
+            >
               <Link href={routes.roster}>Set up roster</Link>
             </Button>
           }
@@ -1002,7 +1010,7 @@ export function EvidenceFeed({
       return (
         <FeedEmptyState
           title="No saved evidence yet"
-          body="Approved observations will collect here. Drafts stay in the review queue until you save or delete them, and clear at midnight."
+          body="Capture an observation, then approve the draft to see it here."
         />
       );
     }
@@ -1014,7 +1022,10 @@ export function EvidenceFeed({
             {visibleEvidenceRecords.map((record, index) => {
               const newDay =
                 index === 0 ||
-                evidenceCalendarDayKey(record.evidenceDate, evidenceTimeZone) !==
+                evidenceCalendarDayKey(
+                  record.evidenceDate,
+                  evidenceTimeZone
+                ) !==
                   evidenceCalendarDayKey(
                     visibleEvidenceRecords[index - 1].evidenceDate,
                     evidenceTimeZone
@@ -1022,23 +1033,40 @@ export function EvidenceFeed({
               return (
                 <Fragment key={record.id}>
                   {newDay ? (
-                    <h3 className={`sticky top-[calc(3.5rem+1px)] z-10 -mx-4 bg-base/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:top-[calc(4rem+1px)] ${index === 0 ? "" : "mt-4"}`}>
-                      <time dateTime={record.evidenceDate} className="label text-fg-2">
-                        {formatEvidenceDayLabel(
-                          record.evidenceDate,
-                          evidenceTimeZone,
-                          sessionDraftsReady
-                        )}
-                      </time>
-                    </h3>
+                    <div
+                      className={`sticky top-0 z-10 flex items-center gap-3 bg-base py-1 lg:py-2 ${index === 0 ? "" : "mt-4"}`}
+                    >
+                      <h3>
+                        <time
+                          dateTime={record.evidenceDate}
+                          className="text-[15px] font-semibold text-fg-2"
+                        >
+                          {formatEvidenceDayLabel(
+                            record.evidenceDate,
+                            evidenceTimeZone,
+                            sessionDraftsReady
+                          )}
+                        </time>
+                      </h3>
+                      <span className="h-px flex-1 bg-line-2" />
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-11 px-1 lg:hidden"
+                        onClick={() =>
+                          setComposerFocusRequestKey((current) => current + 1)
+                        }
+                      >
+                        <ArrowUp aria-hidden="true" />
+                        Back to capture
+                      </Button>
+                    </div>
                   ) : null}
-                  <div className="trace">
-                    <SavedEvidenceRow
-                      record={record}
-                      evidenceTimeZone={evidenceTimeZone}
-                      onDeleted={handleSavedEvidenceHidden}
-                    />
-                  </div>
+                  <SavedEvidenceRow
+                    record={record}
+                    evidenceTimeZone={evidenceTimeZone}
+                    onDeleted={handleSavedEvidenceHidden}
+                  />
                 </Fragment>
               );
             })}
@@ -1048,11 +1076,59 @@ export function EvidenceFeed({
     );
   }
 
+  const notification = toast ? (
+    <div
+      role="status"
+      aria-live="polite"
+      className={`flex items-center gap-2 px-4 py-2 ${
+        isDraftQueueOpen && activeDraftItems.length
+          ? "border-b border-line bg-well"
+          : "fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-[60] mx-auto max-w-md rounded-xl border border-line-2 bg-plate shadow-lift"
+      }`}
+    >
+      <CheckCircle2 aria-hidden="true" className="size-5 shrink-0 text-fg-2" />
+      <p className="min-w-0 flex-1 text-sm font-medium text-fg [overflow-wrap:anywhere]">
+        {toast.message}
+      </p>
+      {toast.kind === "draft" ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            setActiveDraftId(toast.draftId);
+            setIsDraftQueueOpen(true);
+            setToast(null);
+          }}
+        >
+          Review
+        </Button>
+      ) : (
+        <Button asChild size="sm" variant="ghost">
+          <Link
+            href={routes.student(toast.studentId)}
+            onClick={() => setToast(null)}
+          >
+            Open trace
+          </Link>
+        </Button>
+      )}
+      <button
+        type="button"
+        aria-label="Dismiss notification"
+        onClick={() => setToast(null)}
+        className="flex size-8 shrink-0 items-center justify-center rounded-full text-fg-3 outline-none transition-colors hover:bg-well hover:text-fg focus-visible:ring-2 focus-visible:ring-live-bright"
+      >
+        <X aria-hidden="true" className="size-4" />
+      </button>
+    </div>
+  ) : null;
+
   return (
-    <div className="evidence-journal mx-auto w-full max-w-[880px] px-4 py-5 sm:px-6 sm:py-8 lg:px-8 lg:py-10">
+    <div className="evidence-journal mx-auto grid w-full max-w-[44rem] items-start gap-9 px-4 py-5 sm:px-6 sm:py-8 lg:max-w-[1240px] lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-12 lg:px-8 lg:py-10 xl:gap-16">
       <EvidenceFeedHeader />
 
-      <section aria-label="Capture desk" className="min-w-0">
+      <section aria-label="Capture desk" className="min-w-0 lg:sticky lg:top-6">
         {rosterSetupNeeded ? (
           <RosterRequiredState />
         ) : (
@@ -1072,12 +1148,18 @@ export function EvidenceFeed({
             items={queueItems}
             open={isDraftQueueOpen}
             onOpenChange={setIsDraftQueueOpen}
+            notification={
+              isDraftQueueOpen && toast?.kind === "saved" ? notification : null
+            }
             activeDraftId={activeDraftId}
             onActiveDraftChange={setActiveDraftId}
             suppressFocusRecovery={suppressQueueFocusRecovery}
-            renderReview={(id) => {
+            renderReview={(id, identity) => {
+              // Keep visited editors mounted so corrections survive switching drafts.
+              if (id !== activeDraftId && !reviewProjections.has(id))
+                return null;
               const item = activeDraftItems.find((draft) => draft.id === id);
-              return item ? renderCaptureCard(item) : null;
+              return item ? renderCaptureCard(item, identity) : null;
             }}
           />
         ) : null}
@@ -1085,14 +1167,14 @@ export function EvidenceFeed({
 
       <section
         ref={resultsSectionRef}
-        className="mt-12 min-w-0 sm:mt-16"
+        className="min-w-0"
         aria-labelledby="evidence-inbox-heading"
       >
-        <div className="flex flex-col gap-4 border-b border-line pb-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <RecentCapturesLabel />
-            <div className="mt-1.5 flex items-center gap-3">
-              <p className="label text-fg-3">
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p className="text-[13px] text-fg-2">
                 {feedResultCountLabel(totalMatches, Boolean(appliedQuery))}
                 <span aria-hidden="true"> · </span>
                 Newest first
@@ -1108,6 +1190,22 @@ export function EvidenceFeed({
             onSearch={handleSearch}
           />
         </div>
+
+        {appliedQuery && totalMatches > 0 && (
+          <div className="mt-3 flex items-center gap-2 text-sm">
+            <span className="min-w-0 break-words [overflow-wrap:anywhere]">
+              Results for “{appliedQuery}”
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleClearSearch}
+              disabled={isUserFeedPending}
+            >
+              <X aria-hidden="true" /> Clear search
+            </Button>
+          </div>
+        )}
 
         <p className="sr-only" role="status" aria-live="polite">
           {resultsAnnouncement}
@@ -1127,50 +1225,7 @@ export function EvidenceFeed({
         </div>
       </section>
 
-      {toast ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-[60] mx-auto flex max-w-md items-center gap-3 rounded-xl border bg-plate px-3.5 py-3 shadow-lift lg:inset-x-auto lg:bottom-6 lg:right-6 lg:mx-0 ${
-            toast.kind === "draft" ? "border-live-bright" : "border-line-2"
-          }`}
-        >
-          <p className="min-w-0 flex-1 text-sm font-medium text-fg">
-            {toast.message}
-          </p>
-          {toast.kind === "draft" ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setActiveDraftId(toast.draftId);
-                setIsDraftQueueOpen(true);
-                setToast(null);
-              }}
-            >
-              Review
-            </Button>
-          ) : (
-            <Button asChild size="sm" variant="ghost">
-              <Link
-                href={routes.student(toast.studentId)}
-                onClick={() => setToast(null)}
-              >
-                Open trace
-              </Link>
-            </Button>
-          )}
-          <button
-            type="button"
-            aria-label="Dismiss notification"
-            onClick={() => setToast(null)}
-            className="flex size-8 shrink-0 items-center justify-center rounded-full text-fg-3 outline-none transition-colors hover:bg-well hover:text-fg focus-visible:ring-2 focus-visible:ring-live-bright"
-          >
-            <span aria-hidden="true">×</span>
-          </button>
-        </div>
-      ) : null}
+      {(!isDraftQueueOpen || !activeDraftItems.length) && notification}
     </div>
   );
 }

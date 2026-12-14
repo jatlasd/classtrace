@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { deleteEvidence } from "@/actions/evidence";
 import { EvidenceRecordContent } from "@/components/evidence/evidence-record-content";
 import { EvidencePhoto } from "@/components/evidence/evidence-photo";
@@ -24,6 +24,8 @@ export function SavedEvidenceRow({
   onDeleted,
 }: SavedEvidenceRowProps) {
   const router = useRouter();
+  const deleteButtonRef = useRef<HTMLButtonElement>(null);
+  const initial = record.studentDisplayName.trim().slice(0, 1).toUpperCase();
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [isPending, startTransition] = useTransition();
@@ -54,25 +56,34 @@ export function SavedEvidenceRow({
   return (
     <article
       aria-label={`Saved evidence for ${record.studentDisplayName} on ${evidenceDate}`}
-      className="trace-node group/row py-3.5 pl-7"
+      className="group/row relative border-b border-line py-5 last:border-0 sm:pl-14"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+      <div className="flex items-start justify-between gap-x-2">
+        <div className="flex min-h-8 min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5 pl-11 sm:pl-0">
           <Link
             href={routes.student(record.rosterStudentId)}
-            className="break-words font-display text-[1.15rem] font-semibold leading-tight text-fg underline-offset-4 outline-none [overflow-wrap:anywhere] hover:underline focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+            className="break-words font-display text-xl font-semibold leading-tight text-fg underline-offset-4 outline-none [overflow-wrap:anywhere] hover:underline focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
           >
+            <span
+              aria-hidden="true"
+              className="absolute left-0 top-4 flex size-9 items-center justify-center rounded-full bg-well text-lg font-semibold text-fg-2 ring-1 ring-inset ring-line sm:size-10"
+            >
+              {initial}
+            </span>
             {record.studentDisplayName}
           </Link>
           {record.classGroupName ? (
-            <span className="label text-fg-3">{record.classGroupName}</span>
+            <span className="label text-fg-3 [overflow-wrap:anywhere]">
+              {record.classGroupName}
+            </span>
           ) : null}
         </div>
         <Button
+          ref={deleteButtonRef}
           type="button"
           variant="ghost"
-          size="xs"
-          className="-mr-2 text-fg-3 hover:text-danger lg:opacity-0 lg:transition-opacity lg:group-focus-within/row:opacity-100 lg:group-hover/row:opacity-100"
+          size="icon"
+          className="-mr-2 -mt-2 -mb-1 text-fg-3 hover:text-danger [@media(hover:hover)]:opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100"
           disabled={isPending}
           onClick={() => {
             setIsConfirmingDelete(true);
@@ -80,18 +91,19 @@ export function SavedEvidenceRow({
           }}
           aria-label={`Delete evidence for ${record.studentDisplayName}`}
         >
-          <Trash2 aria-hidden="true" className="size-3.5" />
-          Delete
+          <Trash2 aria-hidden="true" className="size-4" />
         </Button>
       </div>
 
-      <div className={`mt-1 ${record.hasPhoto && (record.evidenceNote || record.summary) ? "sm:flex sm:items-start sm:gap-6" : ""}`}>
+      <div
+        className={`mt-2 sm:mt-0 ${record.hasPhoto && (record.evidenceNote || record.summary) ? "sm:flex sm:items-start sm:gap-4" : ""}`}
+      >
         <div className="min-w-0 flex-1">
           <EvidenceRecordContent
             record={contentRecord}
             presentation="journal"
             showStructuredSummary={false}
-            textClassName="max-w-[64ch]"
+            textClassName="max-w-[64ch] whitespace-pre-wrap"
           />
         </div>
 
@@ -102,7 +114,11 @@ export function SavedEvidenceRow({
             width={record.photoWidth}
             height={record.photoHeight}
             presentation="work-sample"
-            className={record.evidenceNote || record.summary ? "mt-4 sm:mt-0" : "mt-2"}
+            className={
+              record.evidenceNote || record.summary
+                ? "mt-3 max-w-40! sm:mt-0 sm:max-w-32! [&_img]:max-h-32"
+                : "mt-2"
+            }
           />
         ) : null}
       </div>
@@ -110,7 +126,8 @@ export function SavedEvidenceRow({
       {isConfirmingDelete ? (
         <div className="mt-4 space-y-3 rounded-md border-l-2 border-danger bg-danger-soft px-4 py-3">
           <p className="text-sm font-medium leading-relaxed text-danger">
-            Permanently delete this evidence record{record.hasPhoto ? " and its photo" : ""}? This cannot be undone.
+            Permanently delete this evidence record
+            {record.hasPhoto ? " and its photo" : ""}? This cannot be undone.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -129,6 +146,7 @@ export function SavedEvidenceRow({
               variant="ghost"
               size="sm"
               onClick={() => {
+                deleteButtonRef.current?.focus();
                 setIsConfirmingDelete(false);
                 setDeleteError("");
               }}

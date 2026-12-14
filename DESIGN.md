@@ -108,11 +108,11 @@ and legible.
 
 Key characteristics:
 
-- Sentence-first Capture and Explore interactions.
+- Fast capture and results-first exploration of saved evidence.
 - Bricolage Grotesque used expressively at display scale and plainly for work.
 - Warm ivory page ground, aubergine ink hierarchy, and focused amber state.
 - Rounded plates for active or contained work and wells for inset controls.
-- A line-and-node trace for chronological saved evidence.
+- Day-grouped Feed rows and a line-and-node trace on student timelines.
 - A sticky top shell, desktop text navigation, and compact mobile menu navigation.
 - Explicit teacher review between a provisional capture and a saved record.
 
@@ -192,7 +192,8 @@ acknowledgement, and operator routes use their own focused layouts.
 
 Content widths are intentionally focused:
 
-- Capture/feed, student timeline, and report: `880px`.
+- Capture/feed: `1240px` at desktop, `44rem` when stacked.
+- Student timeline and report: `880px`.
 - Explore and Students: `1100px`.
 - App header and landing compositions: `1240px`.
 
@@ -207,13 +208,13 @@ The redesign uses three related layers:
 
 - **Page ground:** Base, usually open and unbordered.
 - **Plate:** white, 1px Line border, 16px radius, and a very light palette-tinted
-  shadow. Use for the capture composer, provisional draft/review containers,
+  shadow. Use for provisional draft/review containers,
   filter editor, empty/setup surfaces, and class-management ledgers.
 - **Well:** pale violet, 1px Line border, 8px radius. Use inside plates or open
   pages for controls and secondary grouping.
 
 `shadow-lift` is stronger and reserved for overlays, suggestion menus, the
-mobile sheet, and the focused live composer. Do not stack lifted plates or make
+mobile sheet. Do not stack lifted plates or make
 every list row float.
 
 The current system is not governed by a universal “ledger only” or “no cards”
@@ -247,51 +248,50 @@ linked lockup retains an accessible name.
 
 ### Capture and provisional review
 
-Capture is one large sentence field inside a Plate, headed by the amber
-“What happened?” label and compact `@student · #tag · ⌘↵` guidance. The type is
-large enough to feel like writing, not filling out a form. When content is
-present, the Plate gains the amber live glow. Photo actions, student-resolution
-guidance, and the rounded amber Capture action sit below a rule.
+The Feed separates work in progress from the saved record. At desktop, the
+composer and pending drafts stay together beside Saved evidence. On phones,
+they come first and the saved day headings offer a shortcut back to capture.
 
-Capturing creates a device-local draft, not saved evidence. Drafts are Plates
-collected behind a counted Drafts to review pill below the composer. Capture is
-confirmed with a transient toast rather than a large prepared-state panel. The
-queue opens as an anchored dialog at desktop and bottom sheet on mobile, keeps
-rows compact, scrolls as drafts accumulate, and expands only one draft at a
-time, so ten or more drafts after a class never lengthen the page.
+“What happened?” heads an ink panel with a white writing area, an amber focus
+ring and an amber Capture action. A teacher can type an `@handle` or insert it
+from the roster before or after writing. The camera and library remain
+available without entering text. Capturing clears the field for the next
+observation and adds a temporary draft to the visible, bounded list.
 
-An expanded draft reads as a prepared record, not a form: the exact Evidence
-note leads, and a Well “Filed as” line shows
-the evidence-type pill, structured details, tags, and date. “Approve and save” is the
-ink-solid commit action. Detailed fields remain behind progressive editing;
-unsaveable or semantically unresolved drafts expose correction directly.
-Successful save confirmation is a transient toast, separate from feed retrieval,
-with a direct path to the student's trace.
+Review opens directly on one draft. A desktop list and previous/next controls
+support switching without losing edits. Phones use the same controls in a
+bottom sheet. Student identity, class and handle anchor the record. The date
+and exact Evidence note precede the suggested filing. Missing student matches
+come first. Detailed editing is optional when a record is ready.
+
+“Approve and save” commits one record. Confirmation links to the student's
+trace. Review advances to the next draft or returns to the empty composer.
 
 ### Saved evidence trace
 
-Saved evidence leaves the Plate vocabulary and joins an open chronological
-trace. A fine vertical line and ink nodes connect entries. Student identity and
-the approved Evidence note lead; dates, class, structured details, tags,
-follow-up, photo, and deletion support the record. Date or month headings group
-the trace. Feed and timeline rows do not repeat a Validated badge because their
-place in the saved trace establishes permanence; the printable report keeps the
-explicit ink Validated stamp.
+The Feed groups saved records under sticky calendar-day headings. A linked
+student name and initial, class, approved note, compact details and optional
+work sample form one ruled row. The student timeline retains the line and
+nodes. Both surfaces omit repeated Validated badges. Printable reports keep
+the explicit stamp.
 
 ### Explore
 
-Explore begins as a readable question: “Show me evidence for … tagged … from
-…”. Each editable phrase is a dashed-underlined slot; a set slot becomes solid
-and receives Live Soft. Selecting a slot opens and focuses the corresponding
-field in the optional filter Plate.
+Explore opens on saved evidence. A single Ink bar gives direct access to
+Student, Date, Tags, Class, Evidence type, Topic, and Photo. On smaller screens,
+More reveals the last four in a second row. Amber marks the open category.
+A dot marks each category with a selection.
 
-Filters group into Who, What, and When. Fields remain Well controls and results
-do not update until Show results or Update results. Unapplied edits use an amber
-status panel. Results return to the open ink trace, or to an alphabetical
-student list whose supporting evidence opens in a Well. Counts stay with the
-result heading. Do not replace the question with dashboard metrics, charts, or
-a spreadsheet grid. Print report turns the applied question into the same ruled
-printable report used for students, stating the question in words.
+One editor opens at a time. A plain-language preview sits beside it on desktop
+and below it on mobile. Closing keeps unfinished changes. Undo changes restores
+the applied filters. Only Show results or Update results runs the draft.
+
+Evidence and By student each carry their full matching count. An amber rule
+marks the current view. Applied filters sit directly above the records and
+reopen their category. Align identity, note, and date for scanning on wide
+screens. On phones, put identity and date above the note. Expand a student's
+count to read supporting records in place. Print report uses the applied
+question and the shared student report layout.
 
 ### Students and student trace
 

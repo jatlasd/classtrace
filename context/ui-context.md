@@ -32,7 +32,7 @@ Priority order:
   Explicit copy and shape must accompany the color distinction.
 - Danger pink-red is reserved for invalid and destructive state.
 - The trace motif is a fine line with nodes: amber for live/provisional moments,
-  ink for saved evidence.
+  ink for saved evidence. The Feed uses ruled day groups and student initials.
 - Plates use a 16px radius and subtle shadow; Wells and ordinary controls use an
   8px radius. Full rounding is established for calls to action, navigation,
   filters, search, compact state, and circular identity marks.
@@ -66,19 +66,14 @@ small lower-right node is amber. There is no `CT` tile.
 
 ## Core composition
 
-- Capture is a large sentence field in a live Plate, not a conventional
-  multi-field form. It uses `@student` and optional `#tag` language, with photo
-  actions and one amber Capture action below.
-- Capturing creates a device-local provisional draft and confirms that outcome
-  with a transient toast. Drafts collect behind a counted Drafts to review
-  trigger instead of entering the saved feed, so a long post-class queue never
-  pushes the page down. The queue is a compact list; one selected draft may
-  expand at a time, in an anchored dialog at desktop and a bottom sheet on
-  mobile.
-- An ordinary valid draft opens to a compact prepared record with its exact
-  Evidence note as the center, a “Filed as” line, and dominant explicit
-  approval. Detailed editing is progressive. Genuinely unsaveable or
-  semantically unresolved drafts open the necessary correction controls.
+- Capture supports writing a sentence or attaching one photo before choosing a
+  student. A roster picker and typed `@student` mentions use the same resolution
+  rules. The teacher can add `#tags` while writing.
+- Keep pending work visible beside saved evidence on desktop and above it on
+  phones. Bound the draft list so a long queue does not bury retrieval.
+- Each draft opens directly to review. Prioritize student matching when needed,
+  then the exact Evidence note, date and proposed filing. Preserve in-memory
+  changes when switching drafts. Require a separate approval for every record.
 - Teacher validation is the transition from amber/provisional to ink/saved.
   Never make a deterministic interpretation look permanently saved.
 - Successful approval produces a separate transient toast stating that the
@@ -86,9 +81,9 @@ small lower-right node is amber. There is no `CT` tile.
 - Saved evidence appears in an open chronological trace rather than repeated
   cards. Evidence text leads; identity, date, class, structured details, photo,
   follow-up, and actions support scanning.
-- Explore is a sentence with editable slots. The optional Who/What/When filter
-  Plate elaborates those slots; results change only through Show results or
-  Update results and return as an evidence trace or grouped student list.
+- Explore opens on saved records with a category bar and counted Evidence and
+  By student views. Edit one category at a time, preview the combined search,
+  and explicitly apply or undo changes. Applied filters stay with the results.
 - Students uses linked student Plates in a responsive grid for the overview,
   divided Plate rows for class management, and inline disclosures for adding or
   managing roster records.

@@ -15,9 +15,7 @@ vi.mock("@/actions/explore-evidence", () => ({
   runExploreSupportingEvidenceQuery: mocks.runExploreSupportingEvidenceQuery,
 }));
 vi.mock("@/components/evidence/evidence-photo", () => ({
-  EvidencePhoto: ({ evidenceId }: { evidenceId: string; }) => (
-    <div>Photo for {evidenceId}</div>
-  ),
+  EvidencePhoto: ({ evidenceId }: { evidenceId: string }) => <div>Photo for {evidenceId}</div>,
 }));
 
 import { ExploreEvidencePage } from "@/components/explore/explore-evidence-page";
@@ -103,7 +101,7 @@ const options = {
   ],
 };
 
-function renderPage(initialResults: ExploreQueryResults = evidenceResults, open = true) {
+function renderPage(initialResults: ExploreQueryResults = evidenceResults) {
   const rendered = render(
     <ExploreEvidencePage
       initialQuery={{ ...DEFAULT_EXPLORE_QUERY, resultView: initialResults.view }}
@@ -111,11 +109,16 @@ function renderPage(initialResults: ExploreQueryResults = evidenceResults, open 
       options={options}
     />
   );
-  if (open) fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
   return rendered;
 }
 
+function openFilter(label: string) {
+  const button = screen.getByRole("button", { name: new RegExp("^Filter by " + label, "i") });
+  if (button.getAttribute("aria-expanded") !== "true") fireEvent.click(button);
+}
+
 function selectChoice(label: string, search: string) {
+  if (!screen.queryByLabelText(label)) openFilter(label);
   const input = screen.getByLabelText(label);
   fireEvent.focus(input);
   fireEvent.change(input, { target: { value: search } });
@@ -147,15 +150,9 @@ describe("ExploreEvidencePage", () => {
     selectChoice("Evidence type", "Behavior");
     selectChoice("Topic", "Decimal");
 
-    expect(
-      screen.getByRole("button", { name: /^Filter by evidence type:\s*Behavior observation$/ })
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: /^Filter by topic:\s*Decimal addition$/ })
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("group", { name: "Your question" }).textContent
-    ).toMatch(/ as .*Behavior observation about .*Decimal addition tagged /);
+    expect(screen.getByRole("region", { name: "Filter evidence" }).textContent).toContain(
+      "as Behavior observation about Decimal addition"
+    );
     expect(mocks.runExploreEvidenceQuery).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Update results" }));
@@ -195,7 +192,7 @@ describe("ExploreEvidencePage", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+    openFilter("Student");
     selectChoice("Student", "Mary");
     expect(
       (screen.getByRole("button", { name: "Print report" }) as HTMLButtonElement).disabled
@@ -231,7 +228,7 @@ describe("ExploreEvidencePage", () => {
       records: [record],
       totalCount: 1,
     });
-    renderPage(evidenceResults, false);
+    renderPage();
 
     fireEvent.click(screen.getByRole("button", { name: "Print report" }));
     await screen.findByRole("heading", { level: 1, name: "Evidence report" });
@@ -253,7 +250,7 @@ describe("ExploreEvidencePage", () => {
       success: false,
       error: "We could not prepare this report. Try again.",
     });
-    renderPage(evidenceResults, false);
+    renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Print report" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "We could not prepare this report. Try again."
@@ -262,39 +259,47 @@ describe("ExploreEvidencePage", () => {
   });
 
   it("starts with evidence and keeps filtering optional", () => {
-    renderPage(evidenceResults, false);
+    renderPage();
     expect(screen.getByRole("heading", { level: 1, name: "Explore" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Filter by student/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Filter by tags/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Filter by date/ })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "All evidence" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Evidence" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Evidence" }).getAttribute("aria-pressed")).toBe(
+      "true"
+    );
     expect(screen.queryByRole("region", { name: "Filter evidence" })).toBeNull();
-    expect(screen.getByText(/record/, { selector: "p[aria-live]" }).textContent).toContain("1 record");
+    expect(screen.getByText(/record/, { selector: "p[aria-live]" }).textContent).toContain(
+      "1 record"
+    );
     expect(screen.getByText("used a reading strategy independently")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Mary" }).getAttribute("href")).toBe("/app/students/student_mary");
+    expect(screen.getByRole("link", { name: "Mary" }).getAttribute("href")).toBe(
+      "/app/students/student_mary"
+    );
     expect(mocks.runExploreEvidenceQuery).not.toHaveBeenCalled();
   });
 
-  it("reveals all available filters without running a query", () => {
+  it("shows one category at a time and keeps the other selections in the preview", () => {
     renderPage();
-    expect(screen.getByRole("region", { name: "Filter evidence" })).toBeTruthy();
-    expect(screen.getByText(/What evidence did I save for Mary recently/)).toBeTruthy();
-    expect(screen.getByText(/Which records have both #fractions and #independent/)).toBeTruthy();
-    expect(screen.getByText(/Which students have #reteach evidence/)).toBeTruthy();
-    expect(screen.getByText(/Evidence must match every filter you set/)).toBeTruthy();
-    expect(screen.getByText(/it can match any one of them/)).toBeTruthy();
-    expect(screen.getByLabelText("Student")).toBeTruthy();
-    expect(screen.getByLabelText("Tags")).toBeTruthy();
-    expect(screen.getByLabelText("Class at capture")).toBeTruthy();
-    expect((screen.getByLabelText("Date") as HTMLSelectElement).value).toBe("all");
-    expect((screen.getByLabelText("Photo") as HTMLSelectElement).value).toBe("either");
+    openFilter("Class");
+    expect(screen.getByText("Archived class")).toBeTruthy();
+    selectChoice("Class at capture", "Prior");
+    openFilter("Date");
+    expect(screen.queryByLabelText("Class at capture")).toBeNull();
+    expect(screen.getByRole("radio", { name: "All time" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Last 7 days" }));
+    openFilter("Photo");
+    expect(screen.getByRole("region", { name: "Filter evidence" }).textContent).toContain(
+      "in Prior Reading Group from the last 7 days"
+    );
+    expect(screen.getByText(/Evidence must match every filter/)).toBeTruthy();
     expect(mocks.runExploreEvidenceQuery).not.toHaveBeenCalled();
   });
 
   it("lets keyboard users search, select, and remove a student without querying until requested", async () => {
     renderPage();
 
+    openFilter("Student");
     const studentInput = screen.getByLabelText("Student");
     studentInput.focus();
     fireEvent.change(studentInput, { target: { value: "Mar" } });
@@ -303,10 +308,10 @@ describe("ExploreEvidencePage", () => {
 
     fireEvent.keyDown(studentInput, { key: "Enter" });
     expect(screen.getByRole("button", { name: "Remove Mary" })).toBeTruthy();
-    expect(screen.queryByRole("listbox", { name: "Student choices" })).toBeNull();
+    expect(screen.getByRole("listbox", { name: "Student choices" })).toBeTruthy();
     expect(document.activeElement).toBe(studentInput);
     expect(screen.getByRole("button", { name: "Update results" })).toBeTruthy();
-    expect(screen.queryByText("Question changed. Show results to apply it.")).toBeNull();
+    expect(screen.getByText("Unapplied changes")).toBeTruthy();
     expect(mocks.runExploreEvidenceQuery).not.toHaveBeenCalled();
 
     fireEvent.click(studentInput);
@@ -319,7 +324,7 @@ describe("ExploreEvidencePage", () => {
       "student_mary",
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+    openFilter("Student");
     fireEvent.click(screen.getByRole("button", { name: "Remove Mary" }));
     expect(document.activeElement).toBe(screen.getByLabelText("Student"));
   });
@@ -327,9 +332,9 @@ describe("ExploreEvidencePage", () => {
   it.each([
     [/^Filter by student/, "Student"],
     [/^Filter by tags/, "Tags"],
-    [/^Filter by date/, "Date"],
+    [/^Filter by date/, "All time"],
   ])("opens %s at the relevant field without applying filters", async (shortcut, label) => {
-    renderPage(evidenceResults, false);
+    renderPage();
     fireEvent.click(screen.getByRole("button", { name: shortcut }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(label)));
     expect(mocks.runExploreEvidenceQuery).not.toHaveBeenCalled();
@@ -337,11 +342,12 @@ describe("ExploreEvidencePage", () => {
 
   it("opens and closes choices from the dropdown arrow and preserves selections", () => {
     renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Show student choices" }));
+    openFilter("Student");
     expect(screen.getByRole("listbox", { name: "Student choices" })).toBeTruthy();
     fireEvent.click(screen.getByRole("option", { name: /Mary/ }));
     expect(screen.getByRole("button", { name: "Remove Mary" })).toBeTruthy();
     expect(screen.getByLabelText("Student").getAttribute("placeholder")).toBe("Add another…");
+    fireEvent.click(screen.getByRole("button", { name: "Hide student choices" }));
     fireEvent.click(screen.getByRole("button", { name: "Show student choices" }));
     expect(screen.getByRole("option", { name: /Jeremy/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Hide student choices" }));
@@ -351,17 +357,15 @@ describe("ExploreEvidencePage", () => {
 
   it("treats an unchanged Photo field as unconstrained", async () => {
     renderPage();
-    fireEvent.change(screen.getByLabelText("Photo"), {
-      target: { value: "with" },
-    });
+    openFilter("Photo");
+    fireEvent.click(screen.getByRole("radio", { name: "With a photo" }));
     fireEvent.click(screen.getByRole("button", { name: "Update results" }));
     await waitFor(() => expect(mocks.runExploreEvidenceQuery).toHaveBeenCalledTimes(1));
     expect(mocks.runExploreEvidenceQuery.mock.calls[0][0].query.photo).toBe("with");
 
-    fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
-    fireEvent.change(screen.getByLabelText("Photo"), {
-      target: { value: "either" },
-    });
+    await screen.findByRole("list", { name: "Applied filters" });
+    openFilter("Photo");
+    fireEvent.click(screen.getByRole("radio", { name: "Any evidence" }));
     expect(screen.getByRole("button", { name: "Update results" })).toBeTruthy();
     expect(screen.queryByLabelText("Photo is")).toBeNull();
   });
@@ -408,18 +412,18 @@ describe("ExploreEvidencePage", () => {
   it("keeps exclude off-stage until Without is opened", async () => {
     renderPage();
     expect(screen.queryByLabelText("Without tags")).toBeNull();
+    openFilter("Tags");
     fireEvent.click(screen.getByRole("button", { name: "Exclude tags…" }));
 
     selectChoice("Without tags", "read");
     fireEvent.click(screen.getByRole("button", { name: "Update results" }));
     await waitFor(() => expect(mocks.runExploreEvidenceQuery).toHaveBeenCalledTimes(1));
-    expect(mocks.runExploreEvidenceQuery.mock.calls[0][0].query.tags.exclude).toEqual([
-      "reading",
-    ]);
+    expect(mocks.runExploreEvidenceQuery.mock.calls[0][0].query.tags.exclude).toEqual(["reading"]);
   });
 
   it("collapses Without and returns focus to Tags", () => {
     renderPage();
+    openFilter("Tags");
     fireEvent.click(screen.getByRole("button", { name: "Exclude tags…" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove without tags" }));
     expect(screen.queryByLabelText("Without tags")).toBeNull();
@@ -450,8 +454,7 @@ describe("ExploreEvidencePage", () => {
     const extraInput = screen.getByLabelText("Also any of these tags");
     fireEvent.focus(extraInput);
     fireEvent.change(extraInput, { target: { value: "frac" } });
-    const listboxId = extraInput.getAttribute("aria-controls");
-    fireEvent.click(document.getElementById(`${listboxId}-fractions`)!);
+    fireEvent.click(screen.getByRole("option", { name: "#fractions" }));
 
     expect(screen.getByRole("button", { name: "Remove #fractions" })).toBeTruthy();
     expect(
@@ -464,17 +467,13 @@ describe("ExploreEvidencePage", () => {
 
   it("identifies incomplete date questions and prevents submission", () => {
     renderPage();
-    fireEvent.change(screen.getByLabelText("Date"), {
-      target: { value: "range" },
-    });
+    openFilter("Date");
+    fireEvent.click(screen.getByRole("radio", { name: "Custom date range" }));
 
     expect(screen.getByText("Choose both dates before showing results.")).toBeTruthy();
-    expect(screen.getByLabelText("Start date").getAttribute("aria-invalid")).toBe(
-      "true"
-    );
+    expect(screen.getByLabelText("Start date").getAttribute("aria-invalid")).toBe("true");
     expect(
-      (screen.getByRole("button", { name: "Update results" }) as HTMLButtonElement)
-        .disabled
+      (screen.getByRole("button", { name: "Update results" }) as HTMLButtonElement).disabled
     ).toBe(true);
     expect(mocks.runExploreEvidenceQuery).not.toHaveBeenCalled();
   });
@@ -487,9 +486,7 @@ describe("ExploreEvidencePage", () => {
     selectChoice("Student", "Mary");
     fireEvent.click(screen.getByRole("button", { name: "Update results" }));
 
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "Unable to update results."
-    );
+    expect((await screen.findByRole("alert")).textContent).toContain("Unable to update results.");
     expect(screen.getByText("used a reading strategy independently")).toBeTruthy();
     const retryButton = screen.getByRole("button", {
       name: "Retry",
@@ -497,12 +494,14 @@ describe("ExploreEvidencePage", () => {
     await waitFor(() => expect(retryButton.disabled).toBe(false));
     fireEvent.click(retryButton);
     await waitFor(() => expect(mocks.runExploreEvidenceQuery).toHaveBeenCalledTimes(2));
-    expect(mocks.runExploreEvidenceQuery.mock.calls[1][0].query.studentIds).toEqual(["student_mary"]);
+    expect(mocks.runExploreEvidenceQuery.mock.calls[1][0].query.studentIds).toEqual([
+      "student_mary",
+    ]);
   });
 
   it("expands only server-returned supporting evidence for a student", async () => {
     renderPage(studentResults);
-    fireEvent.click(screen.getByRole("button", { name: "Show evidence" }));
+    fireEvent.click(screen.getByRole("button", { name: /Show evidence for Mary/ }));
 
     await waitFor(() =>
       expect(mocks.runExploreSupportingEvidenceQuery).toHaveBeenCalledWith(
@@ -515,16 +514,39 @@ describe("ExploreEvidencePage", () => {
     );
     expect(screen.getByText("used a reading strategy independently")).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "Hide evidence" }).getAttribute(
-        "aria-expanded"
-      )
+      screen.getByRole("button", { name: /Hide evidence for Mary/ }).getAttribute("aria-expanded")
     ).toBe("true");
+  });
+
+  it("shows the class at capture for a transfer and retries the requested supporting page", async () => {
+    mocks.runExploreSupportingEvidenceQuery
+      .mockResolvedValueOnce({
+        success: true,
+        studentId: "student_mary",
+        records: [{ ...record, classGroupName: "Prior Reading Group", hasPhoto: true }],
+        page: 1,
+        hasNewer: false,
+        hasOlder: true,
+      })
+      .mockResolvedValueOnce({ success: false, error: "Unable to load this page." });
+    renderPage(studentResults);
+    fireEvent.click(screen.getByRole("button", { name: /Show evidence for Mary/ }));
+    expect(await screen.findByText("Class at capture: Prior Reading Group")).toBeTruthy();
+    expect(screen.getAllByText("Photo for evidence_1")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Older" }));
+    const retry = await screen.findByRole("button", { name: "Retry" }) as HTMLButtonElement;
+    await waitFor(() => expect(retry.disabled).toBe(false));
+    fireEvent.click(retry);
+    await waitFor(() => expect(mocks.runExploreSupportingEvidenceQuery).toHaveBeenCalledTimes(3));
+    expect(mocks.runExploreSupportingEvidenceQuery.mock.calls[2][0]).toMatchObject({
+      studentId: "student_mary",
+      page: 2,
+    });
   });
 
   it("prevents duplicate submission while a question is pending", async () => {
     let resolveQuery:
-      | ((value: { success: true; results: ExploreQueryResults; }) => void)
-      | undefined;
+      ((value: { success: true; results: ExploreQueryResults }) => void) | undefined;
     mocks.runExploreEvidenceQuery.mockReturnValue(
       new Promise((resolve) => {
         resolveQuery = resolve;
@@ -535,9 +557,11 @@ describe("ExploreEvidencePage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Update results" }));
     expect(
-      (screen.getByRole("button", {
-        name: "Updating results…",
-      }) as HTMLButtonElement).disabled
+      (
+        screen.getByRole("button", {
+          name: "Updating results…",
+        }) as HTMLButtonElement
+      ).disabled
     ).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Updating results…" }));
     expect(mocks.runExploreEvidenceQuery).toHaveBeenCalledTimes(1);
@@ -546,7 +570,9 @@ describe("ExploreEvidencePage", () => {
       resolveQuery?.({ success: true, results: evidenceResults });
       await Promise.resolve();
     });
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Filter evidence" })).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Filter evidence" })).toBeNull()
+    );
   });
 
   it("uses distinct empty states for no saved evidence and no matches", () => {
@@ -578,18 +604,21 @@ describe("ExploreEvidencePage", () => {
         options={options}
       />
     );
-    expect(screen.getByRole("heading", { name: "No evidence matches these filters." })).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "No evidence matches these filters." })
+    ).toBeTruthy();
   });
 
   it("keeps draft filters separate when changing the result view", async () => {
     mocks.runExploreEvidenceQuery.mockResolvedValue({ success: true, results: studentResults });
     renderPage();
     selectChoice("Student", "Mary");
-    fireEvent.click(screen.getByRole("button", { name: "Group by student" }));
+    fireEvent.click(screen.getByRole("button", { name: "By student" }));
     await screen.findByRole("heading", { name: "Students with evidence" });
     await screen.findByRole("button", { name: "Update results" });
     expect(mocks.runExploreEvidenceQuery.mock.calls[0][0].query).toEqual({
-      ...DEFAULT_EXPLORE_QUERY, resultView: "students",
+      ...DEFAULT_EXPLORE_QUERY,
+      resultView: "students",
     });
     expect(screen.getByRole("button", { name: "Remove Mary" })).toBeTruthy();
     expect(screen.getByRole("status").textContent).toContain("Filters changed");
@@ -597,10 +626,18 @@ describe("ExploreEvidencePage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Update results" }));
     await waitFor(() => expect(mocks.runExploreEvidenceQuery).toHaveBeenCalledTimes(2));
     expect(mocks.runExploreEvidenceQuery.mock.calls[1][0].query).toEqual({
-      ...DEFAULT_EXPLORE_QUERY, resultView: "students", studentIds: ["student_mary"],
+      ...DEFAULT_EXPLORE_QUERY,
+      resultView: "students",
+      studentIds: ["student_mary"],
     });
-    expect((await screen.findByRole("list", { name: "Applied filters" })).textContent).toContain("Student: Mary");
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Students with evidence" })));
+    expect((await screen.findByRole("list", { name: "Applied filters" })).textContent).toContain(
+      "Student: Mary"
+    );
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("heading", { name: "Students with evidence" })
+      )
+    );
   });
 
   it("can close and reopen unfinished filters without losing edits", () => {
@@ -608,34 +645,45 @@ describe("ExploreEvidencePage", () => {
     selectChoice("Tags", "read");
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("region", { name: "Filter evidence" })).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Filters" }));
-    expect(screen.getByRole("button", { name: "Review changes" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Filter by tags/ }));
+    expect(screen.getByRole("button", { name: "Update results" })).toBeTruthy();
+    openFilter("Tags");
     expect(screen.getByRole("button", { name: "Remove #reading" })).toBeTruthy();
     expect(mocks.runExploreEvidenceQuery).not.toHaveBeenCalled();
   });
 
   it("clears every filter while retaining student view and waits for explicit application", async () => {
     mocks.runExploreEvidenceQuery.mockResolvedValue({ success: true, results: studentResults });
-    render(<ExploreEvidencePage
-      initialQuery={{
-        ...DEFAULT_EXPLORE_QUERY, resultView: "students", studentIds: ["student_mary"],
-        classIds: ["class_reading"], date: { rule: "last7" }, photo: "with",
-        tags: { includeAll: ["reading"], includeAny: ["independent"], exclude: ["fractions"] }
-      }}
-      initialResults={studentResults} options={options}
-    />);
-    fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+    render(
+      <ExploreEvidencePage
+        initialQuery={{
+          ...DEFAULT_EXPLORE_QUERY,
+          resultView: "students",
+          studentIds: ["student_mary"],
+          classIds: ["class_reading"],
+          date: { rule: "last7" },
+          photo: "with",
+          tags: { includeAll: ["reading"], includeAny: ["independent"], exclude: ["fractions"] },
+        }}
+        initialResults={studentResults}
+        options={options}
+      />
+    );
+    openFilter("Student");
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(screen.queryByRole("button", { name: "Remove Mary" })).toBeNull();
     expect(screen.queryByLabelText("Without tags")).toBeNull();
-    expect((screen.getByLabelText("Date") as HTMLSelectElement).value).toBe("all");
-    expect((screen.getByLabelText("Photo") as HTMLSelectElement).value).toBe("either");
-    expect(screen.getByRole("list", { name: "Applied filters" }).textContent).toContain("Student: Mary");
+    expect(screen.getByText(/Evidence for any student from all time/)).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Applied filters" }).textContent).toContain(
+      "Student: Mary"
+    );
     expect(mocks.runExploreEvidenceQuery).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Update results" }));
     await waitFor(() => expect(mocks.runExploreEvidenceQuery).toHaveBeenCalledTimes(1));
-    expect(mocks.runExploreEvidenceQuery.mock.calls[0][0].query).toEqual({ ...DEFAULT_EXPLORE_QUERY, resultView: "students" });
+    expect(mocks.runExploreEvidenceQuery.mock.calls[0][0].query).toEqual({
+      ...DEFAULT_EXPLORE_QUERY,
+      resultView: "students",
+    });
     await waitFor(() => expect(screen.queryByRole("list", { name: "Applied filters" })).toBeNull());
   });
 
@@ -644,9 +692,47 @@ describe("ExploreEvidencePage", () => {
     selectChoice("Student", "Mary");
     fireEvent.click(screen.getByRole("button", { name: "Older" }));
     await waitFor(() => expect(mocks.runExploreEvidenceQuery).toHaveBeenCalledTimes(1));
-    expect(mocks.runExploreEvidenceQuery.mock.calls[0][0]).toEqual(expect.objectContaining({ query: DEFAULT_EXPLORE_QUERY, page: 2 }));
+    expect(mocks.runExploreEvidenceQuery.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ query: DEFAULT_EXPLORE_QUERY, page: 2 })
+    );
     expect(screen.getByRole("button", { name: "Remove Mary" })).toBeTruthy();
     expect(await screen.findByRole("button", { name: "Update results" })).toBeTruthy();
+  });
+
+  it("can discard changes after closing the editor without querying or losing applied results", async () => {
+    renderPage();
+    selectChoice("Student", "Mary");
+    fireEvent.click(screen.getByRole("button", { name: "Update results" }));
+    const applied = await screen.findByRole("list", { name: "Applied filters" });
+    const student = within(applied).getByRole("button", {
+      name: "Student: Mary",
+    }) as HTMLButtonElement;
+    await waitFor(() => expect(student.disabled).toBe(false));
+    fireEvent.click(student);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Mary" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Undo changes" }));
+    expect(screen.queryByRole("button", { name: "Update results" })).toBeNull();
+    expect(
+      (screen.getByRole("button", { name: "Print report" }) as HTMLButtonElement).disabled
+    ).toBe(false);
+    openFilter("Student");
+    expect(screen.getByRole("button", { name: "Remove Mary" })).toBeTruthy();
+    expect(mocks.runExploreEvidenceQuery).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps incomplete dates recoverable across categories and after closing", () => {
+    renderPage();
+    openFilter("Date");
+    fireEvent.click(screen.getByRole("radio", { name: "Exact date" }));
+    openFilter("Tags");
+    expect(
+      (screen.getByRole("button", { name: "Update results" }) as HTMLButtonElement).disabled
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Finish date" }));
+    expect(screen.getByLabelText("Choose date").getAttribute("aria-invalid")).toBe("true");
+    expect(mocks.runExploreEvidenceQuery).not.toHaveBeenCalled();
   });
 
   it("uses alphabetical pagination for student groups", async () => {
@@ -654,11 +740,17 @@ describe("ExploreEvidencePage", () => {
     renderPage({ ...studentResults, hasOlder: true });
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() => expect(mocks.runExploreEvidenceQuery).toHaveBeenCalledTimes(1));
-    expect(mocks.runExploreEvidenceQuery.mock.calls[0][0]).toEqual(expect.objectContaining({ query: { ...DEFAULT_EXPLORE_QUERY, resultView: "students" }, page: 2 }));
+    expect(mocks.runExploreEvidenceQuery.mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        query: { ...DEFAULT_EXPLORE_QUERY, resultView: "students" },
+        page: 2,
+      })
+    );
   });
 
   it("does not submit the filter form when a search has no selectable option", () => {
     renderPage();
+    openFilter("Student");
     const input = screen.getByRole("combobox", { name: "Student" });
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: "no matching student" } });
@@ -671,15 +763,24 @@ describe("ExploreEvidencePage", () => {
 
   it("associates invalid date ranges with the inputs and submits valid dates unchanged", async () => {
     renderPage();
-    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "range" } });
+    openFilter("Date");
+    fireEvent.click(screen.getByRole("radio", { name: "Custom date range" }));
     fireEvent.change(screen.getByLabelText("Start date"), { target: { value: "2026-09-02" } });
     fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2026-09-01" } });
     const errorId = screen.getByLabelText("End date").getAttribute("aria-describedby");
-    expect(document.getElementById(errorId!)?.textContent).toContain("start date must be on or before");
-    expect((screen.getByRole("button", { name: "Update results" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(document.getElementById(errorId!)?.textContent).toContain(
+      "start date must be on or before"
+    );
+    expect(
+      (screen.getByRole("button", { name: "Update results" }) as HTMLButtonElement).disabled
+    ).toBe(true);
     fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2026-09-02" } });
     fireEvent.click(screen.getByRole("button", { name: "Update results" }));
     await waitFor(() => expect(mocks.runExploreEvidenceQuery).toHaveBeenCalledTimes(1));
-    expect(mocks.runExploreEvidenceQuery.mock.calls[0][0].query.date).toEqual({ rule: "range", startDate: "2026-09-02", endDate: "2026-09-02" });
+    expect(mocks.runExploreEvidenceQuery.mock.calls[0][0].query.date).toEqual({
+      rule: "range",
+      startDate: "2026-09-02",
+      endDate: "2026-09-02",
+    });
   });
 });
