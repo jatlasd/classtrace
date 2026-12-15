@@ -367,33 +367,31 @@ Files: `components/students/student-timeline-page.tsx`,
   retrieval controls. A filtered trace with no matches instead offers a clear
   action. Header summary, header Print report, and export always describe full
   history.
-- The report uses a strong ruled header (student name, then an "Evidence report"
-  line with handle and class; the readable Period and Prepared date sit at the
-  right, with "All dates" when no date range applies; a filtered report adds
-  a printed "Filtered to" line naming type, topic, tags as "#a or #b", and
-  search text with the match count), and a screen-only Filters toggle that opens
-  the filter Well (search text plus the shared filter fields, Apply filters,
-  Clear filters). A timeline handoff prefills and opens the Well. While edits
-  are unapplied or a handoff is pending or failed, a status line appears under
-  the toggle, Print / Save as PDF is disabled, and a browser print shows only
-  a "This report was not printed" notice. Then a
-  screen-only ruled
-  bar with an "Organize by" radio group (Date by month, Evidence type, Topic),
-  the included-entry count, and Include all / Include none.
-- A Summary section follows: Entries, Date span, With photo, and Follow-ups
-  facts; dot-leader count lists for evidence type, performance, behavior, and
-  tags (empty lists are omitted); and a dated follow-up list. Counts cover only
-  included entries. No charts.
-- Evidence renders as ruled groups, oldest to newest within each group. Each
-  entry keeps the explicit Validated stamp and a screen-only labeled Include
-  checkbox; excluded entries dim on screen. Each entry appears in one group.
-- Print removes shell/footer controls, the organize/include controls, excluded
-  entries, and fully excluded groups; flattens colors; hides trace decoration;
-  expands images appropriately; prevents entry splitting; keeps group headings
-  with their entries; narrows the date column; and adds a plain
-  included-of-total footer line that stays on the page with the final entry.
-  Browsers that support page margin boxes repeat "<Student> · Evidence report"
-  and "Page N of M" at the foot of every printed page.
+- The ruled report header names the student, class and optional local ID.
+  The handle and unfiltered "All dates" label appear on screen. Print places
+  "Evidence report" and the preparation date opposite the student. The
+  "Filtered to" line lists the applied date range, type, topic, tags ("#a or
+  #b"), search text and match count, including for date-only filters.
+- The screen-only Filters toggle opens the filter Well with search text,
+  shared filter fields, Apply filters and Clear filters. A timeline handoff
+  prefills and opens the Well. While edits are unapplied or a handoff is
+  pending or failed, a status line appears under the toggle, Print / Save as
+  PDF is disabled, and browser print shows only a "This report was not
+  printed" notice. A ruled bar offers Organize by (Date by month, Evidence
+  type, Topic), the included-entry count and Include all / Include none.
+- Summary covers only included entries. Print puts the actual date span and
+  validated entry count on one line with photo and follow-up counts when
+  present. The dated follow-up list precedes the evidence. When multiple
+  follow-ups print, numbers connect them to their entries across groups.
+- Each entry appears once in a ruled group, oldest to newest. On screen each
+  has a Validated stamp and an Include checkbox. Excluded entries dim. The
+  class at capture appears when it differs from the student header. Compact
+  counts by type, performance, behavior and tag follow the evidence.
+- Print omits controls, excluded entries and empty groups. The date sits
+  beside the approved note, supporting details and full work sample. Keep
+  group headings with their first entry and avoid splitting entries that fit
+  on a page. Browsers with page margin boxes repeat "<Student> · Evidence
+  report", "ClassTrace" and "Page N of M" at the foot of each page.
 
 ## Landing page
 

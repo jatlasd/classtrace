@@ -40,7 +40,7 @@ function Detail({
 }) {
   return (
     <span
-      className={`inline-flex max-w-full items-center break-words font-mono text-[0.75rem] [overflow-wrap:anywhere] ${
+      className={`inline-block max-w-full break-words font-mono text-[0.75rem] [overflow-wrap:anywhere] ${
         variant === "tag"
           ? "text-fg-2"
           : "text-fg-3"
@@ -64,7 +64,8 @@ export function EvidenceRecordContent({
   const journal = presentation === "journal";
   const primaryEvidenceText = record.evidenceNote ?? record.summary;
   const hasStructuredDetails = Boolean(
-    record.evidenceType ||
+    (includeClassGroup && record.classGroupName) ||
+      record.evidenceType ||
       record.topic ||
       record.performance ||
       record.behavior ||
@@ -98,7 +99,7 @@ export function EvidenceRecordContent({
       ) : null}
 
       {hasStructuredDetails ? (
-        <div className={`${compact ? "mt-2 gap-x-2.5 gap-y-1.5" : "mt-3 gap-x-3 gap-y-1.5"} flex flex-wrap items-center`}>
+        <div className={`evidence-details ${compact ? "mt-2 gap-x-2.5 gap-y-1.5" : "mt-3 gap-x-3 gap-y-1.5"} flex flex-wrap items-center`}>
           {record.evidenceType ? (
             <EvidenceClassification label={record.evidenceType} />
           ) : null}
@@ -128,7 +129,7 @@ export function EvidenceRecordContent({
       ) : null}
 
       {record.followUpNotes ? (
-        <p className={`${compact ? "mt-2.5" : "mt-3"} break-words border-l-2 border-live-bright pl-3 text-[13px] leading-relaxed text-fg-2 [overflow-wrap:anywhere]`}>
+        <p className={`evidence-follow-up ${compact ? "mt-2.5" : "mt-3"} break-words border-l-2 border-live-bright pl-3 text-[13px] leading-relaxed text-fg-2 [overflow-wrap:anywhere]`}>
           <span className="label mr-2 text-live">Follow up</span>
           {record.followUpNotes}
         </p>

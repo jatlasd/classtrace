@@ -1,7 +1,8 @@
 "use client";
 
 import { useId, useMemo, useState, useSyncExternalStore } from "react";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement } from "react";
+import { Check } from "lucide-react";
 import { EvidenceRecordContent } from "@/components/evidence/evidence-record-content";
 import { ValidatedStamp } from "@/components/evidence/validated-stamp";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,7 @@ import {
   groupReportEvidence,
   hasReportFollowUp,
   summarizeReportEvidence,
-  type EvidenceReportCount,
+  type EvidenceReportSummary,
   type EvidenceReportGroupMode,
   type ReportEvidenceRecord,
 } from "@/lib/evidence/evidence-report-summary";
@@ -20,6 +21,7 @@ import { cn } from "@/lib/utils";
 type EvidenceReportBodyProps = {
   records: ReportEvidenceRecord[];
   showStudents?: boolean;
+  studentClassName?: string;
 };
 
 const STUDENT_GROUP_OPTION = { value: "student", label: "Student" } as const;
@@ -69,13 +71,22 @@ export function EvidenceReportPageIdentity({
 }: {
   label: string;
 }): ReactElement {
+  // Chromium ignores overflow-wrap in page margins. Allow long names to wrap.
+  const footer = label.replace(/\S{24}(?=\S)/gu, "$&\u200b");
   return (
     <style>{`@media print {
   @page {
     margin: 0.5in 0.5in 0.65in;
     @bottom-left {
-      content: ${cssString(label)};
+      content: ${cssString(footer)};
       font-size: 8pt;
+      color: #555555;
+      width: 42%;
+    }
+    @bottom-center {
+      content: "ClassTrace";
+      font-size: 8pt;
+      font-weight: 600;
       color: #555555;
     }
     @bottom-right {
@@ -126,53 +137,7 @@ function SummaryFact({ term, value }: { term: string; value: string }) {
   );
 }
 
-function SummaryCountList({
-  title,
-  counts,
-}: {
-  title: string;
-  counts: EvidenceReportCount[];
-}) {
-  return (
-    <div className="evidence-report-keep-together min-w-0">
-      <h3 className="label pb-1 text-fg-2">{title}</h3>
-      <ul>
-        {counts.map(({ label, count }) => (
-          <li key={label} className="flex items-baseline gap-2 py-0.5 text-[13px]">
-            <span className="min-w-0 break-words text-fg [overflow-wrap:anywhere]">
-              {label}
-            </span>
-            <span
-              aria-hidden="true"
-              className="min-w-4 flex-1 translate-y-[-3px] border-b border-dotted border-line-2"
-            />
-            <span className="shrink-0 font-mono text-fg-2">{count}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function ReportSummary({
-  records,
-  totalCount,
-  timeZone,
-  showStudents,
-}: {
-  records: ReportEvidenceRecord[];
-  totalCount: number;
-  timeZone: string;
-  showStudents: boolean;
-}) {
-  const summary = summarizeReportEvidence(records);
-  const followUps = records.filter(hasReportFollowUp);
-  const dateSpan =
-    formatReportDateSpan(
-      summary.firstEvidenceDate ? new Date(summary.firstEvidenceDate) : undefined,
-      summary.lastEvidenceDate ? new Date(summary.lastEvidenceDate) : undefined,
-      timeZone
-    ) ?? "None";
+function ReportCounts({ summary }: { summary: EvidenceReportSummary }) {
   const countLists = [
     { title: "Evidence type", counts: summary.evidenceTypes },
     { title: "Performance", counts: summary.performance },
@@ -180,12 +145,85 @@ function ReportSummary({
     { title: "Tags", counts: summary.tags },
   ].filter(({ counts }) => counts.length > 0);
 
+  if (countLists.length === 0) return null;
+
   return (
     <section
-      className="evidence-report-summary mb-10"
+      aria-labelledby="report-counts-heading"
+      className="mt-8 break-inside-avoid border-t border-line-2 pt-4 print:mt-4 print:pt-2"
+    >
+      <h2
+        id="report-counts-heading"
+        className="mb-2 break-after-avoid font-display text-xl font-semibold text-fg print:text-[12pt]"
+      >
+        Entry counts
+      </h2>
+      <dl className="text-sm leading-relaxed print:text-[9.5pt]">
+        {countLists.map(({ title, counts }) => (
+          <div
+            key={title}
+            className="grid gap-x-4 py-0.5 sm:grid-cols-[8rem_1fr] print:grid-cols-[1.15in_1fr]"
+          >
+            <dt className="font-semibold text-fg-2">{title}</dt>
+            <dd className="min-w-0 text-fg-2 [overflow-wrap:anywhere]">
+              {counts.map(({ label, count }) => (
+                <span key={label} className="mr-3 inline-block max-w-full">
+                  {label}{"\u00a0"}
+                  <strong className="font-semibold text-fg">({count})</strong>
+                </span>
+              ))}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function ReportSummary({
+  summary,
+  followUps,
+  totalCount,
+  timeZone,
+  showStudents,
+}: {
+  summary: EvidenceReportSummary;
+  followUps: ReportEvidenceRecord[];
+  totalCount: number;
+  timeZone: string;
+  showStudents: boolean;
+}) {
+  const { entryCount, photoCount, followUpCount, studentCount } = summary;
+  const dateSpan =
+    formatReportDateSpan(
+      summary.firstEvidenceDate ? new Date(summary.firstEvidenceDate) : undefined,
+      summary.lastEvidenceDate ? new Date(summary.lastEvidenceDate) : undefined,
+      timeZone
+    ) ?? "None";
+
+  return (
+    <section
+      className="mb-10 print:mb-0"
       aria-labelledby="report-summary-heading"
     >
-      <div className="evidence-report-section-heading flex flex-wrap items-baseline justify-between gap-3 border-b border-line pb-3">
+      {entryCount > 0 ? (
+        <div className="hidden break-inside-avoid flex-wrap items-baseline gap-x-5 border-b border-line-2 py-2 text-[10pt] text-fg-2 print:flex">
+          <span className="mr-auto font-semibold text-fg">{dateSpan}</span>
+          {showStudents ? (
+            <span>{studentCount} {studentCount === 1 ? "student" : "students"}</span>
+          ) : null}
+          <span className="font-semibold text-fg">
+            <Check aria-hidden="true" className="mr-1 inline size-3.5" strokeWidth={2.5} />
+            {entryCount === totalCount ? entryCount : `${entryCount} of ${totalCount}`}{" "}
+            validated {totalCount === 1 ? "entry" : "entries"}
+          </span>
+          {photoCount > 0 ? <span>{photoCount} with photo</span> : null}
+          {followUpCount > 0 ? (
+            <span>{followUpCount} {followUpCount === 1 ? "follow-up" : "follow-ups"}</span>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="evidence-report-screen-only flex flex-wrap items-baseline justify-between gap-3 border-b border-line pb-3">
         <h2
           id="report-summary-heading"
           className="font-display text-2xl font-semibold text-fg"
@@ -193,15 +231,15 @@ function ReportSummary({
           Summary
         </h2>
         <p className="label text-fg-3">
-          {records.length === totalCount
+          {entryCount === totalCount
             ? `Covers ${totalCount === 1 ? "" : "all "}${entryCountLabel(totalCount)}`
-            : `Covers ${records.length} of ${entryCountLabel(totalCount)}`}
+            : `Covers ${entryCount} of ${entryCountLabel(totalCount)}`}
         </p>
       </div>
 
       <dl
         className={cn(
-          "evidence-report-keep-together grid grid-cols-2 border-b border-line",
+          "evidence-report-screen-only grid grid-cols-2 border-b border-line",
           showStudents
             ? "sm:grid-cols-[1fr_1fr_1.75fr_1fr_1fr]"
             : "sm:grid-cols-[1fr_1.75fr_1fr_1fr]"
@@ -216,29 +254,24 @@ function ReportSummary({
         <SummaryFact term="Follow-ups" value={String(summary.followUpCount)} />
       </dl>
 
-      {countLists.length > 0 ? (
-        <div className="mt-5 grid gap-x-10 gap-y-5 sm:grid-cols-2">
-          {countLists.map(({ title, counts }) => (
-            <SummaryCountList key={title} title={title} counts={counts} />
-          ))}
-        </div>
-      ) : null}
-
       {followUps.length > 0 ? (
-        <div className="mt-6">
-          <h3 className="label border-b border-line pb-1.5 text-fg-2">
+        <div className="mt-6 print:mt-4 print:border-l-2 print:border-fg print:pl-3">
+          <h3 className="break-after-avoid border-b border-line pb-1.5 font-display text-lg font-semibold text-fg print:border-0 print:pb-0 print:text-[13pt]">
             Follow-ups
           </h3>
           <ol>
-            {followUps.map((record) => (
+            {followUps.map((record, index) => (
               <li
                 key={record.id}
-                className="evidence-report-keep-together grid gap-1 border-b border-line py-2.5 text-[13px] last:border-b-0 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-6"
+                className="break-inside-avoid grid gap-1 border-b border-line py-2.5 text-[13px] last:border-b-0 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-6 print:grid-cols-[1.5in_minmax(0,1fr)] print:gap-1 print:py-1 print:text-[11pt]"
               >
-                <time dateTime={record.evidenceDate} className="font-semibold text-fg-2">
+                <time dateTime={record.evidenceDate} className="font-semibold text-fg-2 print:text-[10pt] print:tracking-tight">
                   {formatEvidenceCalendarDate(record.evidenceDate, timeZone)}
                 </time>
-                <span className="min-w-0 break-words text-fg [overflow-wrap:anywhere]">
+                <span className="min-w-0 break-words whitespace-pre-wrap text-fg [overflow-wrap:anywhere]">
+                  {followUps.length > 1 ? (
+                    <span className="hidden font-semibold print:inline">{index + 1}. </span>
+                  ) : null}
                   {showStudents && record.studentDisplayName ? (
                     <span className="font-semibold">
                       {record.studentDisplayName}:{" "}
@@ -261,7 +294,8 @@ function ReportEvidenceItem({
   showStudent,
   studentPrintOnly,
   timeZone,
-  closing,
+  studentClassName,
+  followUpNumber,
   onIncludedChange,
 }: {
   record: ReportEvidenceRecord;
@@ -269,7 +303,8 @@ function ReportEvidenceItem({
   showStudent: boolean;
   studentPrintOnly: boolean;
   timeZone: string;
-  closing?: ReactNode;
+  studentClassName?: string;
+  followUpNumber?: number;
   onIncludedChange: (included: boolean) => void;
 }) {
   const date = formatEvidenceCalendarDate(record.evidenceDate, timeZone);
@@ -277,21 +312,26 @@ function ReportEvidenceItem({
   return (
     <li
       className={cn(
-        "border-b border-line last:border-b-0",
+        "break-inside-avoid border-b border-line last:border-b-0",
         !included && "evidence-report-excluded"
       )}
     >
-      <article className="evidence-report-entry grid gap-3 py-5 sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:gap-6">
-        <div className="flex items-center justify-between gap-3 sm:block">
+      <article className="evidence-report-entry grid gap-3 py-5 sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:gap-6 print:grid-cols-[1.5in_minmax(0,1fr)] print:gap-4 print:py-2.5">
+        <div className="min-w-0 flex items-center justify-between gap-3 [overflow-wrap:anywhere] sm:block">
           <time
             dateTime={record.evidenceDate}
-            className="block text-[13px] font-semibold text-fg-2 sm:pt-0.5"
+            className="block text-[13px] font-semibold text-fg-2 sm:pt-0.5 print:text-[10pt] print:tracking-tight print:text-fg"
           >
             {date}
           </time>
           {showStudent && studentPrintOnly && record.studentDisplayName ? (
             <p className="evidence-report-print-only mt-1 text-[13px] font-semibold text-fg">
               {record.studentDisplayName}
+            </p>
+          ) : null}
+          {hasReportFollowUp(record) ? (
+            <p className="hidden text-[9pt] font-medium text-fg-2 print:block">
+              Follow-up{followUpNumber ? ` ${followUpNumber}` : ""}
             </p>
           ) : null}
           <label className="evidence-report-screen-only inline-flex min-h-11 items-center gap-2 text-[13px] text-fg-2 sm:mt-1 lg:min-h-8">
@@ -311,20 +351,20 @@ function ReportEvidenceItem({
         </div>
         <div className={cn("min-w-0", !included && "opacity-45")}>
           {showStudent && !studentPrintOnly && record.studentDisplayName ? (
-            <p className="text-[13px] font-semibold text-fg">
+            <p className="text-[13px] font-semibold text-fg [overflow-wrap:anywhere]">
               {record.studentDisplayName}
             </p>
           ) : null}
           <EvidenceRecordContent
             record={record}
-            includeClassGroup
+            includeClassGroup={record.classGroupName !== studentClassName}
+            textClassName="mt-1 whitespace-pre-wrap print:mt-0 print:text-[11.5pt] print:leading-[1.4]"
             showStructuredSummary={false}
             photoLoading="eager"
             compact
           />
         </div>
-        <ValidatedStamp className="self-start text-fg-3" />
-        {closing}
+        <ValidatedStamp className="evidence-report-screen-only self-start text-fg-3" />
       </article>
     </li>
   );
@@ -333,6 +373,7 @@ function ReportEvidenceItem({
 export function EvidenceReportBody({
   records,
   showStudents = false,
+  studentClassName,
 }: EvidenceReportBodyProps): ReactElement {
   const groupModeName = useId();
   const timeZone = useBrowserTimeZone();
@@ -352,17 +393,11 @@ export function EvidenceReportBody({
     [records, groupMode, timeZone]
   );
   const includedCount = includedRecords.length;
-  const lastIncludedId = groups
-    .flatMap((group) => group.records)
-    .filter((record) => !excludedIds.has(record.id))
-    .at(-1)?.id;
-  const closing = (
-    <p className="evidence-report-print-only mt-1 border-t border-line pt-2 text-xs text-fg-2 sm:col-span-3">
-      Prepared by the teacher in ClassTrace from validated evidence.{" "}
-      Includes {includedCount} of {entryCountLabel(records.length)} available
-      for this report.
-    </p>
-  );
+  const summary = summarizeReportEvidence(includedRecords);
+  const followUps = includedRecords.filter(hasReportFollowUp);
+  const followUpNumbers = followUps.length > 1
+    ? new Map(followUps.map((record, index) => [record.id, index + 1]))
+    : null;
 
   function setIncluded(id: string, included: boolean): void {
     setExcludedIds((current) => {
@@ -426,7 +461,8 @@ export function EvidenceReportBody({
       </div>
 
       <ReportSummary
-        records={includedRecords}
+        summary={summary}
+        followUps={followUps}
         totalCount={records.length}
         timeZone={timeZone}
         showStudents={showStudents}
@@ -436,7 +472,7 @@ export function EvidenceReportBody({
         className="evidence-report-print-root"
         aria-labelledby="report-evidence-heading"
       >
-        <div className="evidence-report-print-context evidence-report-section-heading flex flex-wrap items-baseline justify-between gap-3 border-b border-line pb-3">
+        <div className="evidence-report-screen-only flex flex-wrap items-baseline justify-between gap-3 border-b border-line pb-3">
           <h2
             id="report-evidence-heading"
             className="font-display text-2xl font-semibold text-fg"
@@ -477,14 +513,14 @@ export function EvidenceReportBody({
               key={`${groupMode}-${group.key}`}
               aria-labelledby={headingId}
               className={cn(
-                "mt-7",
+                "mt-7 print:mt-4",
                 groupIncludedCount === 0 && "evidence-report-excluded"
               )}
             >
               <div className="evidence-report-group-heading flex flex-wrap items-baseline justify-between gap-3 border-b border-line-2 pb-1.5">
                 <h3
                   id={headingId}
-                  className="font-display text-lg font-semibold text-fg"
+                  className="font-display text-lg font-semibold text-fg [overflow-wrap:anywhere] print:text-[14pt]"
                 >
                   {group.label}
                 </h3>
@@ -501,7 +537,8 @@ export function EvidenceReportBody({
                     showStudent={showStudents}
                     studentPrintOnly={groupMode === "student"}
                     timeZone={timeZone}
-                    closing={record.id === lastIncludedId ? closing : undefined}
+                    studentClassName={studentClassName}
+                    followUpNumber={followUpNumbers?.get(record.id)}
                     onIncludedChange={(included) =>
                       setIncluded(record.id, included)
                     }
@@ -512,6 +549,7 @@ export function EvidenceReportBody({
           );
         })}
       </section>
+      <ReportCounts summary={summary} />
     </>
   );
 }

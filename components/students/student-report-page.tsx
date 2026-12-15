@@ -13,6 +13,7 @@ import {
   StudentReportFilters,
   StudentReportUnappliedFiltersProvider,
   useSetStudentReportUnappliedFilters,
+  useStudentReportUnappliedFilters,
 } from "@/components/students/student-report-filters";
 import { StudentReportPrintAction } from "@/components/students/student-report-print-action";
 import { consumeStudentReportFilterHandoff } from "@/lib/evidence/student-report-filter-handoff";
@@ -52,16 +53,6 @@ function calendarDate(value: string | undefined): Date | undefined {
   return new Date(Date.UTC(year, month - 1, day));
 }
 
-function getRangeLabel(filters: StudentTimelineFilters): string {
-  return (
-    formatReportDateSpan(
-      calendarDate(filters.from),
-      calendarDate(filters.to),
-      "UTC"
-    ) ?? "All dates"
-  );
-}
-
 export function describeReportFilters(filters: StudentTimelineFilters): string[] {
   return [
     filters.evidenceType,
@@ -80,15 +71,16 @@ function ReportHeader({
   totalEvidenceCount,
 }: ReportHeaderProps) {
   const filterDescriptions = describeReportFilters(filters);
-  const metadata = [
-    student.classGroupName ? `Class ${student.classGroupName}` : null,
-    student.schoolLocalId ? `Local ID ${student.schoolLocalId}` : null,
-  ].filter(Boolean);
+  const rangeLabel = formatReportDateSpan(
+    calendarDate(filters.from),
+    calendarDate(filters.to),
+    "UTC"
+  );
 
   return (
-    <header className="mb-6 border-b-2 border-fg pb-6">
+    <header className="mb-6 border-b-2 border-fg pb-6 print:mb-0 print:pb-3">
       <div className="evidence-report-screen-only mb-3 flex flex-wrap items-center justify-between gap-3">
-        <Button asChild variant="ghost" size="sm" className="-ml-2">
+        <Button asChild variant="ghost" size="sm" className="-ml-2 h-auto min-h-10 max-w-full whitespace-normal [overflow-wrap:anywhere]">
           <Link href={routes.student(student.id)}>Back to {student.displayName}</Link>
         </Button>
         <div className="flex flex-wrap items-center gap-2">
@@ -99,41 +91,51 @@ function ReportHeader({
         </div>
       </div>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between print:items-center">
         <div className="min-w-0">
-          <h1 className="break-words font-display text-4xl font-semibold leading-none text-fg [overflow-wrap:anywhere] sm:text-5xl">
+          <h1 className="break-words font-display text-4xl font-semibold leading-none text-fg [overflow-wrap:anywhere] sm:text-5xl print:text-[30pt]">
             {student.displayName}
           </h1>
-          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-fg-2">
-            <span className="font-semibold text-fg">Evidence report</span>
-            <span>@{student.mentionHandle}</span>
-            {metadata.map((item) => (
-              <span key={item}>{item}</span>
-            ))}
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-fg-2 [overflow-wrap:anywhere] print:mt-1 print:text-[11pt]">
+            <span className="font-semibold text-fg print:hidden">Evidence report</span>
+            <span className="print:hidden">@{student.mentionHandle}</span>
+            {student.classGroupName ? <span>{student.classGroupName}</span> : null}
+            {student.schoolLocalId ? <span>Local ID {student.schoolLocalId}</span> : null}
           </div>
-          {filterDescriptions.length > 0 ? (
-            <p className="mt-3 max-w-[60ch] break-words text-[13px] leading-relaxed text-fg-2 [overflow-wrap:anywhere]">
-              <span className="label mr-2 text-fg-3">Filtered to</span>
-              <span className="font-semibold text-fg">
-                {filterDescriptions.join(" \u00b7 ")}
-              </span>
-              <span className="text-fg-3">
-                {" "}
-                ({matchingCount} of {totalEvidenceCount}{" "}
-                {totalEvidenceCount === 1 ? "entry" : "entries"} match)
-              </span>
-            </p>
-          ) : null}
         </div>
 
-        <div className="sm:text-right">
-          <p className="label text-fg-3">Period</p>
-          <p className="mt-1 font-display text-2xl font-semibold leading-tight text-fg">
-            {getRangeLabel(filters)}
+        <div className="sm:text-right print:shrink-0">
+          <p className="hidden font-display text-[16pt] font-semibold text-fg print:block">
+            Evidence report
           </p>
+          {!rangeLabel ? (
+            <div className="print:hidden">
+              <p className="label text-fg-3">Period</p>
+              <p className="mt-1 font-display text-2xl font-semibold leading-tight text-fg">
+                All dates
+              </p>
+            </div>
+          ) : null}
           <EvidenceReportPreparedDate className="label mt-1 text-fg-3" />
         </div>
       </div>
+      {hasStudentTimelineFilters(filters) ? (
+        <p className="mt-3 text-[13px] leading-relaxed text-fg-2 [overflow-wrap:anywhere]">
+          <span className="label mr-2 text-fg-3">Filtered to</span>
+          {rangeLabel ? (
+            <span className="mr-2 font-semibold text-fg">{rangeLabel}</span>
+          ) : null}
+          {filterDescriptions.length > 0 ? (
+            <span className="mr-2 font-semibold text-fg">
+              {filterDescriptions.join(" \u00b7 ")}
+            </span>
+          ) : null}
+          <span className="text-fg-3">
+            ({matchingCount} of {totalEvidenceCount}{" "}
+            {totalEvidenceCount === 1 ? "entry" : "entries"} match)
+          </span>
+        </p>
+      ) : null}
     </header>
   );
 }
@@ -212,6 +214,7 @@ function StudentReportContent({
   const [isPending, setIsPending] = useState(false);
   const [queryError, setQueryError] = useState<string | null>(null);
   const setUnapplied = useSetStudentReportUnappliedFilters();
+  const unapplied = useStudentReportUnappliedFilters();
   const requestIdRef = useRef(0);
   const pendingHandoffRef = useRef<{
     filters: StudentTimelineFilters;
@@ -290,9 +293,9 @@ function StudentReportContent({
 
   return (
     <div className="evidence-report-page mx-auto w-full max-w-[880px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
-      <EvidenceReportPageIdentity
-        label={`${student.displayName} · Evidence report`}
-      />
+      {!unapplied ? (
+        <EvidenceReportPageIdentity label={`${student.displayName} · Evidence report`} />
+      ) : null}
       <ReportHeader
         student={student}
         filters={appliedFilters}
@@ -315,7 +318,11 @@ function StudentReportContent({
       {evidenceRecords.length === 0 ? (
         <ReportEmptyEvidence filtered={hasStudentTimelineFilters(appliedFilters)} />
       ) : (
-        <EvidenceReportBody key={appliedKey} records={evidenceRecords} />
+        <EvidenceReportBody
+          key={appliedKey}
+          records={evidenceRecords}
+          studentClassName={student.classGroupName}
+        />
       )}
     </div>
   );
