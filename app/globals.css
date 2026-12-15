@@ -306,7 +306,10 @@
 
   body:has(.evidence-report-page) {
     background: white;
-    color: black;
+    --fg: #2b2140;
+    --fg-2: #4a425b;
+    --fg-3: #5c556c;
+    color: var(--fg);
   }
 
   body:has(.evidence-report-page) .app-shell-navigation,
@@ -332,7 +335,6 @@
     display: none !important;
   }
 
-  .evidence-report-section-heading,
   .evidence-report-group-heading {
     break-after: avoid;
     page-break-after: avoid;
@@ -341,11 +343,37 @@
   .evidence-report-entry img,
   .evidence-report-entry button:has(img) {
     max-height: 3.5in !important;
+    border-radius: 0;
   }
 
-  .evidence-report-keep-together {
-    break-inside: avoid;
-    page-break-inside: avoid;
+  .evidence-report-entry .evidence-follow-up,
+  .evidence-report-entry button:not(:has(img)),
+  .evidence-report-entry .evidence-details svg {
+    display: none;
+  }
+
+  .evidence-report-entry .evidence-details {
+    display: block;
+    margin-top: 3pt;
+    font-size: 9.5pt;
+    line-height: 1.4;
+  }
+
+  .evidence-report-entry .evidence-details > span {
+    display: inline;
+    padding: 0;
+    border: 0;
+    color: var(--fg-2);
+    font-size: inherit;
+    line-height: inherit;
+  }
+
+  .evidence-report-entry .evidence-details > span:has(svg) {
+    font-weight: 600;
+  }
+
+  .evidence-report-entry .evidence-details > span + span::before {
+    content: " · ";
   }
 
   .app-shell-workspace {
@@ -367,14 +395,6 @@
 
   .evidence-report-print-context {
     margin-bottom: 1rem;
-  }
-
-  .evidence-report-entry {
-    grid-template-columns: 9rem minmax(0, 1fr) auto !important;
-    column-gap: 1rem !important;
-    break-inside: avoid;
-    box-shadow: none !important;
-    page-break-inside: avoid;
   }
 
   .trace::before,

@@ -272,8 +272,8 @@ trace. Review advances to the next draft or returns to the empty composer.
 The Feed groups saved records under sticky calendar-day headings. A linked
 student name and initial, class, approved note, compact details and optional
 work sample form one ruled row. The student timeline retains the line and
-nodes. Both surfaces omit repeated Validated badges. Printable reports keep
-the explicit stamp.
+nodes. Both surfaces omit repeated Validated badges. Printed reports mark
+the validated entry count once near the student name and date span.
 
 ### Explore
 
@@ -315,8 +315,9 @@ search row with a Filters disclosure follows (type, student-specific tags, and
 teacher-local dates). Applied state lives in the URL, while unsubmitted filter
 edits stay local. Results remain grouped by month and connected with the trace
 motif, with compact pagination beside and below the trace when needed.
-The printable report uses ruled rows and removes app chrome and interactive
-trace decoration.
+The printable report opens with the included date span and dated follow-ups.
+Use ruled rows with dates beside the teacher’s notes, followed by compact
+category counts. Remove app chrome and interactive trace decoration.
 
 ### Landing page
 

@@ -126,6 +126,7 @@ describe("StudentReportPage", () => {
     expect(window.sessionStorage.getItem(STUDENT_REPORT_FILTER_HANDOFF_KEY)).toBeNull();
     expect(printButton().disabled).toBe(true);
     expect(screen.getByText("This report was not printed.")).toBeTruthy();
+    expect(document.querySelector("style")?.textContent ?? "").not.toContain("Mary");
     expect(await screen.findByText("Applying report filters…")).toBeTruthy();
     expect(mocks.queryStudentReport).toHaveBeenCalledExactlyOnceWith({ studentId: student.id, filters });
     expect((screen.getByLabelText("Search text") as HTMLInputElement).value).toBe("warmup");
@@ -144,6 +145,20 @@ describe("StudentReportPage", () => {
     await renderReport();
     expect(mocks.queryStudentReport).toHaveBeenCalledTimes(1);
     expect(screen.getByText(record.evidenceNote)).toBeTruthy();
+  });
+
+  it("states the applied period and match count for date-only reports", async () => {
+    const filters = { ...noFilters, from: "2026-06-01", fromOffsetMinutes: 240 };
+    saveStudentReportFilterHandoff(window.sessionStorage, workspaceId, student.id, filters);
+    mocks.queryStudentReport.mockResolvedValueOnce(
+      response(filters, { ...initialReport, totalEvidenceCount: 8 })
+    );
+
+    await renderReport();
+    expect(screen.getByText("From Jun 1, 2026")).toBeTruthy();
+    expect(screen.getByText(/1 of 8 entries match/)).toBeTruthy();
+    expect(screen.getByText("1 validated entry")).toBeTruthy();
+    expect(screen.queryByText("All dates")).toBeNull();
   });
 
   it("includes the print guard before the mount can check for a handoff", () => {
