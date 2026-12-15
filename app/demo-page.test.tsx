@@ -24,25 +24,25 @@ describe("public overview page", () => {
       page.querySelectorAll("#chapters-heading + ol > li"),
     ).map((chapter) => chapter.textContent);
     expect(chapters).toHaveLength(6);
-    expect(chapters[2]).toMatch(/^Play from 0:40Review/);
+    expect(chapters[3]).toMatch(/^0:37Review and save/);
 
     const transcript = page.querySelector("details");
     expect(transcript?.querySelector("summary")?.textContent).toBe(
       "Read the transcript",
     );
     expect(transcript?.textContent).toMatch(
-      /^Read the transcriptClassTrace\. Write one sentence about one student\./,
+      /^Read the transcriptNina got this problem right last week, too/,
     );
     expect(transcript?.textContent).toMatch(
-      /Write one sentence\. Keep the whole story\.$/,
+      /What changed was how she got there\.ClassTrace\.$/,
     );
   });
 
   it("shares with the title card as its preview image", () => {
-    expect(text).toMatch(/nothing saves until you say so/i);
+    expect(text).toMatch(/the note you approved/i);
     expect(text).toMatch(/no generative AI/i);
     expect(metadata.openGraph?.images).toEqual([
-      { url: "/demo/overview-title.jpg", width: 1920, height: 1080 },
+      { url: "/demo/subtraction.jpg", width: 1920, height: 1080 },
     ]);
   });
 });

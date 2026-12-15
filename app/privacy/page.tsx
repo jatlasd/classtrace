@@ -138,10 +138,9 @@ export default function PrivacyPage() {
           under its own settings.
         </p>
         <p>
-          The public overview page shows a ClassTrace video hosted on YouTube.
-          Nothing loads from YouTube until you press play; the player then
-          loads from YouTube&rsquo;s privacy-enhanced domain under Google&rsquo;s
-          own terms. The video uses fictional students only.
+          ClassTrace hosts its own overview video on the home and demo pages.
+          The video uses fictional students only and plays when you choose to
+          start it.
         </p>
         <p>
           When you submit Help and Feedback, ClassTrace sends your selected

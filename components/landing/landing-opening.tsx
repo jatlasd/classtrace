@@ -1,58 +1,87 @@
+"use client";
+
+import { useRef } from "react";
+import {
+  OverviewPlayer,
+  type OverviewHandle,
+} from "@/components/demo/overview-player";
+import Image from "next/image";
 import Link from "next/link";
-import { Play } from "lucide-react";
-import { BrowserScreen, PhoneScreen, screenshots } from "@/components/landing/landing-screens";
+import { ArrowDown, ArrowUpRight, Play } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { routes } from "@/lib/routes";
 
 export function LandingOpening() {
+  const player = useRef<OverviewHandle>(null);
   return (
-    <section className="night-field relative text-night-fg">
-      <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-20 bg-base sm:h-32 lg:h-44" />
-      <div className="relative mx-auto max-w-[1280px] px-4 pt-12 md:px-6 lg:px-8 lg:pt-16">
-        <h1 className="max-w-[14ch] font-display-wide text-[clamp(2.5rem,6.5vw,6rem)] font-semibold leading-[0.9] text-night-fg">
-          Write one sentence about{" "}
-          <span className="text-live-bright">one student.</span>
-        </h1>
-
-        <div className="mt-8 flex flex-col gap-6 lg:mt-8 lg:flex-row lg:items-end lg:justify-between">
-          <p className="max-w-lg text-[17px] leading-[1.6] text-night-fg-2">
-            Jot what you noticed mid-lesson. ClassTrace turns it into a draft
-            for that student. Nothing is saved until you review it. When the
-            meeting comes, the evidence is already there, in order.
+    <>
+      <section className="mx-auto grid max-w-[1280px] items-center gap-y-10 px-5 pt-12 pb-10 sm:px-8 md:grid-cols-2 md:py-16 lg:px-12 lg:pt-20 lg:pb-24">
+        <div>
+          <h1 className="landing-title text-[clamp(2.25rem,12vw,5rem)] leading-[1.02] md:text-[6.1vw] xl:text-[5rem]">
+            Small moments. <em className="block">Lasting evidence.</em>
+          </h1>
+          <p className="mt-5 max-w-[29rem] text-[1.125rem] text-pretty leading-[1.55] text-fg-2 md:max-w-[92%] lg:mt-6 xl:max-w-[30rem] lg:text-xl">
+            ClassTrace helps teachers capture classroom observations, review
+            each note, and bring a clear record of progress to student meetings.
           </p>
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
-              href={routes.demo}
-              className="inline-flex h-12 items-center gap-2 rounded-full bg-live-bright px-6 text-[15px] font-semibold text-live-fg transition-colors hover:bg-[#ffc24d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-night"
+          <div className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-2 lg:mt-9 lg:gap-x-8">
+            <Button
+              type="button"
+              onClick={() => player.current?.play()}
+              size="lg"
+              className="h-13 rounded-full px-4 max-[390px]:px-3 max-[390px]:text-sm lg:px-6 lg:text-[16px]"
             >
-              <Play aria-hidden="true" className="size-4 fill-current" /> Watch the 80-second overview
-            </Link>
-            <Link
-              href={routes.signUp}
-              prefetch={false}
-              className="inline-flex h-12 items-center rounded-full border border-white/20 px-5 text-[15px] font-medium text-night-fg transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-night"
+              <Play aria-hidden="true" className="fill-current" />
+              Watch demo
+              <span className="ml-1 border-l max-[390px]:sr-only border-live-fg/25 pl-3 text-sm font-medium">
+                <span className="sr-only">Duration </span>1:29
+              </span>
+            </Button>
+            <a
+              href="#how"
+              className="focus-ring inline-flex min-h-11 items-center gap-2 rounded-sm text-[15px] font-semibold underline-offset-4 hover:underline max-[390px]:text-sm lg:text-[16px]"
             >
-              Invited sign-up
-            </Link>
+              How it works <ArrowDown aria-hidden="true" className="size-4" />
+            </a>
           </div>
         </div>
-
-        <div className="relative mt-12 pb-10 lg:mt-14 lg:pb-12">
-          <BrowserScreen
-            src={screenshots.studentTrace}
-            title="Jeremy"
-            alt="A student page in ClassTrace: Jeremy's 17 saved observations, follow-ups, most-used tags, and a date-ordered trace with a photo of his work."
-            sizes="(min-width: 1024px) 960px, 88vw"
-            preload
-            className="relative z-10 mr-[12%] lg:mx-auto lg:max-w-[960px]"
-          />
-          <PhoneScreen
-            src={screenshots.mobileCapture}
-            alt="Capturing on a phone: a one-sentence note about Stacy tagged #math, ready to capture."
-            sizes="(min-width: 1024px) 220px, 40vw"
-            className="absolute bottom-0 right-0 z-20 w-[40%] max-w-[240px] sm:w-[28%] lg:right-6 lg:w-[220px]"
-          />
+        <Image
+          src="/landing/lesson.webp"
+          width={1536}
+          height={1024}
+          sizes="(min-width: 1280px) 628px, (min-width: 768px) 50vw, 96vw"
+          preload
+          alt="A teacher watching a student work through a problem in his exercise book."
+          className="h-auto w-full mix-blend-multiply brightness-[1.025] md:w-[106%] md:max-w-none md:justify-self-center"
+        />
+      </section>
+      <section aria-labelledby="demo-heading" className="bg-well">
+        <div className="mx-auto grid max-w-[1280px] items-center gap-7 px-5 py-12 sm:px-8 md:grid-cols-[2fr_3fr] md:gap-10 md:py-16 lg:gap-16 lg:px-12 lg:py-20">
+          <div>
+            <h2
+              id="demo-heading"
+              className="landing-title text-[2.625rem] leading-[1.05] lg:text-[3.625rem]"
+            >
+              Same answer. <em className="block">Less help.</em>
+            </h2>
+            <p className="mt-4 max-w-[38ch] text-pretty text-[17px] leading-relaxed text-fg-2 lg:text-lg">
+              Last week, Nina needed a reminder to regroup. Today, she solved
+              the problem on her own. Watch how her teacher keeps track of the
+              difference.
+            </p>
+            <Link
+              href={routes.demo}
+              className="focus-ring mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-sm font-semibold underline-offset-4 hover:underline lg:mt-5"
+            >
+              Chapters and transcript{" "}
+              <ArrowUpRight aria-hidden="true" className="size-4" />
+            </Link>
+          </div>
+          <div>
+            <OverviewPlayer ref={player} />
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </>
   );
 }

@@ -65,7 +65,7 @@ export function buildContentSecurityPolicy({
       "https://clerk-telemetry.com",
       sentryOrigin,
     ],
-    "frame-src": ["'self'", "https://www.youtube-nocookie.com", challengeOrigin, protectOrigin],
+    "frame-src": ["'self'", challengeOrigin, protectOrigin],
     "worker-src": ["'self'", "blob:"],
   };
 

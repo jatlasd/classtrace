@@ -1,43 +1,50 @@
 import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
 import { BrandLockup } from "@/components/layout/brand-lockup";
+import { Button } from "@/components/ui/button";
 import { routes } from "@/lib/routes";
 
-const sectionLinkClassName =
-  "inline-flex h-11 items-center rounded-sm transition-colors hover:text-night-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-night md:h-auto";
+const sectionLink =
+  "focus-ring inline-flex min-h-11 items-center rounded-sm hover:underline underline-offset-4";
 
 export function LandingHeader() {
   return (
-    <header className="z-40 border-b border-white/10 bg-night/95 backdrop-blur-md md:sticky md:top-0">
-      <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between px-4 md:h-16 md:flex-nowrap md:px-6 lg:px-8">
+    <header className="bg-base">
+      <div className="mx-auto flex h-18 max-w-[1280px] items-center lg:grid lg:grid-cols-[1fr_auto_1fr] justify-between gap-2 px-4 sm:px-8 md:h-21 lg:px-12">
         <Link
           href={routes.root}
-          className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-4 focus-visible:ring-offset-night"
+          className="focus-ring inline-flex min-h-11 items-center justify-self-start rounded-md"
         >
-          <BrandLockup size="sm" tone="inverse" />
+          <BrandLockup className="max-[360px]:text-[16px]! max-sm:gap-1.5 max-sm:text-lg sm:text-[1.625rem] sm:[&_[data-slot=brand-mark]]:size-7" />
         </Link>
         <nav
           aria-label="Landing"
-          className="order-last flex w-full items-center gap-6 border-t border-white/10 text-sm font-medium text-night-fg-2 md:order-none md:w-auto md:gap-7 md:border-0"
+          className="hidden gap-6 text-[15px] font-medium min-[900px]:flex lg:gap-10"
         >
-          <a href={`${routes.root}#how`} className={sectionLinkClassName}>How it works</a>
-          <a href={`${routes.root}#later`} className={sectionLinkClassName}>Explore</a>
-          <a href={`${routes.root}#boundaries`} className={sectionLinkClassName}>Boundaries</a>
+          <a href={`${routes.root}#how`} className={sectionLink}>
+            How it works
+          </a>
+          <a href={`${routes.root}#later`} className={sectionLink}>
+            Explore evidence
+          </a>
+          <a href={`${routes.root}#questions`} className={sectionLink}>
+            FAQs
+          </a>
         </nav>
-        <div className="flex h-16 items-center gap-1 sm:gap-2">
-          <Link
-            href={routes.signIn}
-            prefetch={false}
-            className="inline-flex h-10 items-center rounded-full px-4 text-sm font-medium text-night-fg-2 transition-colors hover:text-night-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-night"
-          >
+        <div className="flex shrink-0 items-center justify-self-end gap-3 whitespace-nowrap text-sm font-semibold max-[360px]:gap-2 max-[360px]:text-xs sm:gap-6 sm:text-[15px]">
+          <Link href={routes.signIn} prefetch={false} className={sectionLink}>
             Sign in
           </Link>
-          <Link
-            href={routes.signUp}
-            prefetch={false}
-            className="inline-flex h-10 items-center rounded-full bg-live-bright px-4 text-sm font-semibold text-live-fg transition-colors hover:bg-[#ffc24d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-night"
+          <Button
+            asChild
+            variant="solid"
+            className="rounded-full px-3 max-[360px]:px-2 max-[360px]:text-xs sm:px-5 lg:h-11 lg:px-5"
           >
-            Invited sign-up
-          </Link>
+            <Link href={routes.signUp} prefetch={false}>
+              Invited sign-up{" "}
+              <ArrowUpRight aria-hidden="true" className="hidden sm:block" />
+            </Link>
+          </Button>
         </div>
       </div>
     </header>

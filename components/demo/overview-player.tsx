@@ -1,156 +1,178 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Play } from "lucide-react";
 
-const overviewVideoId = "QKPBxvYxmtc";
-
-export const overviewChapters = [
+const chapters = [
   {
-    start: 10,
+    start: 0,
+    title: "The observation",
+    detail: "Two correct answers, one important difference.",
+    image: "observation",
+  },
+  {
+    start: 13,
     title: "Capture",
-    detail: "Mention the student, say what happened, and add a tag or two.",
-    thumbnail: "/demo/chapters/capture.webp",
+    detail: "Mention Nina and write down what you noticed.",
+    image: "capture",
   },
   {
     start: 23,
-    title: "What Capture does",
-    detail: "Plain, predictable rules suggest the student, the topic, and how it went.",
-    thumbnail: "/demo/chapters/draft.webp",
+    title: "Drafts",
+    detail: "See where a draft waits for your review.",
+    image: "draft",
   },
   {
-    start: 40,
-    title: "Review",
-    detail: "Fix anything that’s off. Nothing saves until you say so.",
-    thumbnail: "/demo/chapters/review.webp",
+    start: 37,
+    title: "Review and save",
+    detail: "Check the student and choose the exact words to keep.",
+    image: "review",
   },
   {
-    start: 49,
-    title: "The record",
-    detail: "One sentence at a time, the evidence adds up for every student.",
-    thumbnail: "/demo/chapters/record.webp",
-  },
-  {
-    start: 55,
+    start: 57,
     title: "Explore",
-    detail: "Ask a question and get the exact records that match.",
-    thumbnail: "/demo/chapters/explore.webp",
+    detail: "Find Nina’s subtraction work across three weeks.",
+    image: "explore",
   },
   {
-    start: 68,
-    title: "The lines we hold",
-    detail: "You approve every record. One teacher, one workspace. No generative AI.",
-    thumbnail: "/demo/chapters/boundaries.webp",
+    start: 74,
+    title: "Print a report",
+    detail: "Bring the three observations to a meeting.",
+    image: "report",
   },
-] as const;
-
-export function overviewEmbedUrl(startSeconds: number): string {
-  const start = startSeconds > 0 ? `&start=${startSeconds}` : "";
-  return `https://www.youtube-nocookie.com/embed/${overviewVideoId}?autoplay=1&rel=0${start}`;
-}
+];
 
 function formatTimestamp(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-type Playback = { start: number; request: number };
+export type OverviewHandle = { play: () => void };
 
-export function OverviewPlayer() {
-  const [playback, setPlayback] = useState<Playback | null>(null);
-  const screenRef = useRef<HTMLDivElement>(null);
-  const frameRef = useRef<HTMLIFrameElement>(null);
+export function OverviewPlayer({
+  ref,
+  showChapters = false,
+}: {
+  ref?: Ref<OverviewHandle>;
+  showChapters?: boolean;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [started, setStarted] = useState(false);
+  const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
-    if (!playback) return;
-    const smooth = window.matchMedia("(prefers-reduced-motion: no-preference)").matches;
-    screenRef.current?.scrollIntoView({ block: "nearest", behavior: smooth ? "smooth" : "auto" });
-    frameRef.current?.focus({ preventScroll: true });
-  }, [playback]);
-
-  function play(start: number) {
-    setPlayback((current) => ({ start, request: (current?.request ?? 0) + 1 }));
+  function play(start?: number) {
+    const video = videoRef.current;
+    if (!video) return;
+    if (start !== undefined) video.currentTime = start;
+    setStarted(true);
+    const smooth = window.matchMedia(
+      "(prefers-reduced-motion: no-preference)",
+    ).matches;
+    video.scrollIntoView({
+      block: "center",
+      behavior: smooth ? "smooth" : "auto",
+    });
+    video.focus({ preventScroll: true });
+    video.play().catch((error: Error) => {
+      if (error.name !== "AbortError") setFailed(true);
+    });
   }
+
+  useImperativeHandle(ref, () => ({ play }));
 
   return (
     <>
-      <div
-        ref={screenRef}
-        className="relative aspect-video scroll-my-24 overflow-hidden rounded-xl bg-night shadow-[0_48px_120px_-48px_rgb(0_0_0/0.9)] ring-1 ring-white/15"
-      >
-        {playback ? (
-          <iframe
-            key={playback.request}
-            ref={frameRef}
-            src={overviewEmbedUrl(playback.start)}
-            title="ClassTrace overview video"
-            allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-            referrerPolicy="strict-origin-when-cross-origin"
-            className="absolute inset-0 size-full"
+      <div className="@container relative aspect-video overflow-hidden rounded-xl bg-night shadow-lift">
+        <video
+          ref={videoRef}
+          className="block size-full focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-live-bright"
+          aria-label="ClassTrace overview video"
+          tabIndex={started ? 0 : -1}
+          src="/demo/overview.mp4"
+          controls={started}
+          playsInline
+          preload="none"
+          onPlaying={() => setFailed(false)}
+        >
+          <track
+            kind="captions"
+            srcLang="en"
+            label="English"
+            src="/demo/overview.vtt"
           />
-        ) : (
+        </video>
+        {!started && (
           <button
             type="button"
-            onClick={() => play(0)}
-            className="group absolute inset-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-live-bright"
+            aria-label="Watch the overview (1 minute 29 seconds)"
+            onClick={() => play()}
+            className="group absolute inset-0 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-live-bright"
           >
             <Image
-              src="/demo/overview-title.jpg"
+              src="/demo/subtraction.jpg"
               alt=""
               fill
-              preload
-              sizes="(min-width: 1152px) 1120px, 94vw"
+              sizes={
+                showChapters
+                  ? "(min-width: 1152px) 1120px, 94vw"
+                  : "(min-width: 1280px) 672px, (min-width: 768px) 55vw, 94vw"
+              }
               className="object-cover"
             />
-            <span className="absolute inset-x-0 bottom-[7%] flex justify-center sm:bottom-[13%]">
-              <span className="inline-flex items-center gap-2.5 rounded-full bg-live-bright py-1.5 pl-1.5 pr-4 text-sm font-semibold text-live-fg shadow-[0_12px_40px_-8px_rgb(255_176_32/0.55)] transition-colors group-hover:bg-[#ffc24d] sm:gap-3 sm:py-2 sm:pl-2 sm:pr-6 sm:text-base">
-                <span className="grid size-7 place-items-center rounded-full bg-night text-live-bright sm:size-10">
-                  <Play aria-hidden="true" className="ml-0.5 size-3.5 fill-current sm:size-4" />
-                </span>
-                Watch the overview
-                <span className="font-medium tabular-nums text-live-fg/65">1:21</span>
-              </span>
+            <span className="absolute bottom-[6%] left-[7%] @sm:bottom-[9%] inline-flex items-center gap-2 rounded-full bg-live-bright px-3 py-2 text-sm font-semibold text-live-fg transition-colors group-hover:bg-[#ffc24d] @xl:px-5 @xl:py-3 @xl:text-[16px]">
+              <Play aria-hidden="true" className="size-4 fill-current" />
+              <span className="hidden @xl:inline">Watch the overview</span>
+              <span className="tabular-nums">1:29</span>
             </span>
           </button>
         )}
       </div>
-
-      <section aria-labelledby="chapters-heading" className="mt-10">
-        <h2 id="chapters-heading" className="label text-night-fg-2">
-          Chapters
-        </h2>
-        <ol className="mt-4 grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 lg:grid-cols-6">
-          {overviewChapters.map((chapter) => (
-            <li key={chapter.start}>
-              <button
-                type="button"
-                onClick={() => play(chapter.start)}
-                className="group block w-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-4 focus-visible:ring-offset-night"
-              >
-                <span className="relative block aspect-video overflow-hidden rounded-md bg-night-2 ring-1 ring-white/15 transition-shadow group-hover:ring-2 group-hover:ring-live-bright">
+      {failed && (
+        <p role="status" className="mt-3">
+          Having trouble playing the video?{" "}
+          <a className="underline" href="/demo/overview.mp4">
+            Open the video file
+          </a>
+          .
+        </p>
+      )}
+      {showChapters && (
+        <section aria-labelledby="chapters-heading" className="mt-10">
+          <h2 id="chapters-heading" className="label text-night-fg-2">
+            Chapters
+          </h2>
+          <ol className="mt-4 grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 lg:grid-cols-6">
+            {chapters.map((chapter) => (
+              <li key={chapter.start}>
+                <button
+                  type="button"
+                  aria-label={`Play from ${formatTimestamp(chapter.start)}. ${chapter.title}. ${chapter.detail}`}
+                  onClick={() => play(chapter.start)}
+                  className="group block w-full cursor-pointer rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-4 focus-visible:ring-offset-night"
+                >
                   <Image
-                    src={chapter.thumbnail}
+                    src={`/demo/chapters/${chapter.image}.webp`}
+                    unoptimized
                     alt=""
-                    fill
-                    sizes="(min-width: 1024px) 180px, (min-width: 640px) 30vw, 45vw"
-                    className="object-cover"
+                    width={480}
+                    height={270}
+                    className="h-auto w-full rounded-md ring-1 ring-white/15 transition-shadow group-hover:ring-2 group-hover:ring-live-bright"
                   />
-                </span>
-                <span className="mt-3 block text-[13px] font-semibold tabular-nums text-live-bright">
-                  <span className="sr-only">Play from</span>{" "}
-                  {formatTimestamp(chapter.start)}
-                </span>
-                <span className="mt-0.5 block text-[15px] font-semibold leading-snug text-night-fg">
-                  {chapter.title}
-                </span>
-                <span className="mt-1 block text-pretty text-[13px] leading-snug text-night-fg-2">
-                  {chapter.detail}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ol>
-      </section>
+                  <span className="mt-3 block text-[13px] font-semibold tabular-nums text-live-bright">
+                    {formatTimestamp(chapter.start)}
+                  </span>
+                  <span className="mt-0.5 block text-[15px] font-semibold leading-snug text-night-fg">
+                    {chapter.title}
+                  </span>
+                  <span className="mt-1 block text-pretty text-[13px] leading-snug text-night-fg-2">
+                    {chapter.detail}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
     </>
   );
 }

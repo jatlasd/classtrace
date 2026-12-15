@@ -1,95 +1,96 @@
 // @vitest-environment jsdom
 
-import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import Home from "@/app/page";
-import { parseExample } from "@/components/landing/landing-trace";
 import { routes } from "@/lib/routes";
 import { buildNoteDraft } from "@/lib/note-processing/build-note-draft";
 import { draftToDisplay } from "@/lib/note-processing/draft-to-display";
 
+vi.mock("next/font/google", () => ({
+  Newsreader: () => ({ variable: "newsreader" }),
+}));
+
+afterEach(cleanup);
+
 describe("public landing page", () => {
-  const markup = renderToStaticMarkup(<Home />);
-
-  it("presents the supported capture-to-retrieval workflow", () => {
-    const page = document.createElement("div");
-    page.innerHTML = markup;
-
-    expect(page.querySelector("main#main-content")).not.toBeNull();
-    expect(page.querySelector("h1")?.textContent).toBe(
-      "Write one sentence about one student.",
-    );
-
-    const sectionHeadings = Array.from(page.querySelectorAll("h2")).map(
-      (heading) => heading.textContent,
-    );
-    expect(sectionHeadings).toEqual(
-      expect.arrayContaining([
-        "Ask your saved evidence a question",
-        "Yellow means not yet. Ink means saved.",
-        "Small on purpose.",
-      ]),
-    );
-
-    expect(page.textContent).toMatch(/nothing is saved until you review it/i);
-    expect(page.textContent).toMatch(/you approve every record/i);
-    expect(page.textContent).toMatch(/one date-ordered trace of validated evidence/i);
-  });
-
-  it("leads the hero with the public overview video", () => {
-    const page = document.createElement("div");
-    page.innerHTML = markup;
-
-    const heroLinks = Array.from(page.querySelectorAll("main section:first-of-type a"));
-    expect(heroLinks[0]?.getAttribute("href")).toBe(routes.demo);
-    expect(heroLinks[0]?.textContent?.trim()).toBe("Watch the 80-second overview");
-  });
-
-  it("shows a parse example the deterministic rules actually produce", () => {
-    const display = draftToDisplay(buildNoteDraft(parseExample.note), [
-      { id: "student-mary", displayName: "Mary", mentionHandle: "mary", classGroupName: null },
-    ]);
-    const [student, topic, performance] = parseExample.matches;
-
-    expect(display.studentMentions).toEqual([
-      expect.objectContaining({
-        status: "resolved",
-        student: expect.objectContaining({ displayName: student[2] }),
-      }),
-    ]);
-    expect(display.topic).toBe(topic[2]);
-    expect(display.performance).toBe(performance[2]);
-    expect(markup).toContain(parseExample.note);
-  });
-
-  it("keeps every access action aligned with the invitation-only beta", () => {
-    const page = document.createElement("div");
-    page.innerHTML = markup;
-
-    const signUpLinks = Array.from(
-      page.querySelectorAll(`a[href="${routes.signUp}"]`),
-    );
-    expect(signUpLinks.length).toBeGreaterThan(0);
+  it("links to the overview and each section of the page", () => {
+    render(<Home />);
+    const main = screen.getByRole("main");
+    expect(main.id).toBe("main-content");
     expect(
-      signUpLinks.every((link) => /invited/i.test(link.textContent ?? "")),
-    ).toBe(true);
+      within(main).getByRole("button", { name: /watch demo/i }),
+    ).toBeTruthy();
+    expect(
+      within(main)
+        .getByRole("link", { name: /chapters and transcript/i })
+        .getAttribute("href"),
+    ).toBe(routes.demo);
+    const nav = screen.getByRole("navigation", { name: "Landing" });
+    for (const link of within(nav).getAllByRole("link")) {
+      const target = new URL(link.getAttribute("href")!, window.location.href);
+      expect(target.pathname).toBe(routes.root);
+      expect(main.querySelector(target.hash)).toBeTruthy();
+    }
   });
 
-  it("does not borrow unsupported claims from the visual reference", () => {
-    const page = document.createElement("div");
-    page.innerHTML = markup;
-    const text = page.textContent ?? "";
+  it("follows the same student from capture through review and retrieval", () => {
+    render(<Home />);
+    const capture = screen.getByRole("img", { name: /teacher writes/i });
+    const note = "@nina solved the subtraction problem independently #math";
+    expect(capture.getAttribute("alt")).toContain(note);
+    const display = draftToDisplay(buildNoteDraft(note), [
+      {
+        id: "student-nina",
+        displayName: "Nina",
+        mentionHandle: "nina",
+        classGroupName: "6th Grade Math Support",
+      },
+    ]);
+    expect(display.studentMentions).toMatchObject([
+      { status: "resolved", student: { displayName: "Nina" } },
+    ]);
+    expect(display.topic).toBe("subtraction");
+    expect(display.performance).toBe("independent");
 
+    for (const name of [
+      /Nina’s draft.*subtraction.*independent/,
+      /Nina’s timeline/,
+      /Explore filtered by student Nina and topic subtraction/,
+    ]) {
+      expect(screen.getByRole("img", { name })).toBeTruthy();
+    }
+    expect(
+      screen.getByRole("link", { name: /sample report/i }).getAttribute("href"),
+    ).toBe("/landing/subtraction-report.png");
+  });
+
+  it("keeps sign-in and invited sign-up available", () => {
+    render(<Home />);
+    const header = within(screen.getByRole("banner"));
+    expect(
+      header.getByRole("link", { name: "Sign in" }).getAttribute("href"),
+    ).toBe(routes.signIn);
+    expect(
+      header
+        .getByRole("link", { name: "Invited sign-up" })
+        .getAttribute("href"),
+    ).toBe(routes.signUp);
+    for (const link of screen.getAllByRole("link")) {
+      if (link.getAttribute("href") === routes.signUp) {
+        expect(link.textContent).toMatch(/invited/i);
+      }
+    }
+  });
+
+  it("states the teacher approval and privacy boundaries", () => {
+    const { container } = render(<Home />);
+    const text = container.textContent ?? "";
+    expect(text).toMatch(/you approve every record for one student/i);
+    expect(text).toMatch(/drafts expire at midnight/i);
+    expect(text).toMatch(/no generative AI/i);
+    expect(text.replace(/no generative AI/gi, "")).not.toMatch(/\bAI\b/i);
     expect(text).not.toMatch(/free trial|pricing|app store|google play/i);
     expect(text).not.toMatch(/parent communication|parent portal/i);
-    expect(text).not.toMatch(
-      /\bAI[- ]powered\b|\bAI-generated\b|\bAI-written\b|\bAI-analy[sz]ed\b/i,
-    );
-    expect(text).toMatch(/no generative AI/i);
-
-    const textWithoutApprovedAiBoundaries = text
-      .replace(/\bno generative AI\b/gi, "")
-      .replace(/\bno AI\b/gi, "");
-    expect(textWithoutApprovedAiBoundaries).not.toMatch(/\bAI\b/i);
   });
 });

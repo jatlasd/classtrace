@@ -75,7 +75,7 @@ export default async function SignUpPage({
           ) : (
             <div className="flex flex-wrap justify-center gap-3">
               <Button asChild size="lg">
-                <Link href={routes.demo}>Watch the 80-second overview</Link>
+                <Link href={routes.demo}>Watch the ClassTrace overview</Link>
               </Button>
               <Button asChild size="lg" variant="outline">
                 <Link href={routes.signIn} prefetch={false}>

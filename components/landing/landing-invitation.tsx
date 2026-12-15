@@ -1,35 +1,32 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { routes } from "@/lib/routes";
 
 export function LandingInvitation() {
   return (
-    <section aria-label="Get started" className="bg-live-bright text-live-fg">
-      <div className="mx-auto max-w-[1280px] px-4 py-16 md:px-6 lg:px-8 lg:py-20">
-        <p className="max-w-[18ch] font-display-wide text-[clamp(2.25rem,5vw,4.5rem)] font-semibold leading-[0.95]">
-          Start with the next thing you notice.
-        </p>
-        <div className="mt-8 flex flex-col gap-5 border-t border-live-fg/20 pt-6 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm font-semibold text-live-fg/75">
-            Invitation-only · not a system of record · beta
+    <section aria-labelledby="invite-heading" className="bg-fg text-base">
+      <div className="mx-auto flex max-w-[1280px] flex-col gap-7 px-5 py-14 sm:px-8 md:flex-row md:items-center md:justify-between lg:px-12 lg:py-20">
+        <div>
+          <h2
+            id="invite-heading"
+            className="landing-title text-[2.5rem] leading-none lg:text-[3.375rem]"
+          >
+            Have an invitation?
+          </h2>
+          <p className="mt-3 text-lg text-well">
+            Use the link in your invitation email to join the teacher beta.
           </p>
-          <div className="flex flex-wrap gap-3">
-            <Link
-              href={routes.signUp}
-              prefetch={false}
-              className="inline-flex h-12 items-center gap-2 rounded-full bg-night px-6 text-[15px] font-semibold text-night-fg transition-colors hover:bg-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-night focus-visible:ring-offset-2 focus-visible:ring-offset-live-bright"
-            >
-              Invited sign-up <ArrowRight aria-hidden="true" className="size-4" />
-            </Link>
-            <Link
-              href={routes.signIn}
-              prefetch={false}
-              className="inline-flex h-12 items-center rounded-full border border-live-fg/30 px-6 text-[15px] font-medium text-live-fg transition-colors hover:bg-live-fg/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-night focus-visible:ring-offset-2 focus-visible:ring-offset-live-bright"
-            >
-              Sign in
-            </Link>
-          </div>
         </div>
+        <Button
+          asChild
+          size="lg"
+          className="self-start rounded-full focus-visible:ring-offset-fg md:self-center"
+        >
+          <Link href={routes.signIn} prefetch={false}>
+            Sign in to ClassTrace <ArrowRight aria-hidden="true" />
+          </Link>
+        </Button>
       </div>
     </section>
   );

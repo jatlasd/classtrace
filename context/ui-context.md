@@ -21,7 +21,7 @@ Priority order:
 
 ## Visual language
 
-- Bricolage Grotesque is the sole loaded user-facing family. Display, body,
+- Bricolage Grotesque is the application typeface. Display, body,
   label, and compact technical roles use its optical-size and width variations.
 - The page ground is warm ivory. White Plates contain active or bounded work;
   pale violet Wells hold inset controls and secondary structure.
@@ -144,7 +144,7 @@ case-management platform, automation, or generated-document language.
   controls for features that do not exist.
 - No gradient text, glass panels, downloaded textures, noise filters, arbitrary
   blobs, scrapbook styling, handwritten type, doodles, tape, or sticky notes.
-  The landing page's `.night-field` glow and the auth pages' pale `grain` field
+  The overview page's `.night-field` glow and the auth pages' pale `grain` field
   are intentional exceptions, not a general invitation to add gradients.
 - No rainbow tags, competing accent palette, giant soft shadows, or stacks of
   nested floating cards.
@@ -155,6 +155,7 @@ case-management platform, automation, or generated-document language.
   when a shared pattern exists.
 - Do not use amber as generic decoration or style saved evidence like a draft.
 
-The landing page may use Night bands, larger headlines, and real app
-screenshots, but it shares the same Ink/amber palette, type, and live-to-saved
-story as the application.
+The home page pairs Newsreader headlines and a classroom illustration with
+Bricolage body copy and current application screenshots. Follow a single
+fictional student from capture through review to retrieval. Keep the product’s
+Ink/amber distinction and teacher approval explicit.

@@ -1,150 +1,135 @@
-import { BrowserScreen, screenshots, type Screenshot } from "@/components/landing/landing-screens";
+import Image from "next/image";
 
-type Moment = {
-  title: string;
-  headline: string;
-  body: string;
-  points: readonly string[];
-  live: boolean;
-  example?: typeof parseExample;
-  screen: { src: Screenshot; title: string; alt: string };
-};
-
-export const parseExample = {
-  note: "@Mary added fractions with unlike denominators independently",
-  matches: [
-    ["@Mary", "Student", "Mary"],
-    ["added fractions", "Topic / skill", "adding fractions"],
-    ["independently", "Performance", "independent"],
+const observations = [
+  [
+    "Nov 23",
+    "We worked through decimal subtraction together, one step at a time.",
   ],
-} as const;
-
-const moments: readonly Moment[] = [
-  {
-    title: "Capture",
-    headline: "Ten seconds, mid-lesson.",
-    body: "Type @ and a name, say what happened, add a #tag if you like. Snap one photo of the work. It lands as a draft that lives only in this browser.",
-    points: ["@student and #tag suggestions as you type", "Camera or library for one photo", "Drafts clear at midnight if you never get to them"],
-    live: true,
-    screen: {
-      src: screenshots.captureComposer,
-      title: "Capture",
-      alt: "The ClassTrace composer with a capture for Mary tagged fractions and independent, ready to capture.",
-    },
-  },
-  {
-    title: "Review",
-    headline: "Nothing saves until you say so.",
-    body: "When you have a minute, open the draft. ClassTrace has suggested the student, type, topic, and tags from plain, predictable rules. Fix anything that’s off, then approve. Only then does it become permanent.",
-    points: ["Edit the note or the details before saving", "Delete a draft you don’t want", "The same words always get the same suggestions"],
-    live: true,
-    example: parseExample,
-    screen: {
-      src: screenshots.reviewDraft,
-      title: "Drafts to review",
-      alt: "A draft for Mary in the review panel, showing what it will be filed as and an Approve and save button.",
-    },
-  },
-  {
-    title: "Report",
-    headline: "Walk into the meeting ready.",
-    body: "Each student has one date-ordered trace of validated evidence. Print a date-filtered report, save it as a PDF, or export CSV.",
-    points: ["Oldest-to-newest report, stamped Validated", "Filter to exactly the dates you need", "CSV export for your own records"],
-    live: false,
-    screen: {
-      src: screenshots.evidenceReport,
-      title: "Evidence report",
-      alt: "Jeremy's evidence report: 17 records, a date-range filter, and validated entries listed oldest to newest.",
-    },
-  },
+  ["Dec 7", "Solved the subtraction problem after one reminder to regroup."],
+  ["Dec 14", "Solved the subtraction problem without a prompt."],
 ];
 
 export function LandingTrace() {
   return (
-    <section id="how" aria-labelledby="trace-heading" className="scroll-mt-16 bg-base">
-      <div className="mx-auto max-w-[1280px] px-4 py-16 md:px-6 lg:px-8 lg:py-24">
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-end lg:gap-16">
-          <h2
-            id="trace-heading"
-            className="font-display-wide text-[clamp(2.25rem,4.5vw,4rem)] font-semibold leading-[0.95] text-fg"
-          >
-            Yellow means <span className="text-live">not yet.</span> Ink means saved.
-          </h2>
-          <p className="max-w-md text-[16px] leading-relaxed text-fg-2">
-            There is exactly one path from a hallway thought to a record you
-            would show a parent. The color tells you where each piece of
-            evidence is on it.
-          </p>
-        </div>
-
-        <ol className="mt-12 space-y-16 lg:mt-16 lg:space-y-20">
-          {moments.map((moment, index) => (
-            <li
-              key={moment.title}
-              className="grid items-center gap-8 lg:grid-cols-2 lg:gap-14"
-            >
-              <div className={index % 2 === 1 ? "lg:order-2" : undefined}>
-                <h3 className="flex items-start gap-3 font-display-wide text-[clamp(1.6rem,2.6vw,2.25rem)] font-semibold leading-[1.05] text-fg">
-                  <span
-                    aria-hidden="true"
-                    className={`grid size-[1.05em] shrink-0 place-items-center rounded-full ${
-                      moment.live ? "bg-live-bright text-live-fg" : "bg-fg text-base"
-                    }`}
-                  >
-                    <span className="font-display text-sm font-semibold">{index + 1}</span>
-                  </span>
-                  <span>
-                    <span className="sr-only">{moment.title}: </span>
-                    {moment.headline}
-                  </span>
-                </h3>
-                <p className="mt-3 max-w-[46ch] text-[15px] leading-[1.6] text-fg-2">{moment.body}</p>
-                {moment.example ? (
-                  <figure className="mt-5 max-w-[46ch] rounded-lg border border-line bg-plate p-4">
-                    <figcaption className="text-sm text-fg">
-                      <span className="sr-only">Example: the note </span>“{moment.example.note}”
-                    </figcaption>
-                    <dl className="mt-3 space-y-1.5 border-t border-line pt-3 text-sm">
-                      {moment.example.matches.map(([phrase, field, value]) => (
-                        <div key={phrase} className="flex flex-wrap gap-x-2">
-                          <dt className="font-semibold text-live">{phrase}</dt>
-                          <dd className="text-fg-2">
-                            <span aria-hidden="true">→ </span>
-                            {field}: <span className="font-semibold text-fg">{value}</span>
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                  </figure>
-                ) : null}
-                <ul className="mt-5 space-y-2 border-t border-line pt-5">
-                  {moment.points.map((point) => (
-                    <li key={point} className="flex gap-3 text-sm text-fg">
-                      <span
-                        aria-hidden="true"
-                        className={`mt-2 size-1.5 shrink-0 rounded-full ${moment.live ? "bg-live-bright" : "bg-fg"}`}
-                      />
-                      {point}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div
-                className={`relative rounded-xl p-3 sm:p-5 lg:p-6 ${
-                  moment.live ? "bg-live-soft" : "bg-well"
-                } ${index % 2 === 1 ? "lg:order-1" : ""}`}
+    <>
+      <section
+        id="how"
+        aria-labelledby="how-heading"
+        className="mx-auto max-w-[1280px] px-5 py-16 sm:px-8 lg:px-12 lg:py-24"
+      >
+        <h2
+          id="how-heading"
+          className="landing-title text-[2.625rem] leading-[1.05] lg:text-[3.75rem]"
+        >
+          A quick note now. <em>A closer look later.</em>
+        </h2>
+        <div className="mt-9 grid gap-12 md:grid-cols-2 md:gap-10 lg:mt-14 lg:gap-20">
+          <div className="flex flex-col">
+            <h3 className="flex items-center gap-3 font-display text-2xl font-semibold lg:text-[1.75rem]">
+              <span
+                aria-hidden="true"
+                className="grid size-8 shrink-0 place-items-center rounded-full bg-live-bright text-[16px] text-live-fg"
               >
-                <BrowserScreen
-                  src={moment.screen.src}
-                  title={moment.screen.title}
-                  alt={moment.screen.alt}
-                  sizes="(min-width: 1280px) 560px, (min-width: 1024px) 45vw, 92vw"
-                />
-              </div>
-            </li>
-          ))}
-        </ol>
-      </div>
-    </section>
+                1
+              </span>
+              Capture during the lesson
+            </h3>
+            <p className="mt-4 mb-7 max-w-[48ch] text-[17px] leading-relaxed text-fg-2">
+              Type <strong className="text-fg">@</strong> to pick a student and
+              jot down what you noticed. Add a tag like{" "}
+              <strong className="text-fg">#math</strong> or take a photo of the
+              work. Tap Capture to start a draft and get back to teaching.
+            </p>
+            <Image
+              src="/landing/capture-composer.webp"
+              unoptimized
+              width={904}
+              height={656}
+              alt="The teacher writes “@nina solved the subtraction problem independently #math” in the capture box."
+              className="mt-auto h-auto w-full rounded-3xl shadow-lift"
+            />
+          </div>
+          <div className="flex flex-col">
+            <h3 className="flex items-center gap-3 font-display text-2xl font-semibold lg:text-[1.75rem]">
+              <span
+                aria-hidden="true"
+                className="grid size-8 shrink-0 place-items-center rounded-full bg-fg text-[16px] text-base"
+              >
+                2
+              </span>
+              Review before saving
+            </h3>
+            <p className="mt-4 mb-7 max-w-[48ch] text-[17px] leading-relaxed text-fg-2">
+              ClassTrace suggests a topic and how the student did. Check the
+              student, date and wording. Here, Nina’s teacher changes
+              “independently” to “without a prompt” before choosing{" "}
+              <strong className="text-fg">Approve and save</strong>.
+            </p>
+            <picture className="mt-auto block">
+              <source
+                media="(max-width: 639px)"
+                srcSet="/landing/mobile-review.webp"
+                width={860}
+                height={1080}
+              />
+              <Image
+                src="/landing/review-draft.webp"
+                unoptimized
+                width={1280}
+                height={876}
+                alt="Nina’s draft suggests an academic check-in about subtraction and marks her work as independent."
+                className="h-auto w-full rounded-3xl shadow-lift"
+              />
+            </picture>
+          </div>
+        </div>
+      </section>
+      <section aria-labelledby="timeline-heading" className="bg-fg text-base">
+        <div className="mx-auto grid max-w-[1280px] items-center gap-10 px-5 py-14 sm:px-8 md:grid-cols-2 lg:gap-24 lg:px-12 lg:py-24">
+          <div>
+            <h2
+              id="timeline-heading"
+              className="landing-title text-[2.625rem] leading-[1.05] lg:text-[3.5rem]"
+            >
+              Nina’s timeline, <em className="block">week by week.</em>
+            </h2>
+            <p className="mt-5 max-w-[46ch] text-[17px] leading-relaxed text-well">
+              Each approved note or photo joins that student’s timeline. Look
+              back at Nina’s subtraction work and you can trace the support she
+              needed across three lessons.
+            </p>
+            <ol className="mt-8 divide-y divide-base/20 border-y border-base/20">
+              {observations.map(([date, note]) => (
+                <li
+                  key={date}
+                  className="grid grid-cols-[4rem_1fr] gap-3 py-4 lg:grid-cols-[5rem_1fr]"
+                >
+                  <span className="pt-0.5 text-sm font-semibold text-night-fg-2">
+                    {date}
+                  </span>
+                  <q className="leading-relaxed lg:text-lg">{note}</q>
+                </li>
+              ))}
+            </ol>
+          </div>
+          <picture>
+            <source
+              media="(max-width: 639px), (min-width: 768px) and (max-width: 1023px)"
+              srcSet="/landing/mobile-trace.webp"
+              width={960}
+              height={1366}
+            />
+            <Image
+              src="/landing/student-trace.webp"
+              width={1600}
+              height={1560}
+              unoptimized
+              className="h-auto w-full rounded-xl"
+              alt="Nina’s timeline includes the approved note from December 14 and controls to search, filter, print a report or export CSV."
+            />
+          </picture>
+        </div>
+      </section>
+    </>
   );
 }

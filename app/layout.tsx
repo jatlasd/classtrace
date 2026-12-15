@@ -9,7 +9,7 @@ const grotesk = Bricolage_Grotesque({
 });
 
 const description =
-  "Write one sentence about one student. Review it when you have a minute. Ask your evidence questions later.";
+  "ClassTrace helps teachers capture classroom observations, review their notes and bring a clear record of student progress to meetings.";
 
 export const metadata: Metadata = {
   title: "ClassTrace",
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     siteName: "ClassTrace",
     title: "ClassTrace",
     description,
-    images: [{ url: "/demo/overview-title.jpg", width: 1920, height: 1080 }],
+    images: [{ url: "/demo/subtraction.jpg", width: 1920, height: 1080 }],
   },
   twitter: { card: "summary_large_image" },
 };

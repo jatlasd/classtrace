@@ -24,6 +24,8 @@ vi.mock("@clerk/nextjs", () => ({
   ),
 }));
 
+vi.mock("next/font/google", () => ({ Newsreader: () => ({ variable: "newsreader" }) }));
+
 import Home, { metadata as homeMetadata } from "@/app/page";
 import SignUpPage, {
   metadata as signUpMetadata,
@@ -109,7 +111,7 @@ describe("invitation-only access", () => {
     expect(screen.queryByTestId("clerk-sign-up")).toBeNull();
     expect(
       screen
-        .getByRole("link", { name: "Watch the 80-second overview" })
+        .getByRole("link", { name: "Watch the ClassTrace overview" })
         .getAttribute("href"),
     ).toBe(routes.demo);
     expect(

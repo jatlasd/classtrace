@@ -107,6 +107,13 @@
 }
 
 @layer utilities {
+  .landing-title {
+    font-family: var(--font-newsreader), Georgia, serif;
+    font-variation-settings: "opsz" 62;
+    font-weight: 500;
+    letter-spacing: -0.03em;
+    word-spacing: 0.04em;
+  }
   .font-display {
     font-family: var(--font-grotesk), ui-sans-serif, system-ui, sans-serif;
     font-variation-settings: "opsz" 96, "wdth" 100;
@@ -219,12 +226,6 @@
       linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px),
       linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px);
     background-size: auto, auto, 56px 56px, 56px 56px;
-  }
-  .screen-shadow {
-    box-shadow:
-      0 0 0 1px rgb(43 33 64 / 0.08),
-      0 40px 80px -24px rgb(21 16 29 / 0.45),
-      0 16px 32px -16px rgb(21 16 29 / 0.3);
   }
   .grain {
     background-image:

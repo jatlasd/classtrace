@@ -1,52 +1,120 @@
 import Link from "next/link";
+import { Plus } from "lucide-react";
 import { routes } from "@/lib/routes";
 
-const boundaries = [
-  ["One student per saved record.", "Zero- or multi-student captures cannot be saved."],
-  ["You approve every record.", "Parsing suggests. It never saves on its own."],
-  ["No generative AI.", "Deterministic rules only. Your notes never go to a model."],
-  ["Raw notes are not stored.", "Only the Evidence note you approve, and one validated photo."],
-  ["Drafts clear at midnight.", "Until you approve them, drafts stay on this device."],
-  ["One teacher, one workspace.", "No district view, no admin dashboard, no surveillance."],
-] as const;
+const questions = [
+  [
+    "Who is ClassTrace for?",
+    "ClassTrace is for teachers who need specific examples of student work over time. That includes special education teachers, interventionists and case managers preparing for progress meetings.",
+  ],
+  [
+    "Can I capture just a photo?",
+    "Yes. Take a photo or choose one from your library. You can save one photo, a note or both after confirming the student and reviewing the draft.",
+  ],
+  [
+    "What happens to unfinished drafts?",
+    "Drafts stay in the browser tab where you captured them. Review them before closing the tab. Any remaining drafts expire at midnight on your device.",
+  ],
+  [
+    "Can I use ClassTrace at my school?",
+    "Check your school’s policies before entering student information in the invitation-only beta. Keep official records in your school’s required system.",
+  ],
+];
 
 export function LandingBoundaries() {
   return (
-    <section id="boundaries" aria-labelledby="boundaries-heading" className="scroll-mt-16 bg-base">
-      <div className="mx-auto max-w-[1280px] px-4 py-16 md:px-6 lg:px-8 lg:py-24">
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-end lg:gap-16">
-          <div>
-            <h2
-              id="boundaries-heading"
-              className="font-display-wide text-[clamp(2.25rem,4.5vw,4rem)] font-semibold leading-[0.95] text-fg"
-            >
-              Small on purpose.
-            </h2>
-          </div>
-          <div className="max-w-md lg:justify-self-end">
-            <p className="text-[16px] leading-relaxed text-fg-2">
-              ClassTrace is an evidence inbox, not a notebook, gradebook, SIS,
-              or IEP writer. These limits are deliberate.
-            </p>
-            <div className="mt-4 flex flex-wrap gap-x-5">
-              <Link href={routes.privacy} className="label inline-flex min-h-11 items-center text-fg underline decoration-line-2 underline-offset-4 hover:decoration-fg">
-                Privacy
-              </Link>
-              <Link href={routes.terms} className="label inline-flex min-h-11 items-center text-fg underline decoration-line-2 underline-offset-4 hover:decoration-fg">
-                Beta terms
-              </Link>
+    <>
+      <section
+        id="boundaries"
+        aria-labelledby="privacy-heading"
+        className="bg-well"
+      >
+        <div className="mx-auto max-w-[1280px] px-5 py-14 sm:px-8 lg:px-12 lg:py-20">
+          <h2
+            id="privacy-heading"
+            className="landing-title text-[2.625rem] leading-[1.05] lg:text-[3.375rem]"
+          >
+            You decide what <em>goes on record.</em>
+          </h2>
+          <div className="mt-8 grid gap-7 border-t border-line-2 pt-7 md:grid-cols-3 lg:gap-14">
+            <div>
+              <h3 className="font-display text-xl font-semibold lg:text-2xl">
+                Your words stay yours
+              </h3>
+              <p className="mt-2 leading-relaxed text-fg-2">
+                You approve every record for one student. ClassTrace saves your
+                note exactly as approved and keeps no separate copy of the
+                original text.
+              </p>
+            </div>
+            <div>
+              <h3 className="font-display text-xl font-semibold lg:text-2xl">
+                No generative AI
+              </h3>
+              <p className="mt-2 leading-relaxed text-fg-2">
+                Fixed rules recognize words and tags to suggest how to file a
+                draft. You can change those suggestions. Your notes and photos
+                stay out of language models.
+              </p>
+            </div>
+            <div>
+              <h3 className="font-display text-xl font-semibold lg:text-2xl">
+                One teacher, one workspace
+              </h3>
+              <p className="mt-2 leading-relaxed text-fg-2">
+                Your roster and evidence stay in your own teacher workspace.
+                Other teachers can’t browse your students or read their records.
+              </p>
             </div>
           </div>
         </div>
-        <dl className="mt-10 grid gap-3 sm:grid-cols-2 lg:mt-12 lg:grid-cols-3">
-          {boundaries.map(([term, detail]) => (
-            <div key={term} className="rounded-xl border border-line bg-plate p-5">
-              <dt className="font-display text-[1.25rem] font-semibold leading-tight text-fg">{term}</dt>
-              <dd className="mt-1.5 text-sm leading-relaxed text-fg-2">{detail}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-    </section>
+      </section>
+      <section
+        id="questions"
+        aria-labelledby="questions-heading"
+        className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-12"
+      >
+        <div className="grid gap-8 py-14 md:grid-cols-[2fr_3fr] md:py-20 lg:gap-20 lg:py-24">
+          <div>
+            <h2
+              id="questions-heading"
+              className="landing-title text-[2.625rem] leading-[1.05] lg:text-[3.375rem]"
+            >
+              Common questions
+            </h2>
+            <p className="mt-3 flex gap-6 font-medium">
+              <Link
+                className="focus-ring inline-flex min-h-11 items-center underline underline-offset-4"
+                href={routes.privacy}
+              >
+                Privacy
+              </Link>
+              <Link
+                className="focus-ring inline-flex min-h-11 items-center underline underline-offset-4"
+                href={routes.terms}
+              >
+                Beta terms
+              </Link>
+            </p>
+          </div>
+          <div className="divide-y divide-line-2 border-b border-line-2">
+            {questions.map(([question, answer]) => (
+              <details key={question} className="group">
+                <summary className="focus-ring flex cursor-pointer list-none items-center justify-between gap-4 rounded-sm py-5 text-lg font-semibold hover:text-fg-2 lg:text-xl [&::-webkit-details-marker]:hidden">
+                  {question}
+                  <Plus
+                    aria-hidden="true"
+                    className="size-5 shrink-0 transition-transform group-open:rotate-45"
+                  />
+                </summary>
+                <p className="max-w-[60ch] pb-6 leading-relaxed text-fg-2">
+                  {answer}
+                </p>
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
+    </>
   );
 }

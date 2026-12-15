@@ -4,7 +4,7 @@ import { LandingHeader } from "@/components/landing/landing-header";
 import { SiteFooter } from "@/components/layout/site-footer";
 
 const description =
-  "An 80-second overview of ClassTrace: write one sentence about one student, approve the record, and find the evidence when the meeting comes.";
+  "Watch how a teacher captures Nina’s subtraction work, reviews the note and brings three observations to a meeting.";
 
 export const metadata: Metadata = {
   title: "ClassTrace overview",
@@ -12,19 +12,22 @@ export const metadata: Metadata = {
   openGraph: {
     title: "ClassTrace overview",
     description,
-    images: [{ url: "/demo/overview-title.jpg", width: 1920, height: 1080 }],
+    images: [{ url: "/demo/subtraction.jpg", width: 1920, height: 1080 }],
   },
 };
 
 const transcript = [
-  "ClassTrace. Write one sentence about one student. Review it when you have a minute. Ask your evidence questions later.",
-  "Start with the next thing you notice. Mention the student and say what happened in your own words. Add a tag or two if you like. Then press Capture.",
-  "From that one sentence, ClassTrace suggests the student, the topic, and how it went. All from plain, predictable rules. Your words become the Evidence note, and the details become how it’s filed, and it lands as a draft.",
-  "Look it over and fix anything that’s off. Nothing saves until you say so. Only then does it become permanent.",
-  "One sentence at a time, the evidence adds up. For every student, week after week.",
-  "When a question comes up, ask it. “Show me evidence for Jeremy tagged math.” It answers with the exact records that match. And there’s today’s note, right at the top.",
-  "The lines we hold. You approve every record. One teacher, one workspace. No generative AI.",
-  "Write one sentence. Keep the whole story.",
+  "Nina got this problem right last week, too. The difference? Today, you didn't have to give her a single prompt.",
+  "That's the part you want to remember. And you've got a whole class waiting.",
+  "In ClassTrace, mention Nina, jot down what you noticed, and tap Capture. Then get back to teaching.",
+  "When you have a minute, open your drafts. They're temporary. They stay in this browser and expire at midnight.",
+  "ClassTrace uses simple rules to suggest how to file each observation. There's no generative AI.",
+  "Check the student. Make the wording as precise as you like. When you hit Save, the note you approved goes into Nina's record, in your own teacher workspace.",
+  "A few weeks later, you're getting ready for a meeting. Someone asks, “How much help does Nina need with subtraction?”",
+  "In Explore, choose Nina. Set the topic to subtraction, then update the results. There’s the day you walked her through it. Then, just one reminder. And here’s the day she did it on her own.",
+  "You can print those examples together, and bring them to the table.",
+  "The answer on the page was the same. What changed was how she got there.",
+  "ClassTrace.",
 ];
 
 export default function DemoPage() {
@@ -37,7 +40,11 @@ export default function DemoPage() {
         Skip to main content
       </a>
       <LandingHeader />
-      <main id="main-content" tabIndex={-1} className="night-field flex-1 text-night-fg outline-none">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="night-field flex-1 text-night-fg outline-none"
+      >
         <div className="mx-auto max-w-[1280px] px-4 pb-16 pt-10 md:px-6 lg:px-8 lg:pb-24 lg:pt-12">
           <div className="mx-auto w-[min(100%,70rem,max(24rem,calc((100svh_-_20rem)*16/9)))]">
             <header className="text-center">
@@ -45,13 +52,13 @@ export default function DemoPage() {
                 Meet ClassTrace.
               </h1>
               <p className="mx-auto mt-4 max-w-[56ch] text-balance text-[16px] leading-[1.6] text-night-fg-2 sm:text-[17px]">
-                An 80-second look at how one quick note becomes evidence you’ve
-                approved, organized by student and ready when you need it.
+                Watch how one teacher documents the difference between solving a
+                problem with help and solving it independently.
               </p>
             </header>
 
             <div className="mt-8 lg:mt-10">
-              <OverviewPlayer />
+              <OverviewPlayer showChapters />
             </div>
 
             <details className="mt-12 border-t border-white/10 pt-6">

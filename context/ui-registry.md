@@ -23,12 +23,12 @@ Source: `app/globals.css`
 | On-live text | `live-fg` | Dark ink on bright amber |
 | Provisional wash | `live-soft` | Mention, changed state, focus halo |
 | Invalid/destructive | `danger`, `danger-soft` | Errors and permanent deletion |
-| Strong elevation | `shadow-lift` | Overlays, menus, mobile sheet |
+| Strong elevation | `shadow-lift` | Overlays, menus, mobile sheet, landing screenshots |
 | Field | `.field` | Well input, 44px mobile / 40px desktop, live focus halo |
 | Label | `.label` | 13px/18px semibold sentence-case context |
 | Evidence trace | `.trace`, `.trace-node` | Vertical rule and ink node; `data-live` supports amber |
 | Atmospheric field | `.grain` | Pale radial Live Soft / Well treatment on auth and acknowledgement pages |
-| Night field | `.night-field` | Landing-only Night band with faint grid and amber/violet glow |
+| Night field | `.night-field` | Overview page Night band with faint grid and amber/violet glow |
 
 The compatibility Tailwind roles (`background`, `card`, `primary`, and so on)
 map back to these tokens. New UI should prefer the redesign's semantic names
@@ -42,7 +42,8 @@ Sources: `app/layout.tsx`, `app/globals.css`
 |---|---|
 | Loaded family | Bricolage Grotesque with `opsz` and `wdth` axes |
 | Product display | `font-display`; optical size 96, `-0.03em` tracking |
-| Landing statement | `font-display-wide`; optical size 96, `-0.045em` tracking |
+| Overview statement | `font-display-wide`; optical size 96, `-0.045em` tracking |
+| Home page headline | `.landing-title`; Newsreader, optical size 62, weight 500, `-0.03em` tracking |
 | Compressed display | `font-display-narrow`; width 80, `-0.02em` tracking |
 | Body/evidence | 15–17px, usually 1.5–1.6 line height |
 | Label/context | `.label`; 13px, semibold |
@@ -110,8 +111,8 @@ announce result counts, and navigate directly to the selected timeline.
 - App pages use `px-4 sm:px-6 lg:px-8`; page padding is normally `py-8 lg:py-12`.
   Feed is slightly tighter at `py-5 sm:py-8 lg:py-10`.
 - Timeline and report use `max-w-[880px]`; Explore and Students use
-  `max-w-[1100px]`; desktop Feed, navigation and landing use `max-w-[1240px]`.
-- `shadow-lift` is reserved for true overlays, suggestion menus and the mobile
+  `max-w-[1100px]`; desktop Feed and navigation use `max-w-[1240px]`.
+- `shadow-lift` is used for landing screenshots, overlays, menus and the mobile
   sheet. Do not nest lifted surfaces.
 
 Use the content-specific pattern already implemented: Plate for active or
@@ -396,43 +397,28 @@ Files: `components/students/student-timeline-page.tsx`,
 
 ## Landing page
 
-Files: `app/page.tsx`, `components/landing/*`,
+Files: `app/page.tsx`, `components/landing/*`, `components/demo/overview-player.tsx`,
 `components/layout/site-footer.tsx`
 
-- Night header with the inverse lockup, in-page anchors, a quiet Sign in, and a
-  Live Bright invited sign-up. Sticky from `md`; below `md` the anchors wrap to
-  a second ruled row instead of hiding.
-- `1280px` composition; sections use 64px rhythm, 96px at `lg`.
-- Hero: `.night-field` band, Wide Display statement with "one
-  student." in Live Bright, the overview video as the Live Bright primary
-  action and invited sign-up as the outline action, then a `BrowserScreen`
-  student page with a
-  `PhoneScreen` capture overlapping it and straddling into Base.
-- Built-in rules: four checked rules in a ruled grid (one-up, two-up at `sm`,
-  four-up at `lg`) with no visible header. They are guarantees, not metrics; do
-  not restyle them as large numerals.
-- Capture / Review / Report: alternating two-column rows, each with a real
-  screenshot on a Live Soft (provisional) or Well (saved) panel. The step
-  number sits inside the heading, colored Live Bright (draft) or Ink (saved). Review shows
-  one parse example whose mappings are tested against the real parser.
-  Screenshots use `placeholder="blur"` with inline `blurDataURL`s; regenerate
-  them when a screenshot changes.
-- Explore: Night band, headline and a ruled Who/What/When/How list beside a
-  screenshot of a filled-in Explore question.
-- Phone use: Live Soft band with two slightly rotated phone screenshots.
-- Boundaries: headline row, then a 3-column grid of Plate tiles.
-- Invitation: full Live Bright band with a Night primary action.
-- Footer is a quiet Line rule with beta identity and trust/access links.
-
-Screenshots live in `public/landing/` and are captured from the local demo
-workspace. Replace them when the app UI changes; never mock a capability, use
-real student names, or add classroom decoration or orchestrated motion.
+- Base header with the shared lockup, Sign in and an Ink invited sign-up.
+  Section links appear from 900px. The overview and public 404 share the header.
+- Centered 1280px composition. Newsreader headlines are scoped to the home page.
+  The hero pairs a classroom illustration with a play button that starts the
+  inline overview directly below it. A second link jumps to How it works.
+- The same fictional example follows Nina from Capture through Review and her
+  timeline to Explore, where a student and topic filter yield three records.
+  Show the steps without requiring interaction. Use current product screens
+  in `public/landing/`, including phone views and a linked sample report.
+- Teacher approval, rule-based suggestions and workspace boundaries are visible
+  before the FAQ. Native disclosures cover common questions, with privacy and
+  beta terms linked alongside. The Ink band explains invitations and sign-in.
+- The shared footer includes trust, support and access links.
 
 ## Overview page
 
 Files: `app/demo/page.tsx`, `components/demo/overview-player.tsx`
 
-- Public `/demo` page linked from the landing hero. Reuses the landing header,
+- Public `/demo` page linked beside the inline player. Reuses the landing header,
   skip link, and footer; `main` is one `.night-field` band.
 - Centered header: Wide Display "Meet ClassTrace." and a one-sentence summary.
   Keep it centered so it never reads as a shifted copy of the left-aligned
@@ -440,11 +426,10 @@ Files: `app/demo/page.tsx`, `components/demo/overview-player.tsx`
   button above the fold
   (`min(100%, 70rem, max(24rem, (100svh − 20rem) × 16/9))`); very short
   viewports keep a 24rem minimum and scroll instead.
-- The poster is the video's own title card (`public/demo/overview-title.jpg`,
-  also the Open Graph image) behind a Live Bright "Watch the overview" button.
-  Nothing loads from YouTube until a play control is pressed; the frame then
-  swaps in a `youtube-nocookie.com` iframe, scrolls it into view, and moves
-  focus to it. Never autoplay on page load.
+- Both players use the title card (`public/demo/subtraction.jpg`, also the Open
+  Graph image) and a Live Bright play button. The self-hosted MP4 has native
+  controls, English WebVTT captions and `preload="none"`. Play scrolls the video
+  into view and moves focus to it. Never autoplay on page load.
 - Chapters: six real frames from the video (`public/demo/chapters/`) in a
   two/three/six-column grid. Each starts the video at a sentence boundary.
   Descriptions paraphrase the narration; do not add claims the video does not

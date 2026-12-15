@@ -148,7 +148,7 @@ contrast.
 
 ## Typography
 
-Bricolage Grotesque is the sole loaded user-facing family. `app/layout.tsx`
+Bricolage Grotesque is the application typeface. `app/layout.tsx`
 loads its optical-size and width axes as `--font-grotesk`; the sans, display, and
 current compact metadata aliases all resolve to it.
 
@@ -156,7 +156,7 @@ current compact metadata aliases all resolve to it.
   tracking. Use for product headings, student names, and strong operational
   identity.
 - **Wide display** (`font-display-wide`): optical size 96 with tighter
-  `-0.045em` tracking. Use for the landing page's large statements.
+  `-0.045em` tracking. Use for the overview page’s large statements.
 - **Narrow display** (`font-display-narrow`): width axis 80. Reserve for a
   deliberately compressed display moment.
 - **Body**: normally 15–17px with approximately 1.5–1.6 leading. Evidence notes
@@ -195,11 +195,11 @@ Content widths are intentionally focused:
 - Capture/feed: `1240px` at desktop, `44rem` when stacked.
 - Student timeline and report: `880px`.
 - Explore and Students: `1100px`.
-- App header and landing compositions: `1240px`.
+- App header: `1240px`. Landing compositions: `1280px`.
 
 Route padding is generally 16px on mobile, 24px at `sm`, and 32px at `lg`.
 Authenticated sections typically use 32–48px vertical page padding. Landing
-sections use 80px, increasing to 112px at `lg`. Mobile content stacks; controls
+sections use 40–64px on phones and 80–112px at `lg`. Mobile content stacks; controls
 wrap and retain reachable actions rather than creating horizontal scroll.
 
 ## Surfaces, elevation, and shape
@@ -214,7 +214,7 @@ The redesign uses three related layers:
   pages for controls and secondary grouping.
 
 `shadow-lift` is stronger and reserved for overlays, suggestion menus, the
-mobile sheet. Do not stack lifted plates or make
+mobile sheet and landing page screenshots. Do not stack lifted plates or make
 every list row float.
 
 The current system is not governed by a universal “ledger only” or “no cards”
@@ -320,19 +320,15 @@ trace decoration.
 
 ### Landing page
 
-The landing page is the one bolder public surface. It alternates Night
-(`--color-night`, a near-black Ink) bands with Base and Live Soft, and closes on
-a full Live Bright band. Its sequence is: hero, four built-in rules,
-Capture/Review/Report, Explore, phone use, product boundaries, and invitation.
+The home page pairs a classroom illustration with an observation about one
+student. Newsreader, loaded only on this route, gives the headlines an editorial
+voice. Bricolage remains the face for the brand, controls, body and product UI.
 
-The page is sold with real app screenshots captured from the local demo
-workspace (`public/landing/*.webp`), shown in `BrowserScreen` and `PhoneScreen`
-frames from `components/landing/landing-screens.tsx`. `.night-field` adds a
-faint grid and amber/violet glow to Night bands. Keep the type and spacing
-tight: section headlines stop at about 4rem, sections use 64–96px vertical
-rhythm, and corners stay at 8–12px apart from phone frames. Screenshots must
-show real behavior with canonical demo names; never mock a capability. Do not
-add decorative classroom imagery or the retired mint accent.
+The Base opening leads to a click-to-play classroom story on Well. Keep
+Capture and Review visible together, then show the same student’s timeline on
+Ink. Explore and a sample report connect the observations to a meeting. Use
+screenshots from the current application with fictional demo students.
+Explain teacher approval and privacy before the FAQ and Ink sign-in band.
 
 ## Shared controls and evidence content
 
@@ -368,7 +364,7 @@ add decorative classroom imagery or the retired mint accent.
 - The mobile sheet traps focus, closes from Escape/backdrop, restores trigger
   focus, and locks background scroll.
 - Motion is limited to state communication: focused surface changes, the
-  mobile-sheet entrance, compact icon rotation, and the landing capture caret.
+  mobile-sheet entrance and compact icon rotation.
   The global reduced-motion rule collapses animation and transition duration.
 
 ## Anti-slop constraints

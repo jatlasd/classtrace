@@ -46,7 +46,7 @@ describe("buildContentSecurityPolicy", () => {
         "style-src 'self' 'unsafe-inline'",
         "script-src 'self' 'unsafe-inline' https://clerk.classtrace.example https://challenges.cloudflare.com https://*.protect.clerk.com",
         "connect-src 'self' https://clerk.classtrace.example https://*.protect.clerk.com:* https://clerk-telemetry.com https://ingest.example.test",
-        "frame-src 'self' https://www.youtube-nocookie.com https://challenges.cloudflare.com https://*.protect.clerk.com",
+        "frame-src 'self' https://challenges.cloudflare.com https://*.protect.clerk.com",
         "worker-src 'self' blob:",
       ].join("; "),
     );
@@ -114,7 +114,7 @@ describe("CSP with real Clerk middleware", () => {
           "form-action 'self'",
           "connect-src 'self' https://clerk.classtrace.example https://*.protect.clerk.com:* https://clerk-telemetry.com https://ingest.example.test",
           "img-src 'self' blob: data: https://img.clerk.com",
-          "frame-src 'self' https://www.youtube-nocookie.com https://challenges.cloudflare.com https://*.protect.clerk.com",
+          "frame-src 'self' https://challenges.cloudflare.com https://*.protect.clerk.com",
           "worker-src 'self' blob:",
         ]),
       );
