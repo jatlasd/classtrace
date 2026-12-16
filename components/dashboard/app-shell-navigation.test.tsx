@@ -205,6 +205,19 @@ describe("AppShellNavigation", () => {
     expect(document.body.style.overflow).toBe("");
   });
 
+  it("dismisses student results before closing the navigation menu", () => {
+    renderNavigation();
+    fireEvent.click(screen.getByRole("button", { name: "Open navigation menu" }));
+    const input = within(screen.getByRole("dialog")).getByRole("combobox");
+    fireEvent.change(input, { target: { value: "mary" } });
+    expect(screen.getByRole("option", { name: /Mary/ })).toBeTruthy();
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("closes the drawer from the backdrop and exposes trust links", () => {
     renderNavigation();
 

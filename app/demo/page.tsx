@@ -1,3 +1,4 @@
+import { auth } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 import { OverviewPlayer } from "@/components/demo/overview-player";
 import { LandingHeader } from "@/components/landing/landing-header";
@@ -30,7 +31,9 @@ const transcript = [
   "ClassTrace.",
 ];
 
-export default function DemoPage() {
+export default async function DemoPage() {
+  const { userId } = await auth();
+
   return (
     <div className="relative flex min-h-dvh flex-col bg-base">
       <a
@@ -39,7 +42,7 @@ export default function DemoPage() {
       >
         Skip to main content
       </a>
-      <LandingHeader />
+      <LandingHeader signedIn={Boolean(userId)} />
       <main
         id="main-content"
         tabIndex={-1}
@@ -74,7 +77,7 @@ export default function DemoPage() {
           </div>
         </div>
       </main>
-      <SiteFooter showAccessLinks />
+      <SiteFooter showAccessLinks signedIn={Boolean(userId)} />
     </div>
   );
 }

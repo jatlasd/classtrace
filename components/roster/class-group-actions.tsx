@@ -2,10 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { Archive, Pencil } from "lucide-react";
-import { type FormEvent, useState, useTransition } from "react";
+import { type FormEvent, useRef, useState, useTransition } from "react";
 import { archiveClassGroup, renameClassGroup } from "@/actions/classes";
 import { ROSTER_INPUT_CLASS_NAME } from "@/components/roster/form-styles";
 import { RosterFormMessage } from "@/components/roster/roster-form-message";
+import { ConfirmationPanel } from "@/components/ui/confirmation-panel";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/lib/routes";
 
@@ -18,6 +19,8 @@ export function ClassGroupActions({
   classGroupId,
   className,
 }: ClassGroupActionsProps) {
+  const archiveRef = useRef<HTMLButtonElement>(null);
+  const renameRef = useRef<HTMLButtonElement>(null);
   const router = useRouter();
   const [isEditing, setIsEditing] = useState(false);
   const [isConfirmingArchive, setIsConfirmingArchive] = useState(false);
@@ -64,10 +67,13 @@ export function ClassGroupActions({
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
-          variant="ghost"
-          size="sm"
-          className="-ml-2 text-fg-2"
+          variant="outline"
+          className="rounded-full"
+          disabled={isPending}
+          ref={renameRef}
+          aria-expanded={isEditing}
           onClick={() => {
+            setName(className);
             setIsEditing((current) => !current);
             setIsConfirmingArchive(false);
             setError("");
@@ -78,9 +84,11 @@ export function ClassGroupActions({
         </Button>
         <Button
           type="button"
-          variant="ghost"
-          size="sm"
-          className="-ml-2 text-fg-2"
+          variant="outline"
+          className="rounded-full"
+          disabled={isPending}
+          ref={archiveRef}
+          aria-expanded={isConfirmingArchive}
           onClick={() => {
             setIsConfirmingArchive((current) => !current);
             setIsEditing(false);
@@ -98,6 +106,7 @@ export function ClassGroupActions({
             Class name
           </label>
           <input
+            autoFocus
             id="rename-class"
             value={name}
             onChange={(event) => {
@@ -118,6 +127,7 @@ export function ClassGroupActions({
               size="sm"
               variant="ghost"
               onClick={() => {
+                renameRef.current?.focus();
                 setName(className);
                 setIsEditing(false);
                 setError("");
@@ -131,36 +141,20 @@ export function ClassGroupActions({
       ) : null}
 
       {isConfirmingArchive ? (
-        <div className="space-y-2 border-t border-line pt-3">
-          <p className="text-xs leading-relaxed text-fg-2">
-            Archive this class? Empty classes can be archived. Classes with active students
-            need those students moved first.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={handleArchive}
-              disabled={isPending}
-              autoFocus
-            >
-              {isPending ? "Archiving…" : "Archive class"}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setIsConfirmingArchive(false);
-                setError("");
-              }}
-              disabled={isPending}
-            >
-              Cancel
-            </Button>
-          </div>
-        </div>
+        <ConfirmationPanel
+          ariaLabel="Archive class?"
+          description={`Archive ${className}? Move any active students to another class first. You can restore an empty class from the archive.`}
+          confirmLabel="Archive class"
+          confirmAriaLabel="Confirm archive class"
+          pendingLabel="Archiving…"
+          className="[overflow-wrap:anywhere]"
+          disabled={isPending}
+          onConfirm={handleArchive}
+          onCancel={() => {
+            setIsConfirmingArchive(false);
+            archiveRef.current?.focus();
+          }}
+        />
       ) : null}
 
       <RosterFormMessage

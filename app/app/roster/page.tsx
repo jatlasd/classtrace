@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { ArrowRight, ChevronRight, PenLine, Plus } from "lucide-react";
+import { Archive, ArrowLeft, ArrowRight, ChevronDown, PenLine, Plus } from "lucide-react";
+import { MissingPage } from "@/components/errors/missing-page";
+import { StudentInitial } from "@/components/students/student-initial";
 import { RelativeDay } from "@/components/evidence/relative-day";
 import { ArchivedRosterStudentActions } from "@/components/roster/archived-roster-student-actions";
 import { ArchivedClassGroupActions } from "@/components/roster/archived-class-group-actions";
@@ -43,30 +45,22 @@ function getSingleParam(value: string | string[] | undefined): string | undefine
   return Array.isArray(value) ? value[0] : value;
 }
 
+export const metadata = { title: "Students | ClassTrace" };
+
 function classHref(classGroupId: string): string {
   return `${routes.roster}?classId=${classGroupId}`;
 }
 
-function archivedClassesHref(): string {
+function archiveHref(): string {
   return `${routes.roster}?view=archived`;
 }
 
-function SectionLabel({
-  title,
-  description,
-}: {
-  title: string;
-  description?: string;
-}) {
+function SectionLabel({ title, description }: { title: string; description?: string }) {
   return (
     <div>
-      <h2 className="font-display text-2xl font-semibold text-fg">
-        {title}
-      </h2>
+      <h2 className="font-display text-2xl font-semibold text-fg">{title}</h2>
       {description ? (
-        <p className="mt-1 max-w-prose text-sm leading-relaxed text-fg-2">
-          {description}
-        </p>
+        <p className="mt-1 max-w-prose text-sm leading-relaxed text-fg-2">{description}</p>
       ) : null}
     </div>
   );
@@ -84,9 +78,7 @@ function ArchivedStudentRow({
     metaParts.push(`ID ${student.schoolLocalId}`);
   }
   metaParts.push(
-    student.classGroupName
-      ? `Was in ${student.classGroupName}`
-      : "Needs active class"
+    student.classGroupName ? `Was in ${student.classGroupName}` : "Needs active class"
   );
 
   return (
@@ -96,7 +88,7 @@ function ArchivedStudentRow({
           <p className="break-words font-display text-lg font-semibold leading-tight text-fg-2 [overflow-wrap:anywhere]">
             {student.displayName}
           </p>
-          <p className="mt-0.5 break-words text-xs text-fg-3 [overflow-wrap:anywhere]">
+          <p className="mt-0.5 break-words text-[13px] text-fg-2 [overflow-wrap:anywhere]">
             {metaParts.join(" · ")}
           </p>
         </div>
@@ -104,9 +96,7 @@ function ArchivedStudentRow({
           studentId={student.id}
           studentDisplayName={student.displayName}
           activeClasses={activeClasses}
-          defaultClassGroupId={
-            student.hasActiveClass ? student.classGroupId : null
-          }
+          defaultClassGroupId={student.hasActiveClass ? student.classGroupId : null}
         />
       </div>
     </li>
@@ -119,168 +109,213 @@ function StudentsOverview({
   activeClasses,
   activeStudents,
   evidenceActivity,
-  hasArchivedClasses,
+  hasArchive,
 }: {
   activeClasses: ClassGroupDisplay[];
   activeStudents: RosterStudentDisplay[];
   evidenceActivity: Map<string, StudentEvidenceActivity>;
-  hasArchivedClasses: boolean;
+  hasArchive: boolean;
 }) {
+  const archiveLink = hasArchive ? (
+    <Link
+      href={archiveHref()}
+      className="focus-ring inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-medium text-fg-2 hover:underline"
+    >
+      <Archive aria-hidden className="size-4" />
+      View archive
+    </Link>
+  ) : null;
+
   if (activeClasses.length === 0) {
     return (
-      <section className="plate p-6 sm:p-8">
-        <h2 className="font-display text-3xl font-semibold text-fg">
-          Start with one class
-        </h2>
-        <p className="mt-2 max-w-prose text-[15px] leading-relaxed text-fg-2">
-          Name the class, add one student, and capture opens up. Classes only
-          organize your roster; capture itself is one box for everyone.
+      <section className="plate max-w-2xl p-5 sm:p-8">
+        <h2 className="font-display text-2xl font-semibold">Start with one class</h2>
+        <p className="mt-2 max-w-[52ch] text-[15px] leading-relaxed text-fg-2">
+          Give your class a name, then add students one at a time or paste a list. Use fictional
+          students only during the beta.
         </p>
-        <div className="mt-5 max-w-sm">
+        <div className="mt-5 max-w-md">
           <ClassGroupForm />
+          {archiveLink}
         </div>
       </section>
     );
   }
 
-  return (
-    <div className="space-y-12">
-      {activeClasses.map((classGroup) => {
-        const students = activeStudents.filter(
-          (student) =>
-            student.classGroupId === classGroup.id && student.hasActiveClass
-        );
+  const groups = activeClasses.map((group) => ({
+    ...group,
+    students: activeStudents.filter(
+      (student) => student.classGroupId === group.id && student.hasActiveClass
+    ),
+  }));
+  const index = (
+    <ul className="divide-y divide-line">
+      {groups.map(({ id, name, students }) => (
+        <li key={id}>
+          <a
+            href={`#class-${id}`}
+            className="focus-ring flex min-h-12 items-center justify-between gap-3 rounded-md py-2 text-[15px] font-medium hover:underline"
+          >
+            <span className="[overflow-wrap:anywhere]">{name}</span>
+            <span className="label tabular-nums text-fg-2">
+              {students.length}
+              <span className="sr-only"> students</span>
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
 
-        return (
-          <section key={classGroup.id} aria-labelledby={`class-${classGroup.id}`}>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-b border-line pb-3">
-              <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-                <h2
-                  id={`class-${classGroup.id}`}
-                  className="break-words font-display text-2xl font-semibold leading-tight text-fg [overflow-wrap:anywhere]"
-                >
-                  {classGroup.name}
-                </h2>
-                <span className="label text-fg-3">
-                  {students.length} {students.length === 1 ? "student" : "students"}
-                </span>
-              </div>
-              <Link
-                href={classHref(classGroup.id)}
-                className="inline-flex min-h-9 items-center gap-1 rounded-full text-sm font-semibold text-fg-2 underline decoration-line-2 underline-offset-4 outline-none transition-colors hover:text-fg hover:decoration-fg focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+  return (
+    <div className="grid items-start gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-12">
+      <nav
+        aria-label="Classes"
+        className="min-w-0 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:px-1"
+      >
+        <div className="hidden lg:block">
+          <h2 className="flex min-h-[46px] items-center border-b-2 border-fg pb-2 font-display text-2xl font-semibold">
+            Classes
+          </h2>
+          {index}
+        </div>
+        <div className="flex flex-wrap items-start justify-between gap-x-4 border-y border-line lg:block lg:border-b-0 lg:pt-2">
+          {groups.length > 1 ? (
+            <details className="group basis-full border-b border-line lg:hidden">
+              <summary className="focus-ring flex min-h-12 cursor-pointer list-none items-center justify-between rounded-md text-sm font-semibold">
+                Jump to class
+                <ChevronDown aria-hidden className="size-4 group-open:rotate-180" />
+              </summary>
+              {index}
+            </details>
+          ) : null}
+          <details className="group min-w-0 open:basis-full">
+            <summary className="focus-ring flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-md text-sm font-semibold">
+              <Plus aria-hidden className="size-4 group-open:rotate-45" />
+              New class
+            </summary>
+            <div className="max-w-sm pb-4">
+              <ClassGroupForm />
+            </div>
+          </details>
+          {archiveLink}
+        </div>
+        {activeStudents.length > 0 ? (
+          <p className="mt-3 text-[13px] leading-relaxed text-fg-2">
+            Last observation dates appear in bold after two weeks.
+          </p>
+        ) : null}
+      </nav>
+      <div className="min-w-0 space-y-9">
+        {groups.map(({ id, name, students }) => (
+          <section key={id} aria-labelledby={`class-${id}`}>
+            <div className="flex items-center justify-between gap-x-3 border-b-2 border-fg pb-2">
+              <h2
+                id={`class-${id}`}
+                tabIndex={-1}
+                className="scroll-mt-24 font-display text-2xl font-semibold leading-tight outline-none [overflow-wrap:anywhere]"
               >
-                Manage class
-                <ChevronRight className="size-4" aria-hidden="true" />
-              </Link>
+                {name}
+              </h2>
+              <Button
+                asChild
+                variant="ghost"
+                size="sm"
+                className="min-h-11 rounded-full px-1 lg:min-h-9"
+              >
+                <Link href={classHref(id)} aria-label={`Manage class ${name}`}>
+                  <span>
+                    Manage<span className="max-sm:hidden"> class</span>
+                  </span>{" "}
+                  <ArrowRight aria-hidden />
+                </Link>
+              </Button>
             </div>
             {students.length === 0 ? (
               <p className="mt-4 text-[15px] text-fg-2">
                 No students yet.{" "}
                 <Link
-                  href={classHref(classGroup.id)}
-                  className="font-semibold text-fg underline decoration-line-2 underline-offset-4 hover:decoration-fg"
+                  href={classHref(id)}
+                  className="focus-ring font-semibold text-fg underline underline-offset-4"
                 >
                   Add the first one
                 </Link>
-                .
               </p>
             ) : (
-              <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {students.map((student) => {
-                  const activity = evidenceActivity.get(student.id);
-                  const count = activity?.evidenceCount ?? 0;
-
-                  return (
-                    <li key={student.id}>
-                      <Link
-                        href={routes.student(student.id)}
-                        className="group flex min-h-[4.5rem] items-center justify-between gap-3 rounded-xl border border-line bg-plate px-4 py-3 outline-none transition-colors hover:border-line-2 hover:bg-well/50 focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
-                      >
-                        <span className="min-w-0">
-                          <span className="flex min-w-0 items-baseline gap-2">
-                            <span className="break-words font-display text-[1.15rem] font-semibold leading-tight text-fg [overflow-wrap:anywhere]">
+              <>
+                <div className="hidden grid-cols-[minmax(0,1fr)_9rem_8rem_1rem] gap-x-3 border-b border-line py-2 text-[13px] font-medium text-fg-2 sm:grid">
+                  <span>Student</span>
+                  <span>Saved observations</span>
+                  <span className="text-right">Last observation</span>
+                </div>
+                <ul className="divide-y divide-line">
+                  {students.map((student) => {
+                    const activity = evidenceActivity.get(student.id);
+                    const count = activity?.evidenceCount ?? 0;
+                    return (
+                      <li key={student.id}>
+                        <Link
+                          href={routes.student(student.id)}
+                          className="focus-ring group -mx-2 grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2 sm:gap-x-3 rounded-lg px-2 py-3 hover:bg-well sm:grid-cols-[auto_minmax(0,1fr)_9rem_8rem_auto]"
+                        >
+                          <span className="row-span-2 sm:row-span-1">
+                            <StudentInitial name={student.displayName} />
+                          </span>
+                          <span className="row-span-2 min-w-0 [overflow-wrap:anywhere] sm:row-span-1">
+                            <span className="block font-display text-xl font-semibold leading-tight">
                               {student.displayName}
                             </span>
-                            <span className="truncate text-xs text-fg-3">
+                            <span className="block text-[13px] text-fg-2">
                               @{student.mentionHandle}
                             </span>
                           </span>
-                          <span className="mt-1 block text-[13px] text-fg-2">
-                            {count === 0 ? (
-                              <span className="text-fg-3">No observations yet</span>
-                            ) : (
+                          <span className="max-w-36 text-right text-xs min-[375px]:max-sm:max-w-44 min-[375px]:max-sm:text-[13px] tabular-nums text-fg-2 sm:max-w-none sm:text-left sm:text-sm">
+                            {count}{" "}
+                            <span className="sm:sr-only">
+                              saved {count === 1 ? "observation" : "observations"}
+                            </span>
+                          </span>
+                          <span className="col-start-3 max-w-36 text-right text-xs min-[375px]:max-sm:max-w-44 min-[375px]:max-sm:text-[13px] text-fg-2 sm:col-auto sm:max-w-none sm:text-sm">
+                            {activity?.lastEvidenceDate ? (
                               <>
-                                <span className="tabular-nums">{count}</span>{" "}
-                                {count === 1 ? "observation" : "observations"}
-                                {activity?.lastEvidenceDate ? (
-                                  <>
-                                    <span aria-hidden="true"> · </span>
-                                    <span className="sr-only">last noted </span>
-                                    <RelativeDay
-                                      value={activity.lastEvidenceDate}
-                                      staleAfterDays={STALE_OBSERVATION_DAYS}
-                                      staleClassName="font-semibold text-live"
-                                    />
-                                  </>
-                                ) : null}
+                                <span className="sm:sr-only">Last noted{" "}</span>
+                                <RelativeDay
+                                  value={activity.lastEvidenceDate}
+                                  staleAfterDays={STALE_OBSERVATION_DAYS}
+                                  staleClassName="font-semibold text-live"
+                                />
                               </>
+                            ) : (
+                              <span className="hidden sm:inline">None yet</span>
                             )}
                           </span>
-                        </span>
-                        <ArrowRight
-                          className="size-4 shrink-0 text-fg-3 transition-colors group-hover:text-fg"
-                          aria-hidden="true"
-                        />
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
+                          <ArrowRight
+                            aria-hidden
+                            className="col-start-4 row-span-2 row-start-1 size-4 text-fg-3 group-hover:text-fg sm:col-auto sm:row-auto"
+                          />
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
             )}
           </section>
-        );
-      })}
-
-      <section className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line pt-6">
-        <details className="group min-w-0 flex-1 basis-72">
-          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-full text-sm font-semibold text-fg outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base [&::-webkit-details-marker]:hidden">
-            <span className="flex size-7 items-center justify-center rounded-full bg-well text-fg group-open:bg-fg group-open:text-base">
-              <Plus className="size-4" aria-hidden="true" />
-            </span>
-            New class
-          </summary>
-          <div className="mt-3 max-w-sm">
-            <ClassGroupForm />
-          </div>
-        </details>
-        {hasArchivedClasses ? (
-          <Link
-            href={archivedClassesHref()}
-            className="inline-flex min-h-9 items-center rounded-full text-sm text-fg-2 underline decoration-line-2 underline-offset-4 outline-none transition-colors hover:text-fg hover:decoration-fg focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
-          >
-            Archived classes
-          </Link>
-        ) : null}
-      </section>
+        ))}
+      </div>
     </div>
   );
 }
 
-function ArchivedClassesView({
-  archivedClasses,
-}: {
-  archivedClasses: ClassGroupDisplay[];
-}) {
+function ArchivedClassesView({ archivedClasses }: { archivedClasses: ClassGroupDisplay[] }) {
   return (
     <section className="space-y-4">
       <SectionLabel
         title="Archived classes"
-        description="Archived classes are hidden from active roster setup. Students cannot be added here."
+        description="Restore a class to add students to it again."
       />
       {archivedClasses.length === 0 ? (
-        <p className="px-1 text-sm leading-relaxed text-fg-2">
-          No archived classes yet.
-        </p>
+        <p className="px-1 text-sm leading-relaxed text-fg-2">No archived classes yet.</p>
       ) : (
         <ul className="plate overflow-hidden">
           {archivedClasses.map((classGroup) => (
@@ -288,14 +323,12 @@ function ArchivedClassesView({
               key={classGroup.id}
               className="border-b border-line px-4 py-3.5 last:border-b-0 sm:px-5"
             >
-              <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="break-words font-display text-lg font-semibold leading-tight text-fg-2 [overflow-wrap:anywhere]">
                     {classGroup.name}
                   </p>
-                  <p className="mt-0.5 text-xs text-fg-3">
-                    Archived class
-                  </p>
+                  <p className="mt-0.5 text-[13px] text-fg-2">Archived class</p>
                 </div>
                 <ArchivedClassGroupActions
                   classGroupId={classGroup.id}
@@ -337,13 +370,12 @@ function OpenClassView({
     <section className="space-y-5">
       {!canContinueToFeed && students.length > 0 ? (
         <p className="max-w-prose rounded-md border-l-2 border-live-bright bg-live-soft px-3 py-2 text-sm leading-relaxed text-fg-2">
-          Finish assigning every active student to an active class before
-          opening Capture.
+          Finish assigning every active student to an active class before opening Capture.
         </p>
       ) : null}
 
       <ClassRosterManager
-        key={rosterRevision}
+        key={`${classGroup.id}:${rosterRevision}`}
         classGroupId={classGroup.id}
         className={classGroup.name}
         initialStudents={students}
@@ -359,7 +391,8 @@ export default async function RosterPage({ searchParams }: RosterPageProps) {
   const resolvedSearchParams = searchParams ? await searchParams : {};
   const selectedClassId = getSingleParam(resolvedSearchParams.classId);
   const view = getSingleParam(resolvedSearchParams.view);
-  const overviewRequested = !selectedClassId && view !== "archived";
+  const showArchive = view === "archived";
+  const overviewRequested = !selectedClassId && !showArchive;
   const [
     activeClasses,
     archivedClasses,
@@ -381,9 +414,10 @@ export default async function RosterPage({ searchParams }: RosterPageProps) {
     id: classGroup.id,
     name: classGroup.name,
   }));
-  const selectedClass = selectedClassId
-    ? activeClasses.find((classGroup) => classGroup.id === selectedClassId) ?? null
-    : null;
+  const selectedClass =
+    selectedClassId && !showArchive
+      ? (activeClasses.find((classGroup) => classGroup.id === selectedClassId) ?? null)
+      : null;
   const [selectedClassStudents, existingImportStudents] = selectedClass
     ? await Promise.all([
         listActiveRosterStudentsForClass({
@@ -393,126 +427,57 @@ export default async function RosterPage({ searchParams }: RosterPageProps) {
         listExistingRosterImportStudentsForWorkspace(workspace.workspaceId),
       ])
     : [null, []];
-  const unassignedStudents = activeStudents.filter(
-    (student) => !student.hasActiveClass
-  );
+  const unassignedStudents = activeStudents.filter((student) => !student.hasActiveClass);
   const selectedClassMissing = Boolean(selectedClassId && !selectedClass);
-  const isOverview = !selectedClass && !selectedClassMissing && view !== "archived";
+  if (selectedClassMissing && !showArchive) {
+    return (
+      <MissingPage
+        title="This class could not be opened."
+        description="Return to your active classes and choose another class."
+        primary={{ href: routes.roster, label: "Back to students" }}
+      />
+    );
+  }
   const readyForCapture = classReadiness.readyForClassFirstRoster;
-  const readinessGuidance =
-    classReadiness.activeStudentCount === 0
-      ? "Create a class and add one student before capture."
-      : classReadiness.activeStudentsWithoutActiveClassCount > 0
-        ? `${classReadiness.activeStudentsWithoutActiveClassCount} ${
-            classReadiness.activeStudentsWithoutActiveClassCount === 1
-              ? "student needs"
-              : "students need"
-          } an active class before capture.`
-        : "Create a class and add one student before capture.";
+  const hasArchive = archivedClasses.length > 0 || archivedStudents.length > 0;
+  const count = activeStudents.length;
 
   return (
-    <div className="mx-auto w-full max-w-[1100px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
-      <header className="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
-        <div className="min-w-0">
-          {selectedClass || view === "archived" ? (
-            <p className="label mb-3 flex items-baseline gap-3">
-              <Link
-                href={routes.roster}
-                className="rounded-full text-fg-2 underline decoration-line-2 underline-offset-4 outline-none transition-colors hover:text-fg hover:decoration-fg focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
-              >
-                Students
-              </Link>
-              <span aria-hidden="true" className="text-fg-3">/</span>
-              <span className="text-fg-3">
-                {selectedClass ? "Class" : "Archived"}
-              </span>
-            </p>
-          ) : null}
-          <h1 className=" break-words font-display text-[clamp(2.25rem,5vw,3.5rem)] font-semibold leading-[0.95] text-fg [overflow-wrap:anywhere]">
-            {selectedClass
-              ? selectedClass.name
-              : view === "archived"
-                ? "Archived classes"
-                : "Students"}
+    <div className="mx-auto w-full max-w-[1100px] px-4 py-6 sm:px-6 lg:px-8 lg:py-10">
+      <header className="mb-6">
+        {!overviewRequested ? (
+          <Link
+            href={routes.roster}
+            className="focus-ring mb-2 inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-medium text-fg-2 hover:underline"
+          >
+            <ArrowLeft aria-hidden className="size-4" /> Students
+          </Link>
+        ) : null}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="font-display-wide text-[36px] font-semibold leading-tight [overflow-wrap:anywhere] sm:text-[46px]">
+            {showArchive ? "Archive" : (selectedClass?.name ?? "Students")}
           </h1>
-          {isOverview ? (
-            <p className="mt-3 max-w-[48ch] text-[15px] leading-relaxed text-fg-2">
-              Open a student to see everything you have saved about them.
-              Students you haven&apos;t noted in two weeks stand out.
-            </p>
-          ) : selectedClass ? (
-            <p className="mt-3 max-w-[48ch] text-[15px] leading-relaxed text-fg-2">
-              Add, edit, move, or archive the students in this class.
-            </p>
-          ) : null}
-        </div>
-        {isOverview ? (
-          <div>
-            {readyForCapture ? (
-              <Link
-                href={routes.feed}
-                className="inline-flex min-h-11 items-center gap-2 rounded-full bg-live-bright px-4 text-sm font-semibold text-live-fg outline-none transition-colors hover:bg-[#ffc24d] focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
-              >
-                <PenLine className="size-4" aria-hidden="true" />
+          {overviewRequested && readyForCapture ? (
+            <Button asChild className="rounded-full">
+              <Link href={routes.feed}>
+                <PenLine aria-hidden />
                 Capture
               </Link>
-            ) : (
-              <p className="max-w-56 rounded-lg border border-live-bright/60 bg-live-soft px-3 py-2 text-sm leading-relaxed text-fg">
-                {readinessGuidance}
-              </p>
-            )}
-          </div>
+            </Button>
+          ) : null}
+        </div>
+        {overviewRequested && activeClasses.length > 0 ? (
+          <p className="mt-1 text-[15px] text-fg-2">
+            {count === 0
+              ? "Add a student to a class to start capturing evidence."
+              : `${count} active ${count === 1 ? "student" : "students"} · ${activeClasses.length} ${activeClasses.length === 1 ? "class" : "classes"}`}
+          </p>
         ) : null}
       </header>
 
-      {view === "archived" ? (
-        <ArchivedClassesView archivedClasses={archivedClasses} />
-      ) : selectedClass ? (
-        <OpenClassView
-          classGroup={selectedClass}
-          students={selectedClassStudents ?? []}
-          activeClasses={activeClassOptions}
-          existingImportStudents={existingImportStudents}
-          canContinueToFeed={readyForCapture}
-        />
-      ) : selectedClassMissing ? (
-        <div className="plate p-6 text-sm leading-relaxed text-fg-2">
-          <p className="font-display text-2xl font-semibold text-fg">
-            This class could not be opened.
-          </p>
-          <p className="mt-1">
-            Return to your active classes and choose another class.
-          </p>
-          <Button asChild variant="outline" size="sm" className="mt-3">
-            <Link href={routes.roster}>Back to students</Link>
-          </Button>
-        </div>
-      ) : (
-        <div className="space-y-12">
-          <StudentsOverview
-            activeClasses={activeClasses}
-            activeStudents={activeStudents}
-            evidenceActivity={evidenceActivity}
-            hasArchivedClasses={archivedClasses.length > 0}
-          />
-          {unassignedStudents.length > 0 ? (
-            <section className="space-y-3 rounded-lg border-l-2 border-live-bright pl-4">
-              <SectionLabel
-                title="Needs class"
-                description="Assign these students to an active class before capture is ready."
-              />
-              <ul className="plate overflow-hidden">
-                {unassignedStudents.map((student) => (
-                  <RosterStudentRow
-                    key={student.id}
-                    student={student}
-                    activeClasses={activeClassOptions}
-                    showClassName
-                  />
-                ))}
-              </ul>
-            </section>
-          ) : null}
+      {showArchive ? (
+        <div className="space-y-9">
+          <ArchivedClassesView archivedClasses={archivedClasses} />
           {archivedStudents.length > 0 ? (
             <section className="space-y-3">
               <SectionLabel
@@ -530,6 +495,41 @@ export default async function RosterPage({ searchParams }: RosterPageProps) {
               </ul>
             </section>
           ) : null}
+        </div>
+      ) : selectedClass ? (
+        <OpenClassView
+          classGroup={selectedClass}
+          students={selectedClassStudents ?? []}
+          activeClasses={activeClassOptions}
+          existingImportStudents={existingImportStudents}
+          canContinueToFeed={readyForCapture}
+        />
+      ) : (
+        <div className="space-y-12">
+          {unassignedStudents.length > 0 ? (
+            <section className="space-y-3 rounded-lg border-l-2 border-live-bright pl-4">
+              <SectionLabel
+                title="Needs class"
+                description="Assign these students to an active class before capture is ready."
+              />
+              <ul className="divide-y divide-line">
+                {unassignedStudents.map((student) => (
+                  <RosterStudentRow
+                    key={student.id}
+                    student={student}
+                    activeClasses={activeClassOptions}
+                    showClassName
+                  />
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          <StudentsOverview
+            activeClasses={activeClasses}
+            activeStudents={activeStudents}
+            evidenceActivity={evidenceActivity}
+            hasArchive={hasArchive}
+          />
         </div>
       )}
     </div>

@@ -100,7 +100,7 @@ export function RosterStudentEditForm({
           <label htmlFor={`student-handle-${student.id}`} className="label block text-fg-2">
             Mention handle
           </label>
-          <div className="flex h-10 rounded-md border border-line-2 bg-well focus-within:border-fg focus-within:ring-3 focus-within:ring-live-bright/20">
+          <div className="flex min-h-11 rounded-md border border-line-2 bg-well focus-within:border-live-bright focus-within:ring-4 focus-within:ring-live-soft lg:min-h-10">
             <span className="flex items-center border-r border-line px-3 text-sm text-fg-2">
               @
             </span>
@@ -112,7 +112,7 @@ export function RosterStudentEditForm({
                 setHandleWasEdited(true);
                 setError("");
               }}
-              className="min-w-0 flex-1 bg-transparent px-3 text-sm text-fg outline-none placeholder:text-fg-2 disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-w-0 flex-1 bg-transparent px-3 text-base lg:text-[15px] text-fg outline-none placeholder:text-fg-2 disabled:cursor-not-allowed disabled:opacity-50"
               aria-invalid={Boolean(error)}
               aria-describedby={error ? `student-edit-error-${student.id}` : undefined}
               disabled={isPending}
@@ -168,7 +168,7 @@ export function RosterStudentEditForm({
       />
 
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="outline" size="sm" disabled={isPending}>
+        <Button type="submit" className="rounded-full" disabled={isPending}>
           {isPending ? "Saving…" : "Save student"}
         </Button>
         {onClose ? (

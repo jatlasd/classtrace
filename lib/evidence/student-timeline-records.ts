@@ -5,6 +5,7 @@ import { normalizeTag } from "@/lib/format-tag";
 import { Prisma } from "@/lib/generated/prisma/client";
 import {
   normalizeStudentTimelineInput,
+  studentTimelineDateRange,
   STUDENT_TIMELINE_PAGE_SIZE,
   type StudentTimelineFilters,
   type StudentTimelineInput,
@@ -268,19 +269,6 @@ function substring(value: string) {
   return { contains: value, mode: "insensitive" as const };
 }
 
-function shiftDateKey(value: string, days: number): string {
-  const [year, month, day] = value.split("-").map(Number);
-  const shifted = new Date(Date.UTC(year, month - 1, day + days));
-  return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}-${String(shifted.getUTCDate()).padStart(2, "0")}`;
-}
-
-function dateBoundary(value: string, offsetMinutes: number): Date {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(
-    Date.UTC(year, month - 1, day) + offsetMinutes * 60_000
-  );
-}
-
 function activeStudentEvidenceWhere(
   workspaceId: string,
   studentId: string
@@ -324,24 +312,8 @@ export function buildStudentTimelineWhere(
     where.topic = { equals: filters.topic, mode: "insensitive" };
   }
   if (filters.tags.length > 0) where.tags = { hasSome: filters.tags };
-  if (
-    (filters.from && filters.fromOffsetMinutes !== undefined) ||
-    (filters.to && filters.toOffsetMinutes !== undefined)
-  ) {
-    where.evidenceDate = {
-      ...(filters.from && filters.fromOffsetMinutes !== undefined
-        ? { gte: dateBoundary(filters.from, filters.fromOffsetMinutes) }
-        : {}),
-      ...(filters.to && filters.toOffsetMinutes !== undefined
-        ? {
-            lt: dateBoundary(
-              shiftDateKey(filters.to, 1),
-              filters.toOffsetMinutes
-            ),
-          }
-        : {}),
-    };
-  }
+  const range = studentTimelineDateRange(filters);
+  if (range.gte || range.lt) where.evidenceDate = range;
 
   return where;
 }
@@ -432,12 +404,11 @@ export async function getStudentEvidenceFilterOptions(
   };
 }
 
-export async function getStudentTimelineRecordsForWorkspace(
+async function findTimelineStudent(
   workspaceId: string,
   studentId: string,
-  input: StudentTimelineInput,
-  database: StudentTimelineDatabase = studentTimelineDatabase
-): Promise<StudentTimelineResult | null> {
+  database: StudentTimelineDatabase
+) {
   const normalizedStudentId = studentId.trim();
   if (
     !normalizedStudentId ||
@@ -446,7 +417,7 @@ export async function getStudentTimelineRecordsForWorkspace(
     return null;
   }
 
-  const student = await database.rosterStudent.findFirst({
+  return database.rosterStudent.findFirst({
     where: {
       workspaceId,
       id: normalizedStudentId,
@@ -464,20 +435,57 @@ export async function getStudentTimelineRecordsForWorkspace(
       },
     },
   });
+}
 
+async function readTimelineResults(
+  workspaceId: string,
+  studentId: string,
+  input: StudentTimelineInput,
+  database: StudentTimelineDatabase
+): Promise<StudentTimelineResult["results"]> {
+  const filters = normalizeStudentTimelineInput(input);
+  const where = buildStudentTimelineWhere(workspaceId, studentId, filters);
+  const size = STUDENT_TIMELINE_PAGE_SIZE;
+  const [totalMatches, firstPage] = await Promise.all([
+    database.countEvidence(where),
+    filters.page === 1 ? database.listEvidence(where, 0, size) : null,
+  ]);
+  const page = filters.page <= Math.ceil(totalMatches / size) ? filters.page : 1;
+  const records = firstPage ?? await database.listEvidence(where, (page - 1) * size, size);
+  return {
+    records: records.map(toTimelineEvidence),
+    totalMatches,
+    page,
+    hasNewer: page > 1,
+    hasOlder: page * size < totalMatches,
+  };
+}
+
+export async function getStudentTimelinePageForWorkspace(
+  workspaceId: string,
+  studentId: string,
+  input: StudentTimelineInput,
+  database: StudentTimelineDatabase = studentTimelineDatabase
+) {
+  const student = await findTimelineStudent(workspaceId, studentId, database);
+  if (!student) return null;
+  return { results: await readTimelineResults(workspaceId, student.id, input, database) };
+}
+
+export async function getStudentTimelineRecordsForWorkspace(
+  workspaceId: string,
+  studentId: string,
+  input: StudentTimelineInput,
+  database: StudentTimelineDatabase = studentTimelineDatabase
+): Promise<StudentTimelineResult | null> {
+  const student = await findTimelineStudent(workspaceId, studentId, database);
   if (!student) return null;
 
-  const normalizedInput = normalizeStudentTimelineInput(input);
   const allEvidenceWhere = activeStudentEvidenceWhere(workspaceId, student.id);
-  const filteredWhere = buildStudentTimelineWhere(
-    workspaceId,
-    student.id,
-    normalizedInput
-  );
-  const [summary, totalMatches, options, followUpCount, topTags] =
+  const [summary, results, options, followUpCount, topTags] =
     await Promise.all([
       database.aggregateEvidence(allEvidenceWhere),
-      database.countEvidence(filteredWhere),
+      readTimelineResults(workspaceId, student.id, input, database),
       getStudentEvidenceFilterOptions(workspaceId, student.id, database),
       database.countFollowUps(allEvidenceWhere),
       database.listTopStudentTags(
@@ -486,16 +494,6 @@ export async function getStudentTimelineRecordsForWorkspace(
         STUDENT_TIMELINE_TOP_TAG_LIMIT
       ),
     ]);
-  const lastPage = Math.max(
-    1,
-    Math.ceil(totalMatches / STUDENT_TIMELINE_PAGE_SIZE)
-  );
-  const page = normalizedInput.page <= lastPage ? normalizedInput.page : 1;
-  const records = await database.listEvidence(
-    filteredWhere,
-    (page - 1) * STUDENT_TIMELINE_PAGE_SIZE,
-    STUDENT_TIMELINE_PAGE_SIZE
-  );
 
   return {
     student: toTimelineStudent(student),
@@ -510,13 +508,7 @@ export async function getStudentTimelineRecordsForWorkspace(
       followUpCount,
       topTags,
     },
-    results: {
-      records: records.map(toTimelineEvidence),
-      totalMatches,
-      page,
-      hasNewer: page > 1,
-      hasOlder: page * STUDENT_TIMELINE_PAGE_SIZE < totalMatches,
-    },
+    results,
     options,
   };
 }

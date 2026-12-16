@@ -13,9 +13,12 @@ vi.mock("next/font/google", () => ({
 
 afterEach(cleanup);
 
+const session = vi.hoisted(() => vi.fn().mockResolvedValue({ userId: null }));
+vi.mock("@clerk/nextjs/server", () => ({ auth: session }));
+
 describe("public landing page", () => {
-  it("links to the overview and each section of the page", () => {
-    render(<Home />);
+  it("links to the overview and each section of the page", async () => {
+    render(await Home());
     const main = screen.getByRole("main");
     expect(main.id).toBe("main-content");
     expect(
@@ -34,8 +37,8 @@ describe("public landing page", () => {
     }
   });
 
-  it("follows the same student from capture through review and retrieval", () => {
-    render(<Home />);
+  it("follows the same student from capture through review and retrieval", async () => {
+    render(await Home());
     const capture = screen.getByRole("img", { name: /teacher writes/i });
     const note = "@nina solved the subtraction problem independently #math";
     expect(capture.getAttribute("alt")).toContain(note);
@@ -65,8 +68,18 @@ describe("public landing page", () => {
     ).toBe("/landing/subtraction-report.png");
   });
 
-  it("keeps sign-in and invited sign-up available", () => {
-    render(<Home />);
+  it("offers a direct return to the dashboard when signed in", async () => {
+    session.mockResolvedValueOnce({ userId: "teacher" });
+    render(await Home());
+    for (const role of ["banner", "contentinfo"]) {
+      const link = within(screen.getByRole(role)).getByRole("link", { name: "Dashboard" });
+      expect(link.getAttribute("href")).toBe(routes.app);
+    }
+    expect(screen.queryByRole("link", { name: /Sign in|Invited sign-up/ })).toBeNull();
+  });
+
+  it("keeps sign-in and invited sign-up available", async () => {
+    render(await Home());
     const header = within(screen.getByRole("banner"));
     expect(
       header.getByRole("link", { name: "Sign in" }).getAttribute("href"),
@@ -83,8 +96,8 @@ describe("public landing page", () => {
     }
   });
 
-  it("states the teacher approval and privacy boundaries", () => {
-    const { container } = render(<Home />);
+  it("states the teacher approval and privacy boundaries", async () => {
+    const { container } = render(await Home());
     const text = container.textContent ?? "";
     expect(text).toMatch(/you approve every record for one student/i);
     expect(text).toMatch(/drafts expire at midnight/i);

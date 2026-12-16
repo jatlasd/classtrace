@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, Plus } from "lucide-react";
+import { ClipboardList, Settings2, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { ClassGroupActions } from "@/components/roster/class-group-actions";
 import { ManualStudentEntryForm } from "@/components/roster/manual-student-entry-form";
@@ -21,8 +21,11 @@ type ClassRosterManagerProps = {
   existingImportStudents: ExistingRosterImportStudent[];
 };
 
-const UTILITY_SUMMARY_CLASS_NAME =
-  "flex min-h-11 cursor-pointer list-none items-center gap-2 py-2 font-display text-lg font-semibold text-fg outline-none transition-colors hover:text-fg-2 focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base [&::-webkit-details-marker]:hidden";
+const tools = [
+  { id: "add", label: "Add student", icon: UserPlus },
+  { id: "paste", label: "Paste list", icon: ClipboardList },
+  { id: "settings", label: "Class settings", icon: Settings2 },
+] as const;
 
 export function ClassRosterManager({
   classGroupId,
@@ -32,6 +35,10 @@ export function ClassRosterManager({
   existingImportStudents,
 }: ClassRosterManagerProps) {
   const [students, setStudents] = useState(initialStudents);
+
+  const [panel, setPanel] = useState<(typeof tools)[number]["id"] | null>(
+    initialStudents.length ? null : "add"
+  );
 
   function handleStudentCreated(student: RosterStudentDisplay): void {
     const createdStudent: ClassRosterStudentDisplay = {
@@ -51,42 +58,60 @@ export function ClassRosterManager({
   }
 
   return (
-    <div className="space-y-5">
-      <section className="space-y-2.5">
-        <div className="flex items-baseline justify-between gap-3 px-1">
-          <h2 className="font-display text-lg font-semibold text-fg">
-            Students
-          </h2>
-          <p className="text-xs tabular-nums text-fg-2">
-            {students.length} {students.length === 1 ? "student" : "students"}
-          </p>
+    <div className="space-y-6">
+      <div>
+        <div className="grid grid-cols-3 gap-1 rounded-xl bg-fg p-1.5 sm:flex sm:gap-2">
+          {tools.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              aria-label={id === "add" ? "Add student form" : undefined}
+              aria-expanded={panel === id}
+              aria-controls={`class-${id}`}
+              onClick={() => setPanel(panel === id ? null : id)}
+              className="focus-ring flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 text-[13px] font-semibold leading-tight text-[color:var(--base)] hover:bg-white/10 aria-expanded:bg-live-bright aria-expanded:text-live-fg sm:min-h-11 sm:flex-row sm:gap-2 sm:px-5 sm:text-[15px] sm:last:ml-auto"
+            >
+              <Icon aria-hidden className="size-[18px]" />
+              {label}
+            </button>
+          ))}
         </div>
+        <div id="class-add" hidden={panel !== "add"} className="plate mt-3 p-4 sm:p-6">
+          <ManualStudentEntryForm
+            isFirstStudent={!students.length}
+            classGroupId={classGroupId}
+            className={className}
+            onStudentCreated={handleStudentCreated}
+          />
+        </div>
+        <div id="class-paste" hidden={panel !== "paste"} className="plate mt-3 p-4 sm:p-6">
+          <h2 className="mb-2 font-display text-2xl font-semibold">Paste several students</h2>
+          <RosterImportForm
+            existingStudents={existingImportStudents}
+            classGroupId={classGroupId}
+            className={className}
+          />
+        </div>
+        <div
+          id="class-settings"
+          hidden={panel !== "settings"}
+          className="plate mt-3 p-4 sm:p-6"
+        >
+          <ClassGroupActions classGroupId={classGroupId} className={className} />
+        </div>
+      </div>
 
-        {students.length === 0 ? (
-          <div className="plate p-4 sm:p-5">
-            <p className="font-medium text-fg">
-              No students in this class yet.
-            </p>
-            <p className="mt-1 text-sm leading-relaxed text-fg-2">
-              Add one student to make the evidence feed available for capture.
-            </p>
-            <div className="mt-4 max-w-xl">
-              <ManualStudentEntryForm
-                isFirstStudent
-                classGroupId={classGroupId}
-                className={className}
-                onStudentCreated={handleStudentCreated}
-                showTitle={false}
-              />
-            </div>
-          </div>
-        ) : (
-          <ul
-            className="plate overflow-hidden"
-            aria-label={`${students.length} ${
-              students.length === 1 ? "student" : "students"
-            } in ${className}`}
-          >
+      {students.length === 0 ? (
+        <p className="text-[15px] text-fg-2">No students in this class yet.</p>
+      ) : (
+        <section>
+          <h2 className="flex items-center gap-3 border-b-2 border-fg pb-3 font-display text-2xl font-semibold">
+            Students
+            <span className="label rounded-full bg-well px-2.5 py-1 tabular-nums">
+              {students.length}
+            </span>
+          </h2>
+          <ul className="divide-y divide-line" aria-label={`Students in ${className}`}>
             {students.map((student) => (
               <RosterStudentRow
                 key={student.id}
@@ -95,60 +120,9 @@ export function ClassRosterManager({
                 showClassName={false}
               />
             ))}
-            <li>
-              <details className="group/add">
-                <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium text-fg outline-none transition-colors hover:bg-well focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base sm:px-5 [&::-webkit-details-marker]:hidden">
-                  <Plus className="size-4" aria-hidden="true" />
-                  Add student
-                </summary>
-                <div className="max-w-xl border-t border-dashed border-line-2 bg-well px-4 py-4 sm:px-5">
-                  <ManualStudentEntryForm
-                    isFirstStudent={false}
-                    classGroupId={classGroupId}
-                    className={className}
-                    onStudentCreated={handleStudentCreated}
-                    showTitle={false}
-                  />
-                </div>
-              </details>
-            </li>
           </ul>
-        )}
-      </section>
-
-      <section className="divide-y divide-line border-y border-line">
-        <details className="group/import">
-          <summary className={UTILITY_SUMMARY_CLASS_NAME}>
-            <ChevronRight
-              className="size-4 text-fg-2 transition-transform group-open/import:rotate-90"
-              aria-hidden="true"
-            />
-            Paste several students
-          </summary>
-          <div className="max-w-xl pb-6 pl-6 pt-1">
-            <RosterImportForm
-              existingStudents={existingImportStudents}
-              classGroupId={classGroupId}
-              className={className}
-            />
-          </div>
-        </details>
-        <details className="group/settings">
-          <summary className={UTILITY_SUMMARY_CLASS_NAME}>
-            <ChevronRight
-              className="size-4 text-fg-2 transition-transform group-open/settings:rotate-90"
-              aria-hidden="true"
-            />
-            Class settings
-          </summary>
-          <div className="max-w-xl pb-6 pl-6 pt-1">
-            <ClassGroupActions
-              classGroupId={classGroupId}
-              className={className}
-            />
-          </div>
-        </details>
-      </section>
+        </section>
+      )}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { auth } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 import {
   PublicActionLink,
@@ -22,9 +23,12 @@ const sections = [
   { id: "teacher-responsibilities", label: "Teacher responsibilities" },
 ];
 
-export default function PrivacyPage() {
+export default async function PrivacyPage() {
+  const { userId } = await auth();
+
   return (
     <PublicInfoPage
+      signedIn={Boolean(userId)}
       title="Privacy, in plain language"
       description="ClassTrace is a small teacher-first beta. This page describes what the product handles today, what it deliberately does not collect, and where its privacy limits still are."
       sections={sections}

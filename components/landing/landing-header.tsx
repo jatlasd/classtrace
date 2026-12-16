@@ -7,7 +7,7 @@ import { routes } from "@/lib/routes";
 const sectionLink =
   "focus-ring inline-flex min-h-11 items-center rounded-sm hover:underline underline-offset-4";
 
-export function LandingHeader() {
+export function LandingHeader({ signedIn = false }: { signedIn?: boolean }) {
   return (
     <header className="bg-base">
       <div className="mx-auto flex h-18 max-w-[1280px] items-center lg:grid lg:grid-cols-[1fr_auto_1fr] justify-between gap-2 px-4 sm:px-8 md:h-21 lg:px-12">
@@ -32,19 +32,29 @@ export function LandingHeader() {
           </a>
         </nav>
         <div className="flex shrink-0 items-center justify-self-end gap-3 whitespace-nowrap text-sm font-semibold max-[360px]:gap-2 max-[360px]:text-xs sm:gap-6 sm:text-[15px]">
-          <Link href={routes.signIn} prefetch={false} className={sectionLink}>
-            Sign in
-          </Link>
-          <Button
-            asChild
-            variant="solid"
-            className="rounded-full px-3 max-[360px]:px-2 max-[360px]:text-xs sm:px-5 lg:h-11 lg:px-5"
-          >
-            <Link href={routes.signUp} prefetch={false}>
-              Invited sign-up{" "}
-              <ArrowUpRight aria-hidden="true" className="hidden sm:block" />
-            </Link>
-          </Button>
+          {signedIn ? (
+            <Button asChild variant="solid" className="rounded-full">
+              <Link href={routes.app} prefetch={false}>
+                Dashboard <ArrowUpRight aria-hidden="true" />
+              </Link>
+            </Button>
+          ) : (
+            <>
+              <Link href={routes.signIn} prefetch={false} className={sectionLink}>
+                Sign in
+              </Link>
+              <Button
+                asChild
+                variant="solid"
+                className="rounded-full px-3 max-[360px]:px-2 max-[360px]:text-xs sm:px-5 lg:h-11 lg:px-5"
+              >
+                <Link href={routes.signUp} prefetch={false}>
+                  Invited sign-up{" "}
+                  <ArrowUpRight aria-hidden="true" className="hidden sm:block" />
+                </Link>
+              </Button>
+            </>
+          )}
         </div>
       </div>
     </header>

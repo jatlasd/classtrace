@@ -84,20 +84,16 @@ small lower-right node is amber. There is no `CT` tile.
 - Explore opens on saved records with a category bar and counted Evidence and
   By student views. Edit one category at a time, preview the combined search,
   and explicitly apply or undo changes. Applied filters stay with the results.
-- Students uses linked student Plates in a responsive grid for the overview,
-  divided Plate rows for class management, and inline disclosures for adding or
-  managing roster records.
-- A student timeline keeps the student's identity and all-time summary primary,
-  then offers low-emphasis search and optional type, topic, tag, and date
-  filters above the month-grouped saved trace. Reports use print-safe ruled
-  rows. The header Print report covers full history; a filtered timeline adds
-  Print these results, which opens the report with the same applied filters
-  through a single-use handoff.
+- Students groups linked rows by class, with a responsive class index.
+  Class tools open above the roster and student edits open inside the row.
+  The archive holds both student and class restoration.
+- A student timeline prioritizes identity, Capture and the saved trace.
+  Reports & export groups full-history actions. Filters includes type, topic,
+  tag and date controls. Print these results opens a report with the applied
+  filters through a single-use handoff. Reports use print-safe ruled rows.
 
-These patterns are contextual. Do not impose a blanket “all cards” or “all
-ledgers” rule: active/provisional work belongs in Plates, secondary controls in
-Wells, chronological saved evidence in traces, identity entry points in small
-linked Plates, and dense management data in divided rows.
+Use Plates for active work, Wells for secondary controls, traces for
+chronological evidence and divided rows for student lists.
 
 ## Forms and state
 
@@ -144,8 +140,7 @@ case-management platform, automation, or generated-document language.
   controls for features that do not exist.
 - No gradient text, glass panels, downloaded textures, noise filters, arbitrary
   blobs, scrapbook styling, handwritten type, doodles, tape, or sticky notes.
-  The overview page's `.night-field` glow and the auth pages' pale `grain` field
-  are intentional exceptions, not a general invitation to add gradients.
+  The overview page’s `.night-field` glow is an intentional exception.
 - No rainbow tags, competing accent palette, giant soft shadows, or stacks of
   nested floating cards.
 - No eyebrow labels above headings, and no em dashes in product copy or page

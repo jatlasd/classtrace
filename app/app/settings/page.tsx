@@ -1,4 +1,4 @@
-import { ExternalLink } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { HelpFeedbackForm } from "@/components/settings/help-feedback-form";
 import { SettingsSignOutAction } from "@/components/settings/settings-sign-out-action";
@@ -6,23 +6,7 @@ import { normalizeErrorReference } from "@/lib/errors/error-reference";
 import { routes } from "@/lib/routes";
 import { getSettingsPageData } from "@/lib/settings/settings-page-data";
 
-type DetailRowProps = {
-  label: string;
-  value: string;
-};
-
-function DetailRow({ label, value }: DetailRowProps) {
-  return (
-    <div className="grid gap-0.5 border-t border-dashed border-line py-2.5">
-      <dt className="label text-fg-3">
-        {label}
-      </dt>
-      <dd className="min-w-0 break-words text-sm font-medium text-fg [overflow-wrap:anywhere]">
-        {value}
-      </dd>
-    </div>
-  );
-}
+export const metadata = { title: "Settings | ClassTrace" };
 
 type SettingsPageProps = {
   searchParams: Promise<{
@@ -31,135 +15,99 @@ type SettingsPageProps = {
 };
 
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
-  const [settings, query] = await Promise.all([
-    getSettingsPageData(),
-    searchParams,
-  ]);
+  const [settings, query] = await Promise.all([getSettingsPageData(), searchParams]);
   const initialErrorReference = normalizeErrorReference(query.errorReference);
 
   return (
-    <div className="mx-auto w-full max-w-[1100px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
-      <header className="mb-8">
-        <h1 className="font-display text-[clamp(2.25rem,5vw,3.5rem)] font-semibold leading-[0.95] text-fg">
-          Settings
-        </h1>
-        <p className="mt-3 max-w-[52ch] text-[15px] leading-relaxed text-fg-2">
-          Your account, your private workspace, and a direct line to the people
-          building ClassTrace.
-        </p>
-      </header>
+    <div className="mx-auto w-full max-w-[1100px] px-4 py-6 sm:px-6 lg:px-8 lg:py-10">
+      <h1 className="font-display-wide text-[36px] font-semibold leading-tight sm:text-[46px]">
+        Settings
+      </h1>
+      <nav
+        aria-label="Settings sections"
+        className="mt-2 flex flex-wrap gap-x-5 border-y border-line text-sm font-semibold lg:hidden"
+      >
+        <a className="focus-ring inline-flex min-h-11 items-center" href="#feedback">
+          Feedback
+        </a>
+        <a className="focus-ring inline-flex min-h-11 items-center" href="#account">
+          Account
+        </a>
+        <a className="focus-ring inline-flex min-h-11 items-center" href="#resources">
+          Resources
+        </a>
+      </nav>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="mt-6 grid items-start gap-9 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-12">
         <section
+          id="feedback"
           aria-labelledby="help-feedback-heading"
-          className="plate"
+          className="plate min-w-0 scroll-mt-20 p-5 sm:p-7"
         >
-          <div className="border-b border-line px-4 py-4 sm:px-5">
-            <div>
-              <h2
-                id="help-feedback-heading"
-                className="font-display text-2xl font-semibold text-fg"
-              >
-                Help and feedback
-              </h2>
-              <p className="mt-1 max-w-2xl text-sm leading-relaxed text-fg-2">
-                Tell us what broke, what felt confusing, or what would make
-                ClassTrace more useful.
-              </p>
-            </div>
-          </div>
-
-          <div className="px-4 py-4 sm:px-5 sm:py-5">
-            <HelpFeedbackForm
-              initialReplyEmail={settings.replyEmail}
-              initialErrorReference={initialErrorReference}
-            />
-          </div>
+          <h2 id="help-feedback-heading" className="font-display text-2xl font-semibold">
+            Help and feedback
+          </h2>
+          <p className="mt-1 mb-5 text-[15px] leading-relaxed text-fg-2">
+            Report a problem, ask a question or request a change to your account.
+          </p>
+          <HelpFeedbackForm
+            initialReplyEmail={settings.replyEmail}
+            initialErrorReference={initialErrorReference}
+          />
         </section>
 
-        <aside className="space-y-4" aria-label="Account details and resources">
-          <section className="overflow-hidden rounded-md border border-line bg-well">
-            <div className="px-4 py-3">
-              <h2 className="font-display text-lg font-semibold text-fg">
-                Account
-              </h2>
-              <p className="mt-1 text-xs leading-relaxed text-fg-2">
-                Sign-in details are managed by your account provider.
-              </p>
-              <dl className="mt-3">
-                <DetailRow label="Signed in as" value={settings.accountName} />
-                <DetailRow label="Email" value={settings.accountEmail} />
-              </dl>
-            </div>
-
-            <div className="border-t border-line px-4 py-3">
-              <h2 className="font-display text-lg font-semibold text-fg">
-                Workspace
-              </h2>
-              <p className="mt-1 text-xs leading-relaxed text-fg-2">
-                Your personal roster and validated evidence workspace.
-              </p>
-              <dl className="mt-3">
-                <DetailRow label="Workspace" value={settings.workspaceName} />
-                <DetailRow
-                  label="Teacher profile"
-                  value={settings.teacherDisplayName}
-                />
-              </dl>
-            </div>
+        <aside className="min-w-0 space-y-8" aria-label="Account details and resources">
+          <section id="account" className="scroll-mt-20">
+            <h2 className="border-b-2 border-fg pb-3 font-display text-2xl font-semibold">
+              Account and workspace
+            </h2>
+            <dl className="divide-y divide-line border-b border-line">
+              {[
+                ["Signed in as", settings.accountName],
+                ["Email", settings.accountEmail],
+                ["Workspace", settings.workspaceName],
+                ["Teacher profile", settings.teacherDisplayName],
+              ].map(([label, value]) => (
+                <div
+                  key={label}
+                  className="grid grid-cols-[7rem_minmax(0,1fr)] items-baseline gap-3 py-3"
+                >
+                  <dt className="label text-fg-2">{label}</dt>
+                  <dd className="text-sm font-medium [overflow-wrap:anywhere]">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="my-3 text-sm leading-relaxed text-fg-2">
+              Your account provider manages sign-in. Signing out clears temporary drafts on this
+              device.
+            </p>
+            <SettingsSignOutAction />
           </section>
 
-          <section
-            aria-labelledby="privacy-terms-heading"
-            className="plate overflow-hidden"
-          >
-            <div className="border-b border-line px-4 py-3">
-              <h2
-                id="privacy-terms-heading"
-                className="font-display text-lg font-semibold text-fg"
-              >
-                Privacy and beta terms
-              </h2>
-              <p className="mt-1 text-xs leading-relaxed text-fg-2">
-                Data handling, support, and account boundaries.
-              </p>
-            </div>
-
+          <section id="resources" className="scroll-mt-20">
+            <h2 className="border-b-2 border-fg pb-3 font-display text-2xl font-semibold">
+              Resources
+            </h2>
             <nav aria-label="Privacy and account information">
-              <ul>
+              <ul className="divide-y divide-line">
                 {[
                   { label: "Privacy", href: routes.privacy },
                   { label: "Beta terms", href: routes.terms },
                   { label: "Support", href: routes.support },
                   { label: "Account deletion", href: routes.dataDeletion },
                 ].map((item) => (
-                  <li key={item.href} className="border-b border-line last:border-b-0">
+                  <li key={item.href}>
                     <Link
                       href={item.href}
-                      className="flex min-h-10 items-center justify-between gap-4 px-4 py-2 text-sm font-medium text-fg transition-colors hover:bg-well hover:text-fg"
+                      className="focus-ring flex min-h-12 items-center justify-between gap-4 rounded-sm text-[15px] font-medium hover:underline"
                     >
-                      <span>{item.label}</span>
-                      <ExternalLink
-                        className="size-3.5 shrink-0 text-fg-2"
-                        aria-hidden="true"
-                      />
+                      {item.label}
+                      <ArrowRight className="size-4 text-fg-2" aria-hidden />
                     </Link>
                   </li>
                 ))}
               </ul>
             </nav>
-          </section>
-
-          <section className="flex items-center justify-between gap-4 border-y border-line py-3">
-            <div>
-              <h2 className="font-display text-lg font-semibold text-fg">
-                Sign out
-              </h2>
-              <p className="mt-1 text-xs leading-relaxed text-fg-2">
-                Leave this ClassTrace session.
-              </p>
-            </div>
-            <SettingsSignOutAction />
           </section>
         </aside>
       </div>

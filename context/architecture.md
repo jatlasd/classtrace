@@ -38,10 +38,14 @@ and limits framed content to the app, the demo player, and Clerk challenges.
 Connections include the configured Clerk Frontend API, Clerk Protect, the
 Clerk SDK telemetry endpoint, and the HTTPS Sentry ingest origin when configured.
 
-Inline scripts and styles remain allowed for static public pages, Clerk UI,
+Inline scripts and styles remain allowed for public pages, Clerk UI,
 and inline `@page` print rules. Image sources include local photo-preview blobs,
 embedded blur placeholders, and Clerk images. Script evaluation is allowed
 only in development for Next.js tooling.
+
+The landing, overview and public information pages read the Clerk session on
+the server to display a Dashboard link for signed-in visitors. They remain
+public and do not fetch a workspace or student data.
 
 ## Ownership model
 
@@ -339,9 +343,12 @@ These limits protect resource usage and database hygiene; they are not substitut
 - Query definitions, selected IDs, tags, evidence content, and photo bytes are
   not logged or sent to telemetry. Query evaluation checks only the owned photo
   relation and reuses authenticated photo delivery for results.
-- Student timeline and report filters, including timeline pagination, stay in
-  transient client state and query the authenticated workspace through Server
-  Actions. Filter values never enter the URL. Refresh resets to unfiltered results.
+- Timeline and report filters stay in transient client state and out of the URL.
+  When the initial timeline contains the entire history, structured filters
+  work on those records in memory. Text search, paginated histories and reports
+  use workspace-scoped Server Actions. Timeline requests recheck the active
+  student and fetch only the matching page and count. Refresh reloads the
+  summary, filter options and unfiltered records.
 - **Print these results** hands the applied filters to the dedicated report route
   through one `sessionStorage` entry scoped by workspace and student. The entry
   expires after five minutes, is consumed and deleted when the report mounts,

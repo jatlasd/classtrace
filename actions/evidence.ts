@@ -34,7 +34,7 @@ import {
   type StudentTimelineInput,
 } from "@/lib/evidence/student-timeline-query";
 import {
-  getStudentTimelineRecordsForWorkspace,
+  getStudentTimelinePageForWorkspace,
   type StudentTimelineResult,
 } from "@/lib/evidence/student-timeline-records";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
@@ -248,7 +248,7 @@ export async function queryEvidenceFeed(
 }
 
 type QueryStudentTimelineActionResult =
-  | { success: true; timeline: StudentTimelineResult; appliedFilters: StudentTimelineInput }
+  | { success: true; timeline: Pick<StudentTimelineResult, "results">; appliedFilters: StudentTimelineInput }
   | { success: false; error: string };
 
 type QueryStudentReportActionResult =
@@ -303,7 +303,7 @@ export async function queryStudentTimeline(
 
     const workspace = await getCurrentWorkspace();
     const filters = normalizeStudentTimelineInput(request.input);
-    const timeline = await getStudentTimelineRecordsForWorkspace(
+    const timeline = await getStudentTimelinePageForWorkspace(
       workspace.workspaceId,
       request.studentId,
       filters

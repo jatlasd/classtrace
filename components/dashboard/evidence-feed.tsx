@@ -1034,7 +1034,7 @@ export function EvidenceFeed({
                 <Fragment key={record.id}>
                   {newDay ? (
                     <div
-                      className={`sticky top-0 z-10 flex items-center gap-3 bg-base py-1 lg:py-2 ${index === 0 ? "" : "mt-4"}`}
+                      className={`sticky top-[calc(3.5rem+1px+env(safe-area-inset-top))] z-10 flex items-center gap-3 bg-base py-1 lg:top-[calc(4rem+1px)] lg:py-2 ${index === 0 ? "" : "mt-4"}`}
                     >
                       <h3>
                         <time
@@ -1128,7 +1128,7 @@ export function EvidenceFeed({
     <div className="evidence-journal mx-auto grid w-full max-w-[44rem] items-start gap-9 px-4 py-5 sm:px-6 sm:py-8 lg:max-w-[1240px] lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-12 lg:px-8 lg:py-10 xl:gap-16">
       <EvidenceFeedHeader />
 
-      <section aria-label="Capture desk" className="min-w-0 lg:sticky lg:top-6">
+      <section aria-label="Capture desk" className="min-w-0 lg:sticky lg:top-[calc(4rem+1px+1.5rem)]">
         {rosterSetupNeeded ? (
           <RosterRequiredState />
         ) : (

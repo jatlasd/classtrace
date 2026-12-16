@@ -31,7 +31,8 @@ export function ClassTraceClerkProvider({
           fontFamily: "var(--font-grotesk), ui-sans-serif, system-ui, sans-serif",
         },
         elements: {
-          cardBox: "border border-[rgb(43_33_64_/_0.1)] rounded-2xl shadow-[0_18px_40px_rgb(43_33_64_/_0.1)]",
+          rootBox: "max-w-full",
+          cardBox: "max-w-full border border-[rgb(43_33_64_/_0.1)] rounded-2xl shadow-[0_18px_40px_rgb(43_33_64_/_0.1)]",
           headerTitle: "font-display text-2xl font-semibold tracking-[-0.02em]",
           formButtonPrimary: "rounded-full",
         },

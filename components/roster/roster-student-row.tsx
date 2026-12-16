@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Ellipsis } from "lucide-react";
-import { useState } from "react";
+import { StudentInitial } from "@/components/students/student-initial";
+import { ChevronDown } from "lucide-react";
+import { useRef, useState } from "react";
 import { RosterStudentEditForm } from "@/components/roster/roster-student-edit-form";
 import { RosterStudentRowActions } from "@/components/roster/roster-student-row-actions";
 import { Button } from "@/components/ui/button";
@@ -15,20 +16,6 @@ export type ActiveClassOption = {
   name: string;
 };
 
-function studentInitials(displayName: string): string {
-  const parts = displayName.trim().split(/\s+/).filter(Boolean);
-
-  if (parts.length === 0) {
-    return "??";
-  }
-
-  if (parts.length === 1) {
-    return parts[0].slice(0, 2).toUpperCase();
-  }
-
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
 export function RosterStudentRow({
   student,
   activeClasses,
@@ -38,6 +25,7 @@ export function RosterStudentRow({
   activeClasses: ActiveClassOption[];
   showClassName: boolean;
 }) {
+  const manageRef = useRef<HTMLButtonElement>(null);
   const [isManaging, setIsManaging] = useState(false);
   const classGroupId = "classGroupId" in student ? student.classGroupId : null;
   const classGroupName =
@@ -54,21 +42,19 @@ export function RosterStudentRow({
   }
 
   return (
-    <li className="border-b border-line last:border-b-0">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 sm:px-5">
+    <li className="min-w-0">
+      <div className="flex items-center gap-2 py-3">
         <Link
           href={routes.student(student.id)}
           aria-label={`Open ${student.displayName} timeline`}
-          className="-m-1.5 flex min-w-0 flex-1 basis-56 items-center gap-3 rounded-sm p-1.5 outline-none transition-colors hover:bg-well focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+          className="-m-1.5 flex min-w-0 flex-1 items-center gap-3 rounded-sm p-1.5 outline-none transition-colors hover:bg-well focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
         >
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-fg font-display text-[0.7rem] font-semibold text-base">
-            {studentInitials(student.displayName)}
-          </span>
+          <StudentInitial name={student.displayName} />
           <span className="min-w-0">
-            <span className="block break-words font-display text-lg font-semibold leading-tight text-fg [overflow-wrap:anywhere]">
+            <span className="block break-words font-display text-xl font-semibold leading-tight text-fg [overflow-wrap:anywhere]">
               {student.displayName}
             </span>
-            <span className="mt-0.5 block break-words font-mono text-xs text-fg-3 [overflow-wrap:anywhere]">
+            <span className="mt-0.5 block break-words text-[13px] text-fg-2 [overflow-wrap:anywhere]">
               {metaParts.join(" · ")}
             </span>
           </span>
@@ -77,20 +63,21 @@ export function RosterStudentRow({
           type="button"
           variant="ghost"
           size="sm"
-          className="text-fg-2"
+          ref={manageRef}
+          className="min-h-11 rounded-full aria-expanded:bg-well lg:min-h-9"
           onClick={() => setIsManaging((current) => !current)}
           aria-expanded={isManaging}
           aria-controls={managementId}
           aria-label={`Manage student ${student.displayName}`}
         >
-          <Ellipsis className="size-3.5" />
           Manage
+          <ChevronDown aria-hidden className={isManaging ? "rotate-180" : ""} />
         </Button>
       </div>
       {isManaging ? (
         <div
           id={managementId}
-          className="space-y-4 border-t border-dashed border-line-2 bg-well px-4 py-4 sm:px-5"
+          className="plate mb-4 space-y-4 p-4 sm:p-5"
         >
           <RosterStudentEditForm
             student={{
@@ -101,7 +88,10 @@ export function RosterStudentRow({
               classGroupId,
             }}
             activeClasses={activeClasses}
-            onClose={() => setIsManaging(false)}
+            onClose={() => {
+              setIsManaging(false);
+              manageRef.current?.focus();
+            }}
           />
           <RosterStudentRowActions
             studentId={student.id}

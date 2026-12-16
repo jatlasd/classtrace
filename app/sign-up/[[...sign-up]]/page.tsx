@@ -3,22 +3,17 @@ import type { ReactElement } from "react";
 import { SignUp } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
 import Link from "next/link";
+import { ArrowRight, Play } from "lucide-react";
 import { redirect } from "next/navigation";
-import {
-  clerkAfterSignUpUrl,
-  clerkSignInUrl,
-  clerkSignUpUrl,
-} from "@/lib/auth-routes";
-import { BrandLockup } from "@/components/layout/brand-lockup";
-import { SiteFooter } from "@/components/layout/site-footer";
+import { clerkAfterSignUpUrl, clerkSignInUrl, clerkSignUpUrl } from "@/lib/auth-routes";
+import { AccessFormLoading, AccessPage } from "@/components/auth/access-page";
 import { ClassTraceClerkProvider } from "@/components/auth/class-trace-clerk-provider";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/lib/routes";
 
 export const metadata: Metadata = {
   title: "Invitation sign-up | ClassTrace",
-  description:
-    "Complete sign-up for the invitation-only ClassTrace teacher beta.",
+  description: "Complete sign-up for the invitation-only ClassTrace teacher beta.",
 };
 
 type SignUpPageProps = {
@@ -38,61 +33,53 @@ export default async function SignUpPage({
 
   const [{ "sign-up": step }, query] = await Promise.all([params, searchParams]);
   // Clerk invitation links carry a ticket; later sign-up steps use sub-paths.
-  const hasInvitation =
-    typeof query.__clerk_ticket === "string" || Boolean(step?.length);
+  const hasInvitation = typeof query.__clerk_ticket === "string" || Boolean(step?.length);
 
-  const page = (
-    <div className="grain flex min-h-dvh flex-col bg-base">
-      <main className="flex flex-1 items-center justify-center px-4 py-8">
-        <div className="w-full max-w-md">
-          <header className="mb-6 flex flex-col items-center text-center">
-            <Link
-              href={routes.root}
-              className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
-            >
-              <BrandLockup size="md" />
+  if (!hasInvitation) {
+    return (
+      <AccessPage
+        title={
+          <>
+            ClassTrace is <span className="whitespace-nowrap">invitation-only</span> right now
+          </>
+        }
+        description="To create your workspace, open the link in your invitation email. If you can’t find it, contact the person who invited you."
+      >
+        <section className="plate w-full max-w-sm p-5 sm:p-7">
+          <h2 className="font-display text-2xl font-semibold">Already have an account?</h2>
+          <Button asChild variant="solid" className="mt-5 w-full rounded-full">
+            <Link href={routes.signIn} prefetch={false}>
+              Sign in <ArrowRight aria-hidden />
             </Link>
-            <h1 className="mt-5 font-display text-3xl font-semibold leading-none tracking-[-0.01em] text-fg">
-              {hasInvitation
-                ? "Complete your ClassTrace sign-up"
-                : "ClassTrace is invitation-only right now"}
-            </h1>
-            <p className="mt-3 text-sm leading-relaxed text-fg-2">
-              {hasInvitation
-                ? "Use the invitation sent to your email to create your teacher workspace. Already have an account? Sign in instead."
-                : "Accounts open from the link in an invitation email. If you were invited, open that email and use its link to create your workspace."}
-            </p>
-          </header>
-          {hasInvitation ? (
-            <div className="flex justify-center">
-              <SignUp
-                path={clerkSignUpUrl}
-                routing="path"
-                signInUrl={clerkSignInUrl}
-                fallbackRedirectUrl={clerkAfterSignUpUrl}
-              />
-            </div>
-          ) : (
-            <div className="flex flex-wrap justify-center gap-3">
-              <Button asChild size="lg">
-                <Link href={routes.demo}>Watch the ClassTrace overview</Link>
-              </Button>
-              <Button asChild size="lg" variant="outline">
-                <Link href={routes.signIn} prefetch={false}>
-                  Sign in
-                </Link>
-              </Button>
-            </div>
-          )}
-        </div>
-      </main>
-      <SiteFooter />
-    </div>
-  );
+          </Button>
+          <Button
+            asChild
+            variant="link"
+            className="mt-2 h-auto min-h-11 w-full px-0 text-center whitespace-normal lg:h-auto"
+          >
+            <Link href={routes.demo}>
+              <Play aria-hidden /> Watch the ClassTrace overview
+            </Link>
+          </Button>
+        </section>
+      </AccessPage>
+    );
+  }
 
-  return hasInvitation ? (
-    <ClassTraceClerkProvider>{page}</ClassTraceClerkProvider>
-  ) : (
-    page
+  return (
+    <ClassTraceClerkProvider>
+      <AccessPage
+        title="Complete your ClassTrace sign-up"
+        description="Use the email address that received your invitation to set up your teacher workspace."
+      >
+        <SignUp
+          fallback={<AccessFormLoading />}
+          path={clerkSignUpUrl}
+          routing="path"
+          signInUrl={clerkSignInUrl}
+          fallbackRedirectUrl={clerkAfterSignUpUrl}
+        />
+      </AccessPage>
+    </ClassTraceClerkProvider>
   );
 }

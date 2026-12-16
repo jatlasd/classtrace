@@ -1,14 +1,28 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import DataDeletionPage from "@/app/data-deletion/page";
 import PrivacyPage from "@/app/privacy/page";
 import SupportPage from "@/app/support/page";
 import TermsPage from "@/app/terms/page";
 import { routes } from "@/lib/routes";
 
+const session = vi.hoisted(() => vi.fn().mockResolvedValue({ userId: null }));
+vi.mock("@clerk/nextjs/server", () => ({ auth: session }));
+
 describe("public trust and support pages", () => {
-  it("explains the raw-draft boundary and current privacy limits", () => {
-    const markup = renderToStaticMarkup(<PrivacyPage />);
+  it.each([PrivacyPage, SupportPage, TermsPage, DataDeletionPage])(
+    "links back to the dashboard from the header and footer of %s",
+    async (page) => {
+      session.mockResolvedValueOnce({ userId: "teacher" });
+      const markup = renderToStaticMarkup(await page());
+      expect(markup.match(/href="\/app"/g)).toHaveLength(2);
+      expect(markup).toContain("Dashboard");
+      expect(markup).not.toContain('href="/sign-in"');
+    }
+  );
+
+  it("explains the raw-draft boundary and current privacy limits", async () => {
+    const markup = renderToStaticMarkup(await PrivacyPage());
 
     expect(markup).toContain("Privacy, in plain language");
     expect(markup.indexOf("The short version")).toBeLessThan(
@@ -20,8 +34,8 @@ describe("public trust and support pages", () => {
     expect(markup).toContain('href="' + routes.dataDeletion + '"');
   });
 
-  it("sets beta expectations without presenting ClassTrace as a system of record", () => {
-    const markup = renderToStaticMarkup(<TermsPage />);
+  it("sets beta expectations without presenting ClassTrace as a system of record", async () => {
+    const markup = renderToStaticMarkup(await TermsPage());
 
     expect(markup).toContain("ClassTrace beta terms");
     expect(markup).toContain("Teacher review remains required");
@@ -29,8 +43,8 @@ describe("public trust and support pages", () => {
     expect(markup).toContain('href="' + routes.privacy + '"');
   });
 
-  it("routes support through the existing authenticated feedback form", () => {
-    const markup = renderToStaticMarkup(<SupportPage />);
+  it("routes support through the existing authenticated feedback form", async () => {
+    const markup = renderToStaticMarkup(await SupportPage());
 
     expect(markup).toContain("Support for the ClassTrace beta");
     expect(markup).toContain("Do not include student names");
@@ -42,8 +56,8 @@ describe("public trust and support pages", () => {
     expect(markup).not.toContain("What helps us investigate");
   });
 
-  it("describes full-account deletion and the narrow surviving audit", () => {
-    const markup = renderToStaticMarkup(<DataDeletionPage />);
+  it("describes full-account deletion and the narrow surviving audit", async () => {
+    const markup = renderToStaticMarkup(await DataDeletionPage());
 
     expect(markup).toContain("Request account deletion");
     expect(markup).toContain("Delete my ClassTrace account");
@@ -52,8 +66,8 @@ describe("public trust and support pages", () => {
     expect(markup).toContain('href="' + routes.settings + '"');
   });
 
-  it("keeps every trust destination reachable from the shared footer", () => {
-    const markup = renderToStaticMarkup(<PrivacyPage />);
+  it("keeps every trust destination reachable from the shared footer", async () => {
+    const markup = renderToStaticMarkup(await PrivacyPage());
 
     for (const href of [
       routes.privacy,

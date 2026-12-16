@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   saveValidatedEvidenceForWorkspace: vi.fn(),
   deleteEvidenceForWorkspace: vi.fn(),
   getEvidenceFeedPageForWorkspace: vi.fn(),
-  getStudentTimelineRecordsForWorkspace: vi.fn(),
+  getStudentTimelinePageForWorkspace: vi.fn(),
   getStudentReportRecordsForWorkspace: vi.fn(),
   exportStudentEvidenceForWorkspace: vi.fn(),
 }));
@@ -30,7 +30,7 @@ vi.mock("@/lib/evidence/evidence-feed-records", async (importOriginal) => ({
   getEvidenceFeedPageForWorkspace: mocks.getEvidenceFeedPageForWorkspace,
 }));
 vi.mock("@/lib/evidence/student-timeline-records", () => ({
-  getStudentTimelineRecordsForWorkspace: mocks.getStudentTimelineRecordsForWorkspace,
+  getStudentTimelinePageForWorkspace: mocks.getStudentTimelinePageForWorkspace,
 }));
 vi.mock("@/lib/evidence/student-report-records", () => ({
   getStudentReportRecordsForWorkspace: mocks.getStudentReportRecordsForWorkspace,
@@ -330,7 +330,7 @@ describe("evidence Server Actions", () => {
 describe.each([
   {
     operation: "evidence.student-timeline",
-    read: mocks.getStudentTimelineRecordsForWorkspace,
+    read: mocks.getStudentTimelinePageForWorkspace,
     run: queryStudentTimeline,
     field: "input",
     dataKey: "timeline",

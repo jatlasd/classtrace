@@ -227,11 +227,6 @@
       linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px);
     background-size: auto, auto, 56px 56px, 56px 56px;
   }
-  .grain {
-    background-image:
-      radial-gradient(70% 55% at 85% 0%, var(--live-soft), transparent 65%),
-      radial-gradient(50% 45% at 0% 100%, var(--well), transparent 65%);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

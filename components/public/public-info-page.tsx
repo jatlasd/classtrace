@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
-import { BrandLockup } from "@/components/layout/brand-lockup";
+import { ArrowRight, ArrowUp, ChevronDown } from "lucide-react";
+import { PublicHeader } from "@/components/public/public-header";
+import { Button } from "@/components/ui/button";
 import { SiteFooter } from "@/components/layout/site-footer";
-import { routes } from "@/lib/routes";
 
 type PageSection = {
   id: string;
@@ -11,6 +11,7 @@ type PageSection = {
 };
 
 type PublicInfoPageProps = {
+  signedIn: boolean;
   title: string;
   description: string;
   sections: PageSection[];
@@ -19,83 +20,79 @@ type PublicInfoPageProps = {
 };
 
 export function PublicInfoPage({
+  signedIn,
   title,
   description,
   sections,
   children,
   lastUpdated,
 }: PublicInfoPageProps) {
+  const index = (
+    <ol className="divide-y divide-line border-t border-line">
+      {sections.map((section, i) => (
+        <li key={section.id}>
+          <a
+            href={`#${section.id}`}
+            className="focus-ring flex min-h-12 items-baseline gap-3 rounded-sm py-3 text-[15px] font-medium hover:underline"
+          >
+            <span aria-hidden className="label tabular-nums text-fg-3">
+              {String(i + 1).padStart(2, "0")}
+            </span>
+            {section.label}
+          </a>
+        </li>
+      ))}
+    </ol>
+  );
+
   return (
-    <div className="relative flex min-h-dvh flex-col bg-well">
-      <a
-        href="#main-content"
-        className="fixed left-4 top-3 z-[70] -translate-y-20 rounded-sm bg-fg px-3 py-2 text-sm font-semibold text-on-ink transition-transform focus:translate-y-0"
+    <div className="flex min-h-dvh flex-col bg-base">
+      <PublicHeader showSignIn signedIn={signedIn} />
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-[1100px] flex-1 px-4 py-8 outline-none sm:px-6 lg:px-8 lg:py-14"
       >
-        Skip to main content
-      </a>
-
-      <header className="border-b border-line bg-well">
-        <div className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-6 lg:px-8">
-          <Link href={routes.root}>
-            <BrandLockup size="md" />
-          </Link>
-          <nav aria-label="Public" className="flex items-center gap-4">
-            <Link
-              href={routes.support}
-              className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-fg-2 transition-colors hover:text-fg"
-            >
-              Support
-            </Link>
-            <Link
-              href={routes.signIn}
-              className="inline-flex min-h-11 items-center rounded-sm text-sm font-semibold text-fg transition-colors hover:text-fg-2"
-            >
-              Sign in
-            </Link>
+        <article className="grid items-start gap-x-16 lg:grid-cols-[15rem_minmax(0,1fr)]">
+          <header className="border-b-2 border-fg pb-6 lg:col-start-2">
+            <h1 className="font-display-wide text-[clamp(2.25rem,4.5vw,3.5rem)] font-semibold leading-[1.06]">
+              {title}
+            </h1>
+            <p className="mt-4 max-w-[60ch] text-pretty text-lg leading-relaxed text-fg-2">
+              {description}
+            </p>
+            {lastUpdated ? (
+              <p className="mt-4 text-sm text-fg-2">Last updated {lastUpdated}</p>
+            ) : null}
+          </header>
+          <nav
+            aria-label="On this page"
+            className="lg:sticky lg:top-8 lg:col-start-1 lg:row-span-2 lg:row-start-1"
+          >
+            <div className="hidden lg:block">
+              <h2 className="mb-3 font-display text-xl font-semibold">On this page</h2>
+              {index}
+            </div>
+            <details className="group border-b border-line lg:hidden">
+              <summary className="focus-ring flex min-h-13 cursor-pointer list-none items-center justify-between rounded-sm text-sm font-semibold">
+                On this page
+                <ChevronDown className="size-4 group-open:rotate-180" aria-hidden />
+              </summary>
+              {index}
+            </details>
           </nav>
-        </div>
-      </header>
-
-      <main id="main-content" tabIndex={-1} className="flex-1 outline-none">
-        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-10 md:px-6 md:py-14 lg:grid-cols-[210px_minmax(0,720px)] lg:gap-16 lg:px-8 lg:py-16">
-          <aside className="lg:pt-2">
-            <nav aria-label="On this page">
-              <ol className="border-l border-line">
-                {sections.map((section) => (
-                  <li key={section.id}>
-                    <a
-                      href={"#" + section.id}
-                      className="flex border-l-2 border-transparent py-2 pl-4 text-sm text-fg-2 transition-colors hover:border-live-bright hover:text-fg"
-                    >
-                      {section.label}
-                    </a>
-                  </li>
-                ))}
-              </ol>
-            </nav>
-          </aside>
-
-          <article className="min-w-0">
-            <header className="border-b-2 border-fg pb-8">
-              <h1 className="font-display text-4xl font-semibold leading-[1.02] tracking-[-0.01em] text-fg sm:text-5xl">
-                {title}
-              </h1>
-              <p className="mt-5 max-w-2xl font-display text-xl  leading-snug text-fg-2">
-                {description}
-              </p>
-              {lastUpdated ? (
-                <p className="mt-5 text-sm text-fg-2">
-                  Last updated {lastUpdated}
-                </p>
-              ) : null}
-            </header>
-
-            <div className="space-y-12 py-9 sm:py-11">{children}</div>
-          </article>
-        </div>
+          <div className="min-w-0 space-y-9 pt-8 lg:col-start-2">
+            {children}
+            <a
+              href="#main-content"
+              className="focus-ring inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-semibold hover:underline"
+            >
+              <ArrowUp className="size-4" aria-hidden /> Back to top
+            </a>
+          </div>
+        </article>
       </main>
-
-      <SiteFooter showAccessLinks />
+      <SiteFooter showAccessLinks signedIn={signedIn} />
     </div>
   );
 }
@@ -106,24 +103,21 @@ type PublicInfoSectionProps = {
   children: ReactNode;
 };
 
-export function PublicInfoSection({
-  id,
-  title,
-  children,
-}: PublicInfoSectionProps) {
+export function PublicInfoSection({ id, title, children }: PublicInfoSectionProps) {
   return (
     <section
       id={id}
       aria-labelledby={id + "-heading"}
-      className="scroll-mt-8"
+      tabIndex={-1}
+      className="scroll-mt-8 border-b border-line pb-8 outline-none"
     >
       <h2
         id={id + "-heading"}
-        className="font-display text-3xl font-semibold leading-none tracking-[-0.01em] text-fg"
+        className="font-display text-2xl font-semibold leading-tight sm:text-3xl text-fg"
       >
         {title}
       </h2>
-      <div className="mt-4 space-y-4 text-[15px] leading-7 text-fg-2 [&_strong]:font-semibold [&_strong]:text-fg [&_ul]:space-y-2 [&_ul]:pl-5 [&_ul]:list-disc">
+      <div className="mt-4 space-y-4 text-base leading-7 text-fg [overflow-wrap:anywhere] [&_strong]:font-semibold [&_strong]:text-fg [&_ul]:space-y-2 [&_ul]:pl-5 [&_ul]:list-disc">
         {children}
       </div>
     </section>
@@ -137,19 +131,22 @@ type PublicActionLinkProps = {
 
 export function PublicActionLink({ href, children }: PublicActionLinkProps) {
   return (
-    <Link
-      href={href}
-      className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-line-2 bg-plate px-4 py-2.5 text-sm font-semibold text-fg transition-colors hover:bg-well focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-well focus-visible:outline-none"
+    <Button
+      asChild
+      variant="outline"
+      className="h-auto min-h-11 max-w-full rounded-full py-2 whitespace-normal lg:h-auto"
     >
-      {children}
-      <ArrowRight className="size-4" aria-hidden="true" />
-    </Link>
+      <Link href={href}>
+        {children}
+        <ArrowRight aria-hidden />
+      </Link>
+    </Button>
   );
 }
 
 export function PublicNote({ children }: { children: ReactNode }) {
   return (
-    <div className="rounded-sm border-l-[3px] border-live-bright bg-live-soft/60 px-4 py-4 text-sm leading-6 text-fg sm:px-5">
+    <div className="rounded-md border-l-[3px] border-live-bright bg-live-soft/60 px-4 py-4 text-sm leading-6 text-fg sm:px-5">
       {children}
     </div>
   );

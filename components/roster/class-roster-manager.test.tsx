@@ -6,6 +6,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   createRosterStudent: vi.fn(),
   refresh: vi.fn(),
+  importRosterStudents: vi.fn(),
+  archiveRosterStudent: vi.fn(),
+  deleteRosterStudent: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -13,19 +16,11 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/actions/roster", () => ({
   createRosterStudent: mocks.createRosterStudent,
+  importRosterStudents: mocks.importRosterStudents,
+  archiveRosterStudent: mocks.archiveRosterStudent,
+  deleteRosterStudent: mocks.deleteRosterStudent,
 }));
-vi.mock("@/components/roster/class-group-actions", () => ({
-  ClassGroupActions: () => null,
-}));
-vi.mock("@/components/roster/roster-import-form", () => ({
-  RosterImportForm: () => null,
-}));
-vi.mock("@/components/roster/roster-student-edit-form", () => ({
-  RosterStudentEditForm: () => null,
-}));
-vi.mock("@/components/roster/roster-student-row-actions", () => ({
-  RosterStudentRowActions: () => null,
-}));
+vi.mock("@/actions/classes", () => ({}));
 
 import { ClassRosterManager } from "./class-roster-manager";
 
@@ -78,5 +73,82 @@ describe("ClassRosterManager", () => {
       schoolLocalId: undefined,
     });
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  function renderClass() {
+    render(
+      <ClassRosterManager
+        classGroupId="reading"
+        className="Reading"
+        initialStudents={[
+          {
+            id: "student_mary",
+            displayName: "Mary",
+            mentionHandle: "mary",
+            schoolLocalId: null,
+            classGroupId: "reading",
+            createdAt: new Date("2026-07-20T14:00:00.000Z"),
+          },
+        ]}
+        activeClasses={[{ id: "reading", name: "Reading" }]}
+        existingImportStudents={[{ mentionHandle: "mary", schoolLocalId: null }]}
+      />
+    );
+  }
+
+  it("keeps unfinished entries across tools and requires a fresh, valid preview to import", async () => {
+    renderClass();
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    click("Add student form");
+    fireEvent.change(screen.getByLabelText("Student name"), { target: { value: "Nina" } });
+    click("Paste list");
+    const list = screen.getByLabelText("Roster list");
+    fireEvent.change(list, { target: { value: "Mary" } });
+    click("Preview");
+    expect(list.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.queryByRole("button", { name: "Save import" })).toBeNull();
+    fireEvent.change(list, { target: { value: "Rowan" } });
+    click("Preview");
+    expect(screen.getByText("1 student ready to save.")).toBeTruthy();
+    click("Add student form");
+    expect((screen.getByLabelText("Student name") as HTMLInputElement).value).toBe("Nina");
+    click("Paste list");
+    expect((list as HTMLTextAreaElement).value).toBe("Rowan");
+    fireEvent.change(list, { target: { value: "Rowan\nStacy" } });
+    expect(screen.queryByRole("button", { name: "Save import" })).toBeNull();
+    expect(mocks.importRosterStudents).not.toHaveBeenCalled();
+    mocks.importRosterStudents.mockResolvedValue({ success: true, importedCount: 2 });
+    click("Preview");
+    click("Save import");
+    await screen.findByText("2 students added to Reading.");
+    expect(mocks.importRosterStudents).toHaveBeenCalledExactlyOnceWith({
+      rosterText: "Rowan\nStacy",
+      classGroupId: "reading",
+    });
+  });
+
+  it("returns focus after cancellation and only deletes the named student on confirmation", async () => {
+    renderClass();
+    fireEvent.click(screen.getByRole("button", { name: "Manage student Mary" }));
+    const archive = screen.getByRole("button", { name: "Archive student Mary" });
+    fireEvent.click(archive);
+    fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+    expect(document.activeElement).toBe(archive);
+    expect(mocks.archiveRosterStudent).not.toHaveBeenCalled();
+    const remove = screen.getByRole("button", { name: "Delete student Mary" });
+    fireEvent.click(remove);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("alertdialog").textContent).toContain("including photos");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(remove);
+    expect(mocks.deleteRosterStudent).not.toHaveBeenCalled();
+    fireEvent.click(remove);
+    mocks.deleteRosterStudent.mockResolvedValue({ success: false, error: "Could not delete." });
+    fireEvent.click(screen.getByRole("button", { name: "Permanently delete student Mary" }));
+    expect(mocks.deleteRosterStudent).toHaveBeenCalledExactlyOnceWith({
+      studentId: "student_mary",
+    });
+    const error = await screen.findByRole("alert");
+    await waitFor(() => expect(document.activeElement).toBe(error));
   });
 });

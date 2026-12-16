@@ -1,3 +1,4 @@
+import { auth } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 import {
   PublicActionLink,
@@ -21,9 +22,12 @@ const sections = [
   { id: "ending-access", label: "Ending access" },
 ];
 
-export default function TermsPage() {
+export default async function TermsPage() {
+  const { userId } = await auth();
+
   return (
     <PublicInfoPage
+      signedIn={Boolean(userId)}
       title="ClassTrace beta terms"
       description="These plain-language terms set expectations for using an early ClassTrace beta. By creating or using an account, you agree to use the service within these limits."
       sections={sections}

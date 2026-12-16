@@ -7,12 +7,12 @@ import {
   APP_NAVIGATION_ITEMS,
   isAppNavigationItemActive,
 } from "@/components/dashboard/app-navigation";
-import { BrandLockup } from "@/components/layout/brand-lockup";
 import { StudentQuickJump } from "@/components/students/student-quick-jump";
 import { routes } from "@/lib/routes";
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
+  "input:not([disabled])",
   "button:not([disabled]):not([tabindex='-1'])",
   "[tabindex]:not([tabindex='-1'])",
 ].join(",");
@@ -26,6 +26,7 @@ const TRUST_LINKS = [
 
 type AppShellDrawerProps = {
   draftCount?: number;
+  signOutFailed?: boolean;
   isSigningOut: boolean;
   onSignOut: () => void;
   pathname: string;
@@ -33,6 +34,7 @@ type AppShellDrawerProps = {
 
 export function AppShellDrawer({
   draftCount = 0,
+  signOutFailed,
   isSigningOut,
   onSignOut,
   pathname,
@@ -56,6 +58,7 @@ export function AppShellDrawer({
     const focusTimer = window.setTimeout(() => closeButtonRef.current?.focus(), 0);
 
     function handleKeyDown(event: KeyboardEvent): void {
+      if (event.defaultPrevented) return;
       if (event.key === "Escape") {
         event.preventDefault();
         closeMenu();
@@ -81,11 +84,17 @@ export function AppShellDrawer({
       }
     }
 
+    const desktop = window.matchMedia?.("(min-width: 64rem)");
+    function dismissOnDesktop() {
+      if (desktop?.matches) setIsOpen(false);
+    }
+    desktop?.addEventListener("change", dismissOnDesktop);
     document.addEventListener("keydown", handleKeyDown);
 
     return () => {
       window.clearTimeout(focusTimer);
       document.body.style.overflow = previousOverflow;
+      desktop?.removeEventListener("change", dismissOnDesktop);
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [closeMenu, isOpen]);
@@ -122,7 +131,7 @@ export function AppShellDrawer({
             className="app-shell-drawer-backdrop absolute inset-0 bg-fg/50"
           />
           <div className="app-shell-drawer-panel absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col rounded-t-3xl border-t border-line bg-plate pb-[env(safe-area-inset-bottom)] shadow-lift">
-            <div className="flex h-16 items-center justify-between gap-4 px-5">
+            <div className="flex h-16 shrink-0 items-center justify-between gap-4 px-5">
               <h2 id={dialogTitleId} className="font-display text-xl font-semibold text-fg">
                 Navigation
               </h2>
@@ -138,12 +147,7 @@ export function AppShellDrawer({
             </div>
 
             <div className="overflow-y-auto px-5 pb-6">
-              <BrandLockup size="sm" />
-              <p className="mt-1 text-sm text-fg-2">
-                One teacher. One workspace. Nothing saves until you review it.
-              </p>
-
-              <nav aria-label="Primary" className="mt-5">
+              <nav aria-label="Primary">
                 <ul className="grid grid-cols-2 gap-2">
                   {APP_NAVIGATION_ITEMS.map((item) => {
                     const active = isAppNavigationItemActive(
@@ -162,9 +166,9 @@ export function AppShellDrawer({
                           }
                           aria-current={active ? "page" : undefined}
                           onClick={closeMenu}
-                          className={`flex min-h-12 items-center gap-2.5 rounded-lg border px-3 text-[15px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-plate ${
+                          className={`flex min-h-12 items-center gap-1.5 rounded-lg border px-2 sm:gap-3 sm:px-3 text-[15px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-plate ${
                             active
-                              ? "border-line-2 bg-well text-fg"
+                              ? "border-fg bg-fg text-[color:var(--base)]"
                               : "border-line bg-plate text-fg-2 hover:bg-well hover:text-fg"
                           }`}
                         >
@@ -190,17 +194,17 @@ export function AppShellDrawer({
               </nav>
 
               <div className="mt-5">
-                <StudentQuickJump onNavigate={closeMenu} />
+                <StudentQuickJump mode="drawer" onNavigate={closeMenu} />
               </div>
 
               <nav aria-label="Trust and support" className="mt-5">
-                <ul className="divide-y divide-line border-y border-line">
+                <ul className="grid grid-cols-2 gap-x-3 border-y border-line">
                   {TRUST_LINKS.map((item) => (
                     <li key={item.href}>
                       <Link
                         href={item.href}
                         onClick={closeMenu}
-                        className="flex min-h-12 items-center text-[15px] font-medium text-fg outline-none hover:text-fg-2 focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-inset"
+                        className="flex min-h-12 items-center text-sm font-medium text-fg-2 outline-none hover:text-fg-2 focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-inset"
                       >
                         {item.label}
                       </Link>
@@ -209,6 +213,9 @@ export function AppShellDrawer({
                 </ul>
               </nav>
 
+              {signOutFailed ? (
+                <p role="alert" className="mt-3 text-sm text-danger">Couldn’t sign out. Check your connection and try again.</p>
+              ) : null}
               <button
                 type="button"
                 disabled={isSigningOut}

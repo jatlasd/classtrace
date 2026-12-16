@@ -33,7 +33,7 @@ export function ClassGroupForm() {
   }
 
   return (
-    <form className="space-y-3" onSubmit={handleSubmit}>
+    <form className="space-y-2" onSubmit={handleSubmit}>
       <div className="space-y-1.5">
         <label htmlFor="class-name" className="label block text-fg-2">
           Class name
@@ -56,7 +56,7 @@ export function ClassGroupForm() {
       <RosterFormMessage id="class-name-error" message={error} />
       <Button
         type="submit"
-        size="sm"
+        className="rounded-full"
         disabled={isPending}
       >
         {isPending ? "Saving…" : "Create class"}

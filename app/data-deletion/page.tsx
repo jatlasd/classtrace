@@ -1,3 +1,4 @@
+import { auth } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 import {
   PublicActionLink,
@@ -20,9 +21,12 @@ const sections = [
   { id: "what-may-remain", label: "What may remain" },
 ];
 
-export default function DataDeletionPage() {
+export default async function DataDeletionPage() {
+  const { userId } = await auth();
+
   return (
     <PublicInfoPage
+      signedIn={Boolean(userId)}
       title="Request account deletion"
       description="You can ask ClassTrace to delete your teacher account and the personal workspace connected to it. Review the scope and export anything you need before sending the request."
       sections={sections}
@@ -58,7 +62,7 @@ export default function DataDeletionPage() {
             Sign in to the ClassTrace account you want deleted.
           </li>
           <li>
-            Open Account, then find Help and feedback.
+            Open Settings, then find Help and feedback.
           </li>
           <li>
             Choose <strong>Account or data request</strong>.
