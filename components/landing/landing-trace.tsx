@@ -1,12 +1,12 @@
 import Image from "next/image";
+import { LandingTimeline } from "@/components/landing/landing-timeline";
 
-const observations = [
-  [
-    "Nov 23",
-    "We worked through decimal subtraction together, one step at a time.",
-  ],
-  ["Dec 7", "Solved the subtraction problem after one reminder to regroup."],
-  ["Dec 14", "Solved the subtraction problem without a prompt."],
+const examples = [
+  ["Reading multisyllabic words", "#long-words"],
+  ["Practicing a passage several times", "#repeated-reading"],
+  ["Comparing fractions on a number line", "#number-line"],
+  ["Following a visual schedule", "#visual-schedule"],
+  ["Building a model ecosystem", "#pond-project"],
 ];
 
 export function LandingTrace() {
@@ -21,7 +21,7 @@ export function LandingTrace() {
           id="how-heading"
           className="landing-title text-[2.625rem] leading-[1.05] lg:text-[3.75rem]"
         >
-          A quick note now. <em>A closer look later.</em>
+          It starts with <em>one observation.</em>
         </h2>
         <div className="mt-9 grid gap-12 md:grid-cols-2 md:gap-10 lg:mt-14 lg:gap-20">
           <div className="flex flex-col">
@@ -35,17 +35,17 @@ export function LandingTrace() {
               Capture during the lesson
             </h3>
             <p className="mt-4 mb-7 max-w-[48ch] text-[17px] leading-relaxed text-fg-2">
-              Type <strong className="text-fg">@</strong> to pick a student and
-              jot down what you noticed. Add a tag like{" "}
-              <strong className="text-fg">#math</strong> or take a photo of the
-              work. Tap Capture to start a draft and get back to teaching.
+              Mention <strong className="text-fg">@nina</strong> and jot down
+              what happened. To follow how much help she needs to begin, type{" "}
+              <strong className="text-fg">#getting-started</strong>. You just
+              named your first tag. Tap Capture to create a draft.
             </p>
             <Image
               src="/landing/capture-composer.webp"
               unoptimized
-              width={904}
+              width={940}
               height={656}
-              alt="The teacher writes “@nina solved the subtraction problem independently #math” in the capture box."
+              alt="The teacher writes “@nina needed help to start subtraction #getting-started” in the capture box."
               className="mt-auto h-auto w-full rounded-3xl shadow-lift"
             />
           </div>
@@ -60,24 +60,24 @@ export function LandingTrace() {
               Review before saving
             </h3>
             <p className="mt-4 mb-7 max-w-[48ch] text-[17px] leading-relaxed text-fg-2">
-              ClassTrace suggests a topic and how the student did. Check the
-              student, date and wording. Here, Nina’s teacher changes
-              “independently” to “without a prompt” before choosing{" "}
+              Check the student, date and tag. Here, you change “needed help”
+              to describe exactly what you did together. The tag stays with
+              the observation when you choose{" "}
               <strong className="text-fg">Approve and save</strong>.
             </p>
             <picture className="mt-auto block">
               <source
                 media="(max-width: 639px)"
                 srcSet="/landing/mobile-review.webp"
-                width={860}
-                height={1080}
+                width={780}
+                height={1078}
               />
               <Image
                 src="/landing/review-draft.webp"
                 unoptimized
                 width={1280}
                 height={876}
-                alt="Nina’s draft suggests an academic check-in about subtraction and marks her work as independent."
+                alt="Nina’s draft shows #getting-started under Filed as, with options to edit the note or approve and save."
                 className="h-auto w-full rounded-3xl shadow-lift"
               />
             </picture>
@@ -85,50 +85,58 @@ export function LandingTrace() {
         </div>
       </section>
       <section aria-labelledby="timeline-heading" className="bg-fg text-base">
-        <div className="mx-auto grid max-w-[1280px] items-center gap-10 px-5 py-14 sm:px-8 md:grid-cols-2 lg:gap-24 lg:px-12 lg:py-24">
-          <div>
+        <div className="mx-auto grid max-w-[1280px] items-start gap-9 px-5 py-14 sm:px-8 md:grid-cols-[4fr_5fr] lg:gap-20 lg:px-12 lg:py-20">
+          <div className="lg:pt-10">
             <h2
               id="timeline-heading"
               className="landing-title text-[2.625rem] leading-[1.05] lg:text-[3.5rem]"
             >
-              Nina’s timeline, <em className="block">week by week.</em>
+              You decide what <em className="block">to track.</em>
             </h2>
-            <p className="mt-5 max-w-[46ch] text-[17px] leading-relaxed text-well">
-              Each approved note or photo joins that student’s timeline. Look
-              back at Nina’s subtraction work and you can trace the support she
-              needed across three lessons.
+            <p className="mt-5 max-w-[42ch] text-[17px] leading-relaxed text-well lg:text-lg">
+              Two weeks later, Nina starts her fractions work after just one
+              reminder. As you write, type <strong>#get</strong> and ClassTrace
+              suggests your tag. A week later, you use it again during decimals.
             </p>
-            <ol className="mt-8 divide-y divide-base/20 border-y border-base/20">
-              {observations.map(([date, note]) => (
-                <li
-                  key={date}
-                  className="grid grid-cols-[4rem_1fr] gap-3 py-4 lg:grid-cols-[5rem_1fr]"
-                >
-                  <span className="pt-0.5 text-sm font-semibold text-night-fg-2">
-                    {date}
-                  </span>
-                  <q className="leading-relaxed lg:text-lg">{note}</q>
-                </li>
-              ))}
-            </ol>
+            <p className="mt-4 max-w-[42ch] text-[17px] leading-relaxed text-well lg:text-lg">
+              Now you have three examples of the same skill across three
+              different lessons.
+            </p>
+            <p className="mt-6 font-semibold">
+              Select #getting-started to see those examples together.
+            </p>
           </div>
-          <picture>
-            <source
-              media="(max-width: 639px), (min-width: 768px) and (max-width: 1023px)"
-              srcSet="/landing/mobile-trace.webp"
-              width={960}
-              height={1366}
-            />
-            <Image
-              src="/landing/student-trace.webp"
-              width={1600}
-              height={1560}
-              unoptimized
-              className="h-auto w-full rounded-xl"
-              alt="Nina’s timeline includes the approved note from December 14 and controls to search, filter, print a report or export CSV."
-            />
-          </picture>
+          <LandingTimeline />
         </div>
+      </section>
+      <section
+        aria-labelledby="examples-heading"
+        className="mx-auto grid max-w-[1280px] gap-7 px-5 pt-16 sm:px-8 md:grid-cols-2 md:pt-20 lg:gap-16 lg:px-12 lg:pt-24"
+      >
+        <div>
+          <h2
+            id="examples-heading"
+            className="landing-title text-[2.625rem] leading-[1.06] lg:text-[3.375rem]"
+          >
+            What would <em>you</em> track?
+          </h2>
+          <p className="mt-4 max-w-[45ch] text-[17px] leading-relaxed text-fg-2">
+            Use your own words for an individual goal or a strategy you’re
+            trying with several students. There’s no list of tags to set up
+            first.
+          </p>
+        </div>
+        <dl className="divide-y divide-line-2 border-y border-line-2">
+          {examples.map(([example, tag]) => (
+            <div
+              key={tag}
+              className="flex flex-col justify-between gap-x-4 gap-y-1 py-4 text-[17px] sm:flex-row md:flex-col lg:flex-row"
+            >
+              <dt>{example}</dt>
+              <dd className="shrink-0 font-semibold">{tag}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
     </>
   );

@@ -9,7 +9,7 @@ const grotesk = Bricolage_Grotesque({
 });
 
 const description =
-  "ClassTrace helps teachers capture classroom observations, review their notes and bring a clear record of student progress to meetings.";
+  "Capture classroom observations and organize student evidence around the goals, skills and strategies you choose.";
 
 export const metadata: Metadata = {
   title: "ClassTrace",
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     siteName: "ClassTrace",
     title: "ClassTrace",
     description,
-    images: [{ url: "/demo/subtraction.jpg", width: 1920, height: 1080 }],
+    images: [{ url: "/demo/getting-started.jpg", width: 1600, height: 900 }],
   },
   twitter: { card: "summary_large_image" },
 };

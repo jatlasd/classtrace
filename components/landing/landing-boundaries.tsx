@@ -8,6 +8,14 @@ const questions = [
     "ClassTrace is for teachers who need specific examples of student work over time. That includes special education teachers, interventionists and case managers preparing for progress meetings.",
   ],
   [
+    "Do I have to use tags?",
+    "No. Every observation you approve goes on the student’s timeline. When there’s something you want to follow, type # and a name of your own in the note. You can also add or change tags during review.",
+  ],
+  [
+    "Can one observation count toward two goals?",
+    "Yes. A note about starting work with a visual schedule could carry both #getting-started and #visual-schedule. You can find it under either tag. The observation stays on one student’s timeline.",
+  ],
+  [
     "Can I capture just a photo?",
     "Yes. Take a photo or choose one from your library. You can save one photo, a note or both after confirming the student and reviewing the draft.",
   ],

@@ -326,8 +326,9 @@ student. Newsreader, loaded only on this route, gives the headlines an editorial
 voice. Bricolage remains the face for the brand, controls, body and product UI.
 
 The Base opening leads to a click-to-play classroom story on Well. Keep
-Capture and Review visible together, then show the same student’s timeline on
-Ink. Explore and a sample report connect the observations to a meeting. Use
+Capture and Review visible together. Follow a teacher’s own tag through the
+same student’s interactive sample timeline on Ink, Explore and a printable
+report. Show how the teacher can follow one skill across different lessons. Use
 screenshots from the current application with fictional demo students.
 Explain teacher approval and privacy before the FAQ and Ink sign-in band.
 

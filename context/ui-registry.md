@@ -403,10 +403,12 @@ Files: `app/page.tsx`, `components/landing/*`, `components/demo/overview-player.
 - Centered 1280px composition. Newsreader headlines are scoped to the home page.
   The hero pairs a classroom illustration with a play button that starts the
   inline overview directly below it. A second link jumps to How it works.
-- The same fictional example follows Nina from Capture through Review and her
-  timeline to Explore, where a student and topic filter yield three records.
-  Show the steps without requiring interaction. Use current product screens
-  in `public/landing/`, including phone views and a linked sample report.
+- Nina’s teacher names `#getting-started` during Capture and reviews the note.
+  The sample timeline uses a pressed-state button to narrow five observations
+  to three across different math lessons. Keep the examples readable without
+  interaction. Explore shows the same three records by student and tag.
+  Use current product screens in `public/landing/`, including phone views and
+  a linked sample PDF from the printed report.
 - Teacher approval, rule-based suggestions and workspace boundaries are visible
   before the FAQ. Native disclosures cover common questions, with privacy and
   beta terms linked alongside. The Ink band explains invitations and sign-in.
@@ -418,13 +420,13 @@ Files: `app/demo/page.tsx`, `components/demo/overview-player.tsx`
 
 - Public `/demo` page linked beside the inline player. Reuses the landing header,
   skip link, and footer; `main` is one `.night-field` band.
-- Centered header: Wide Display "Meet ClassTrace." and a one-sentence summary.
+- Centered header: Wide Display "Meet ClassTrace." and a short summary.
   Keep it centered so it never reads as a shifted copy of the left-aligned
   landing hero. The video frame is sized to keep the whole poster and play
   button above the fold
   (`min(100%, 70rem, max(24rem, (100svh − 20rem) × 16/9))`); very short
   viewports keep a 24rem minimum and scroll instead.
-- Both players use the title card (`public/demo/subtraction.jpg`, also the Open
+- Both players use the title card (`public/demo/getting-started.jpg`, also the Open
   Graph image) and a Live Bright play button. The self-hosted MP4 has native
   controls, English WebVTT captions and `preload="none"`. Play scrolls the video
   into view and moves focus to it. Never autoplay on page load.

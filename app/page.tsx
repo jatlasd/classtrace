@@ -18,7 +18,7 @@ const newsreader = Newsreader({
 export const metadata: Metadata = {
   title: "ClassTrace | Student evidence for teachers",
   description:
-    "Capture a classroom observation, review it, and find it on a student’s timeline when it’s time to meet. Invitation-only beta for teachers.",
+    "Capture classroom observations and use your own tags to follow student goals, skills and strategies over time. Invitation-only beta for teachers.",
 };
 
 export default function Home() {

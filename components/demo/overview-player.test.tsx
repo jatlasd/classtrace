@@ -49,8 +49,8 @@ describe("overview player", () => {
     const video = screen.getByLabelText<HTMLVideoElement>(
       "ClassTrace overview video",
     );
-    fireEvent.click(screen.getByRole("button", { name: /play from 0:37/i }));
-    expect(video.currentTime).toBe(37);
+    fireEvent.click(screen.getByRole("button", { name: /play from 0:44/i }));
+    expect(video.currentTime).toBe(44);
     expect(scrollIntoView).toHaveBeenCalledWith({
       block: "center",
       behavior: "auto",

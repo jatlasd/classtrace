@@ -4,7 +4,7 @@ import { LandingHeader } from "@/components/landing/landing-header";
 import { SiteFooter } from "@/components/layout/site-footer";
 
 const description =
-  "Watch how a teacher captures Nina’s subtraction work, reviews the note and brings three observations to a meeting.";
+  "Watch a teacher make up a tag during a lesson and use it across three weeks to see how much help Nina needs to get started.";
 
 export const metadata: Metadata = {
   title: "ClassTrace overview",
@@ -12,21 +12,31 @@ export const metadata: Metadata = {
   openGraph: {
     title: "ClassTrace overview",
     description,
-    images: [{ url: "/demo/subtraction.jpg", width: 1920, height: 1080 }],
+    images: [{ url: "/demo/getting-started.jpg", width: 1600, height: 900 }],
   },
 };
 
 const transcript = [
-  "Nina got this problem right last week, too. The difference? Today, you didn't have to give her a single prompt.",
-  "That's the part you want to remember. And you've got a whole class waiting.",
-  "In ClassTrace, mention Nina, jot down what you noticed, and tap Capture. Then get back to teaching.",
-  "When you have a minute, open your drafts. They're temporary. They stay in this browser and expire at midnight.",
-  "ClassTrace uses simple rules to suggest how to file each observation. There's no generative AI.",
-  "Check the student. Make the wording as precise as you like. When you hit Save, the note you approved goes into Nina's record, in your own teacher workspace.",
-  "A few weeks later, you're getting ready for a meeting. Someone asks, “How much help does Nina need with subtraction?”",
-  "In Explore, choose Nina. Set the topic to subtraction, then update the results. There’s the day you walked her through it. Then, just one reminder. And here’s the day she did it on her own.",
-  "You can print those examples together, and bring them to the table.",
-  "The answer on the page was the same. What changed was how she got there.",
+  "Nina can solve the problem. But she'll sit there, pencil in hand, until you get her started.",
+  "You're wondering, how much help does she need to take that first step?",
+  "In ClassTrace, mention Nina and jot down what happened.",
+  "You want to come back to this, so you make up a tag, right there in the note.",
+  "Getting started. That's it. There's nothing to set up first.",
+  "Tap Capture, and get back to teaching.",
+  "Drafts stay in this browser tab. Any left at midnight expire.",
+  "When you have a minute, check the student, the date, and the tag.",
+  "Simple rules suggest how to file the note. There's no generative AI.",
+  "Choose the words you want to keep, then approve and save.",
+  "Two weeks later, it's fractions. This time, one reminder is enough.",
+  "Start typing the same tag, and there it is.",
+  "Then one morning, by the time you reach Nina's desk, she's already started her decimals.",
+  "Three different lessons. One question.",
+  "Before your meeting, open Explore. Choose Nina, then choose your getting started tag.",
+  "Here they are. The day you did the first step together. The day she needed one reminder.",
+  "And the day she started on her own.",
+  "Print those three examples and bring them to the meeting.",
+  "Maybe you're following a reading goal, or trying a new strategy.",
+  "You decide what's worth following, the moment you notice it.",
   "ClassTrace.",
 ];
 
@@ -52,8 +62,8 @@ export default function DemoPage() {
                 Meet ClassTrace.
               </h1>
               <p className="mx-auto mt-4 max-w-[56ch] text-balance text-[16px] leading-[1.6] text-night-fg-2 sm:text-[17px]">
-                Watch how one teacher documents the difference between solving a
-                problem with help and solving it independently.
+                How much help does Nina need to get started? Follow one
+                teacher’s question across three different math lessons.
               </p>
             </header>
 

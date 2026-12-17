@@ -49,7 +49,6 @@ for (const [name, viewport] of screens) {
     for (const label of [
       /teacher writes/i,
       /Nina’s draft/,
-      /Nina’s timeline/,
       /Explore filtered/,
     ]) {
       const image = main.getByRole("img", { name: label });
@@ -58,12 +57,20 @@ for (const [name, viewport] of screens) {
         .poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth))
         .toBeGreaterThan(0);
     }
+    const tag = main.getByRole("button", { name: "#getting-started" });
+    await tag.press("Enter");
+    await expect(tag).toBeFocused();
+    await expect(tag).toHaveAttribute("aria-pressed", "true");
+    await expect(main.getByRole("status")).toHaveText("3 of 5 observations");
+    await expect(main.getByText(/Drew a number line/)).toHaveCount(0);
+    await tag.press("Space");
+    await expect(main.getByText(/Drew a number line/)).toBeVisible();
+
     const sample = main.getByRole("link", { name: /sample report/i });
-    const popup = page.waitForEvent("popup");
-    await sample.click();
-    const report = await popup;
-    await expect(report.getByRole("img")).toBeVisible();
-    await report.close();
+    await expect(sample).toHaveAttribute("target", "_blank");
+    const report = await page.request.get((await sample.getAttribute("href"))!);
+    expect(report.headers()["content-type"]).toContain("application/pdf");
+    expect((await report.body()).subarray(0, 5).toString()).toBe("%PDF-");
     await page
       .getByText("Can I capture just a photo?", { exact: true })
       .click();
@@ -93,14 +100,14 @@ for (const [name, viewport] of screens) {
       fullPage: true,
     });
 
-    await page.getByRole("button", { name: /play from 0:37/i }).click();
+    await page.getByRole("button", { name: /play from 0:44/i }).click();
     const video = page.getByLabel("ClassTrace overview video");
     await expect(video).toBeInViewport();
     await expect
       .poll(() => video.evaluate((el: HTMLVideoElement) => el.currentTime))
-      .toBeGreaterThan(37);
+      .toBeGreaterThan(44);
     await page.getByText("Read the transcript").click();
-    await expect(page.getByText(/Nina got this problem right/)).toBeVisible();
+    await expect(page.getByText(/Start typing the same tag/)).toBeVisible();
   });
 }
 
