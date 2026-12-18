@@ -200,6 +200,8 @@ the resolved active student and class ownership.
 
 Photo-only and legacy structured records may have a null Evidence note. Photo-only records do not receive fabricated summaries or structured fields; legacy structured records remain labeled honestly.
 
+Saved evidence has no archived state. A record is shown wherever its student is active, hidden with its student while that student is archived, and removed only by permanent deletion or a student/account delete cascade. The migration that removed the retired evidence-archive column aborts instead of deleting or resurfacing any evidence still marked archived; an operator must restore or permanently delete those records first.
+
 ## Server and client responsibilities
 
 ### Server Components
@@ -320,8 +322,8 @@ These limits protect resource usage and database hygiene; they are not substitut
 - Applied Feed search and page state stay in transient client state and never
   enter the URL. A workspace-scoped Server Action queries the feed. A browser
   refresh or navigation away and back resets the feed to unfiltered page 1.
-  Search and pagination exclude archived evidence and evidence for archived
-  students before count, skip, and take.
+  Search and pagination exclude evidence for archived students before count,
+  skip, and take.
 - Explore Evidence uses a versioned (v2) direct filter with only result view,
   student IDs, normalized tag any/all/exclude values, saved evidence-type
   labels, case-insensitive exact topics, one local-calendar date rule, class
@@ -336,9 +338,9 @@ These limits protect resource usage and database hygiene; they are not substitut
   The printable Explore report reuses that predicate, returns at most 300
   records oldest first with the complete count, and is requested only by the
   explicit Print report action; its question never enters the URL.
-- Explore excludes archived evidence and evidence for archived students. Its
-  class filter means the class relation stored at validation; referenced
-  archived classes remain selectable while active evidence uses them, and a
+- Explore excludes evidence for archived students. Its class filter means the
+  class relation stored at validation; referenced archived classes remain
+  selectable while evidence for active students uses them, and a
   deleted class relation does not exclude otherwise matching evidence.
 - Query definitions, selected IDs, tags, evidence content, and photo bytes are
   not logged or sent to telemetry. Query evaluation checks only the owned photo

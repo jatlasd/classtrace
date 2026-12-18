@@ -16,7 +16,7 @@ ClassTrace is currently an invitation-only limited beta. It is not represented a
 - Uses deterministic parsing to suggest structured fields.
 - Requires teacher review before permanent save.
 - Provides a bounded feed, explicit multi-condition Explore retrieval, student timeline, printable report, and one-student CSV export.
-- Supports intentional archive and permanent-delete flows.
+- Supports permanent evidence deletion, plus archive/restore for students and classes and permanent delete for students.
 
 ClassTrace is not a gradebook, SIS, IEP writer, parent communication tool, admin dashboard, analytics product, file repository, or generative-AI system.
 

@@ -81,10 +81,9 @@ function buildDatabase(
 }
 
 describe("buildEvidenceFeedWhere", () => {
-  it("scopes every query to active evidence and active students in one workspace", () => {
+  it("scopes every query to active students in one workspace", () => {
     expect(buildEvidenceFeedWhere("workspace_1", "")).toEqual({
       workspaceId: "workspace_1",
-      archivedAt: null,
       rosterStudent: {
         workspaceId: "workspace_1",
         archivedAt: null,
@@ -95,7 +94,6 @@ describe("buildEvidenceFeedWhere", () => {
   it("searches every supported scalar field case-insensitively and tags exactly", () => {
     expect(buildEvidenceFeedWhere("workspace_1", " Reading ")).toEqual({
       workspaceId: "workspace_1",
-      archivedAt: null,
       rosterStudent: {
         workspaceId: "workspace_1",
         archivedAt: null,
@@ -174,7 +172,10 @@ describe("getEvidenceFeedPageForWorkspace", () => {
     expect(calls.list[0]).toMatchObject({
       skip: 0,
       take: EVIDENCE_FEED_PAGE_SIZE,
-      where: { workspaceId: "workspace_1", archivedAt: null },
+      where: {
+        workspaceId: "workspace_1",
+        rosterStudent: { workspaceId: "workspace_1", archivedAt: null },
+      },
     });
     expect(result).toMatchObject({
       page: 1,

@@ -136,7 +136,6 @@ describe("buildStudentTimelineWhere", () => {
     ).toEqual({
       workspaceId: "workspace_1",
       rosterStudentId: "student_mary",
-      archivedAt: null,
       rosterStudent: {
         workspaceId: "workspace_1",
         id: "student_mary",
@@ -304,7 +303,6 @@ describe("getStudentTimelineRecordsForWorkspace", () => {
       expect(where).toMatchObject({
         workspaceId: "workspace_1",
         rosterStudentId: "student_mary",
-        archivedAt: null,
         rosterStudent: {
           workspaceId: "workspace_1",
           id: "student_mary",

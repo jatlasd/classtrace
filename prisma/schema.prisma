@@ -100,7 +100,6 @@ model EvidenceRecord {
   validatedAt     DateTime
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
-  archivedAt      DateTime?
   workspace       Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   rosterStudent   RosterStudent  @relation(fields: [workspaceId, rosterStudentId], references: [workspaceId, id], onDelete: Cascade)
   classGroup      ClassGroup?    @relation(fields: [workspaceId, classGroupId], references: [workspaceId, id], onDelete: SetNull)

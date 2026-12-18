@@ -88,7 +88,7 @@ export default async function DataDeletionPage() {
         <ul>
           <li>the ClassTrace teacher profile and personal workspace;</li>
           <li>classes and roster students in that workspace;</li>
-          <li>saved and archived evidence records and their photos; and</li>
+          <li>saved evidence records and their photos; and</li>
           <li>the separate Clerk sign-in account.</li>
         </ul>
         <p>

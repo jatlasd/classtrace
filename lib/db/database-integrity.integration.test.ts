@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -81,7 +83,6 @@ describe("database ownership constraints", () => {
         SELECT evidence.id
         FROM "EvidenceRecord" evidence
         WHERE evidence."workspaceId" = ${fixture.workspaceA.id}
-          AND evidence."archivedAt" IS NULL
         ORDER BY evidence."evidenceDate" DESC, evidence."createdAt" DESC
         LIMIT 25
       `;
@@ -209,10 +210,6 @@ describe("database ownership constraints", () => {
         select: { workspaceId: true, classGroupId: true },
       })
     ).toEqual({ workspaceId: fixture.workspaceA.id, classGroupId: null });
-    await database.evidenceRecord.update({
-      where: { id: evidence.id },
-      data: { archivedAt: new Date() },
-    });
     await expect(
       database.evidencePhoto.findUnique({ where: { id: photo.id } })
     ).resolves.not.toBeNull();
@@ -405,5 +402,63 @@ describe("database ownership constraints", () => {
     ]);
 
     expect(storedClass?.archivedAt !== null && activeStudents > 0).toBe(false);
+  });
+});
+
+describe("evidence archiving removal migration", () => {
+  const [guardBody, dropColumn] = readFileSync(
+    join(
+      process.cwd(),
+      "prisma/migrations/20261218000000_remove_evidence_archiving/migration.sql"
+    ),
+    "utf8"
+  ).split("END $$;");
+  const guard = `${guardBody}END $$`;
+  const rollback = new Error("rollback");
+
+  async function inRolledBackLegacySchema(
+    run: (transaction: Parameters<Parameters<typeof database.$transaction>[0]>[0]) => Promise<void>
+  ) {
+    await expect(
+      database.$transaction(async (transaction) => {
+        await transaction.$executeRawUnsafe(
+          'ALTER TABLE "EvidenceRecord" ADD COLUMN "archivedAt" TIMESTAMP(3)'
+        );
+        await run(transaction);
+        throw rollback;
+      })
+    ).rejects.toBe(rollback);
+  }
+
+  it("refuses to drop the column while archived evidence exists", async () => {
+    await inRolledBackLegacySchema(async (transaction) => {
+      await transaction.evidenceRecord.create({
+        data: {
+          id: "evidence_legacy_archived",
+          workspaceId: fixture.workspaceA.id,
+          rosterStudentId: fixture.studentA.id,
+          evidenceNote: "Teacher-reviewed evidence.",
+          validatedAt: new Date(),
+        },
+      });
+      await transaction.$executeRawUnsafe(
+        `UPDATE "EvidenceRecord" SET "archivedAt" = now() WHERE id = 'evidence_legacy_archived'`
+      );
+
+      await expect(transaction.$executeRawUnsafe(guard)).rejects.toThrow(
+        /1 archived evidence record\(s\) exist/
+      );
+    });
+
+    await expect(
+      database.evidenceRecord.findUnique({ where: { id: "evidence_legacy_archived" } })
+    ).resolves.toBeNull();
+  });
+
+  it("drops the column when no archived evidence exists", async () => {
+    await inRolledBackLegacySchema(async (transaction) => {
+      await transaction.$executeRawUnsafe(guard);
+      await transaction.$executeRawUnsafe(dropColumn.trim());
+    });
   });
 });
