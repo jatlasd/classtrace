@@ -9,7 +9,7 @@ import {
 } from "@/lib/students/student-evidence-activity";
 
 describe("listStudentEvidenceActivityForWorkspace", () => {
-  it("groups only active evidence for active students in one workspace", async () => {
+  it("groups evidence for active students in one workspace", async () => {
     const groupEvidenceByStudent = vi.fn<
       StudentEvidenceActivityDatabase["groupEvidenceByStudent"]
     >(async () => [
@@ -34,7 +34,6 @@ describe("listStudentEvidenceActivityForWorkspace", () => {
       by: ["rosterStudentId"],
       where: {
         workspaceId: "workspace_1",
-        archivedAt: null,
         rosterStudent: { workspaceId: "workspace_1", archivedAt: null },
       },
       _count: { _all: true },

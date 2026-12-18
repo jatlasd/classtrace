@@ -112,7 +112,6 @@ describe("exportStudentEvidenceForWorkspace", () => {
         where: {
           workspaceId: "workspace_1",
           rosterStudentId: "student_mary",
-          archivedAt: null,
         },
         orderBy: [{ evidenceDate: "asc" }, { createdAt: "asc" }],
         select: {
@@ -221,7 +220,7 @@ describe("exportStudentEvidenceForWorkspace", () => {
     expect(result.content.split("\r\n")).toHaveLength(1);
   });
 
-  it("exports only non-archived evidence for the verified active student", async () => {
+  it("exports all evidence for the verified active student", async () => {
     const { database, evidenceCalls } = buildDatabase();
 
     await exportStudentEvidenceForWorkspace(
@@ -237,7 +236,6 @@ describe("exportStudentEvidenceForWorkspace", () => {
       where: {
         workspaceId: "workspace_1",
         rosterStudentId: "student_mary",
-        archivedAt: null,
       },
     });
   });

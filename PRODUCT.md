@@ -68,8 +68,8 @@ Confirmed capability:
   evidence using student, exact normalized tag, local-calendar date,
   class-at-validation, and photo-presence conditions. It returns either paged
   evidence or alphabetical student groups with inspectable supporting records.
-- Intentional archive and permanent-delete paths for evidence, students, and
-  classes.
+- Intentional permanent-delete paths for evidence and students, and
+  archive/restore paths for students and classes.
 - Settings Help and Feedback sends a bounded support report through Resend
   without storing it in the ClassTrace database.
 - Public privacy, terms, support, and account-deletion pages describe current

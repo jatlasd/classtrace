@@ -259,7 +259,6 @@ async function replaceWorkspaceInsideTransaction(
       validatedAt: new Date(record.validatedAt),
       createdAt: new Date(record.createdAt),
       updatedAt: new Date(record.updatedAt),
-      archivedAt: null,
     })),
   });
   const photoResult = await transaction.evidencePhoto.createMany({

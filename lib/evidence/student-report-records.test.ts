@@ -25,7 +25,6 @@ const NO_FILTERS: StudentTimelineFilters = { query: "", tags: [] };
 const ACTIVE_MARY_EVIDENCE = {
   workspaceId: "workspace_1",
   rosterStudentId: "student_mary",
-  archivedAt: null,
   rosterStudent: {
     workspaceId: "workspace_1",
     id: "student_mary",

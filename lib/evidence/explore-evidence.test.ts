@@ -128,7 +128,7 @@ function request(query: ExploreEvidenceQuery = DEFAULT_EXPLORE_QUERY, page = 1) 
 }
 
 describe("Explore Evidence query domain", () => {
-  it("scopes the default active-evidence universe and returns complete counts", async () => {
+  it("scopes the default evidence universe to active students and returns complete counts", async () => {
     const { database, calls } = buildDatabase();
     const response = await queryExploreEvidenceForWorkspace(
       { workspaceId: "workspace_1", input: request() },
@@ -138,7 +138,6 @@ describe("Explore Evidence query domain", () => {
     expect(calls.countEvidence).toEqual([
       {
         workspaceId: "workspace_1",
-        archivedAt: null,
         rosterStudent: { workspaceId: "workspace_1", archivedAt: null },
       },
     ]);
@@ -184,7 +183,6 @@ describe("Explore Evidence query domain", () => {
       buildExploreEvidenceWhere("workspace_1", query, dateContext)
     ).toEqual({
       workspaceId: "workspace_1",
-      archivedAt: null,
       rosterStudent: { workspaceId: "workspace_1", archivedAt: null },
       rosterStudentId: { in: ["student_mary", "student_jeremy"] },
       classGroupId: { in: ["class_reading"] },
@@ -221,7 +219,6 @@ describe("Explore Evidence query domain", () => {
 
     expect(calls.countEvidence[0]).toEqual({
       workspaceId: "workspace_1",
-      archivedAt: null,
       rosterStudent: { workspaceId: "workspace_1", archivedAt: null },
       evidenceType: { in: ["Behavior observation", "Academic check-in"] },
       OR: [
@@ -573,7 +570,6 @@ describe("Explore Evidence query domain", () => {
       workspaceId: "workspace_1",
       where: {
         workspaceId: "workspace_1",
-        archivedAt: null,
         rosterStudent: { workspaceId: "workspace_1", archivedAt: null },
       },
     });

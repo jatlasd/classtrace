@@ -83,7 +83,6 @@ const database = {
   evidenceRecord: {
     async findMany({ where, orderBy, skip = 0, take }) {
       expect(where.workspaceId).toBe(workspaceId);
-      expect(where.archivedAt).toBeNull();
       const matching = matchingRecords(where);
       matching.sort((left, right) =>
         (left.evidenceDate - right.evidenceDate || left.createdAt - right.createdAt) *
