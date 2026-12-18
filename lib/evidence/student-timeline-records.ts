@@ -182,7 +182,6 @@ export const studentEvidenceOptionQueries: Pick<
       CROSS JOIN LATERAL unnest(evidence.tags) AS tag(value)
       WHERE evidence."workspaceId" = ${workspaceId}
         AND evidence."rosterStudentId" = ${studentId}
-        AND evidence."archivedAt" IS NULL
         AND student."archivedAt" IS NULL
         AND btrim(tag.value) <> ''
       ORDER BY value ASC
@@ -245,7 +244,6 @@ const studentTimelineDatabase: StudentTimelineDatabase = {
       CROSS JOIN LATERAL unnest(evidence.tags) AS tag(value)
       WHERE evidence."workspaceId" = ${workspaceId}
         AND evidence."rosterStudentId" = ${studentId}
-        AND evidence."archivedAt" IS NULL
         AND student."archivedAt" IS NULL
         AND btrim(tag.value) <> ''
       GROUP BY 1
@@ -288,7 +286,6 @@ function activeStudentEvidenceWhere(
   return {
     workspaceId,
     rosterStudentId: studentId,
-    archivedAt: null,
     rosterStudent: {
       workspaceId,
       id: studentId,

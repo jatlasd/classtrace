@@ -6,7 +6,6 @@ type EvidenceActivityGroupByArgs = {
   by: ["rosterStudentId"];
   where: {
     workspaceId: string;
-    archivedAt: null;
     rosterStudent: { workspaceId: string; archivedAt: null };
   };
   _count: { _all: true };
@@ -43,7 +42,6 @@ export async function listStudentEvidenceActivityForWorkspace(
     by: ["rosterStudentId"],
     where: {
       workspaceId,
-      archivedAt: null,
       rosterStudent: { workspaceId, archivedAt: null },
     },
     _count: { _all: true },

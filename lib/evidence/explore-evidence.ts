@@ -199,7 +199,6 @@ const exploreEvidenceDatabase: ExploreEvidenceDatabase = {
        AND student.id = evidence."rosterStudentId"
       CROSS JOIN LATERAL unnest(evidence.tags) AS tag(value)
       WHERE evidence."workspaceId" = ${workspaceId}
-        AND evidence."archivedAt" IS NULL
         AND student."archivedAt" IS NULL
         AND btrim(tag.value) <> ''
       ORDER BY value ASC
@@ -212,7 +211,6 @@ const exploreEvidenceDatabase: ExploreEvidenceDatabase = {
     const rows = await prisma.evidenceRecord.findMany({
       where: {
         workspaceId,
-        archivedAt: null,
         rosterStudent: { workspaceId, archivedAt: null },
         topic: { not: null },
       },
@@ -519,7 +517,6 @@ export function buildExploreEvidenceWhere(
 
   return {
     workspaceId,
-    archivedAt: null,
     rosterStudent: {
       workspaceId,
       archivedAt: null,
@@ -773,7 +770,6 @@ export async function getExploreEvidenceOptionsForWorkspace(
 ): Promise<ExploreEvidenceOptions> {
   const activeEvidenceWhere: EvidenceWhere = {
     workspaceId,
-    archivedAt: null,
     rosterStudent: { workspaceId, archivedAt: null },
   };
   const [students, classes, tags, topics] = await Promise.all([

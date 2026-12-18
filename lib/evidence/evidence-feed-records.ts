@@ -180,7 +180,6 @@ export function buildEvidenceFeedWhere(
 ): EvidenceFeedWhere {
   const activeEvidence: EvidenceFeedWhere = {
     workspaceId,
-    archivedAt: null,
     rosterStudent: {
       workspaceId,
       archivedAt: null,

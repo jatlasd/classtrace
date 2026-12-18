@@ -24,7 +24,6 @@ type EvidenceRecordFindManyArgs = {
   where: {
     workspaceId: string;
     rosterStudentId: string;
-    archivedAt: null;
   };
   orderBy: [{ evidenceDate: "asc" }, { createdAt: "asc" }];
   select: {
@@ -257,7 +256,6 @@ export async function exportStudentEvidenceForWorkspace(
       where: {
         workspaceId,
         rosterStudentId: student.id,
-        archivedAt: null,
       },
       orderBy: [{ evidenceDate: "asc" }, { createdAt: "asc" }],
       select: {
