@@ -17,7 +17,7 @@ export function MissingPage({
 }: MissingPageProps) {
   return (
     <section className="mx-auto w-full max-w-[680px] px-4 py-12 text-center sm:px-6 sm:py-20">
-      <h1 className="font-display-wide text-4xl font-semibold leading-tight sm:text-5xl">
+      <h1 className="font-editorial text-4xl leading-tight sm:text-5xl">
         {title}
       </h1>
       <p className="mx-auto mt-4 max-w-[46ch] text-pretty leading-relaxed text-fg-2">

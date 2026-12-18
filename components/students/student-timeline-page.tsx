@@ -147,7 +147,7 @@ function StudentProfileHeader({
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
-          <h1 className="font-display-wide text-[36px] font-semibold leading-tight sm:text-[44px]">
+          <h1 className="font-editorial text-[36px] leading-tight sm:text-[44px]">
             {student.displayName}
           </h1>
           <p className="text-sm text-fg-2">
@@ -588,7 +588,7 @@ export function StudentTimelinePage({
             <h2
               id={EVIDENCE_HEADING_ID}
               tabIndex={-1}
-              className="scroll-mt-24 font-display text-2xl font-semibold text-fg outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+              className="scroll-mt-24 font-display text-2xl font-semibold text-fg outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
             >
               Evidence
             </h2>

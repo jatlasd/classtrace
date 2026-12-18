@@ -112,7 +112,7 @@ function DirectoryList({
               aria-pressed={selected}
               disabled={disabled}
               onClick={() => onSelect(account)}
-              className="grid w-full gap-2 rounded-lg px-3 py-4 aria-pressed:bg-well text-left outline-none transition-colors hover:bg-well focus-visible:ring-2 focus-visible:ring-live-bright disabled:opacity-50 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] sm:items-center sm:px-4"
+              className="grid w-full gap-2 rounded-lg px-3 py-4 aria-pressed:bg-well text-left outline-none transition-colors hover:bg-well focus-visible:ring-2 focus-visible:ring-fg disabled:opacity-50 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] sm:items-center sm:px-4"
             >
               <span className="min-w-0">
                 <span className="block text-[16px] font-semibold text-fg">

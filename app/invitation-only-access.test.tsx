@@ -24,8 +24,6 @@ vi.mock("@clerk/nextjs", () => ({
   ),
 }));
 
-vi.mock("next/font/google", () => ({ Newsreader: () => ({ variable: "newsreader" }) }));
-
 import Home, { metadata as homeMetadata } from "@/app/page";
 import SignUpPage, {
   metadata as signUpMetadata,

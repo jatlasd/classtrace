@@ -109,11 +109,11 @@ export function AppShellNavigation({ workspaceId }: AppShellNavigationProps) {
     <div className={`app-shell-navigation sticky top-0 z-50 ${isFeed ? "app-shell-feed-navigation" : ""}`}>
       <header className="border-b border-line bg-base/95 pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex min-h-14 max-w-[1240px] items-center justify-between gap-4 px-4 sm:px-6 lg:min-h-16 lg:px-8">
-          <div className="flex min-w-0 items-center gap-3 lg:gap-8">
+          <div className="flex min-w-0 items-center gap-4 lg:gap-6">
             <Link
               href={routes.feed}
               aria-label="ClassTrace capture"
-              className="shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-4 focus-visible:ring-offset-base"
+              className="flex min-h-11 min-w-11 shrink-0 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-4 focus-visible:ring-offset-base"
             >
               <BrandLockup size="sm" />
             </Link>
@@ -133,7 +133,7 @@ export function AppShellNavigation({ workspaceId }: AppShellNavigationProps) {
               type="button"
               disabled={isSigningOut}
               onClick={() => void handleSignOut()}
-              className="hidden h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 text-[13px] font-medium text-fg-3 outline-none transition-colors hover:bg-plate hover:text-fg focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base disabled:cursor-wait disabled:opacity-60 lg:inline-flex"
+              className="hidden h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 text-[13px] font-medium text-fg-3 outline-none transition-colors hover:bg-plate hover:text-fg focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base disabled:cursor-wait disabled:opacity-60 lg:inline-flex"
             >
               <LogOut aria-hidden="true" className="size-3.5" strokeWidth={2} />
               <span>{isSigningOut ? "Signing out…" : "Sign out"}</span>

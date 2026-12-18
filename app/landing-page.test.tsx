@@ -1,15 +1,11 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Home from "@/app/page";
 import { routes } from "@/lib/routes";
 import { buildNoteDraft } from "@/lib/note-processing/build-note-draft";
 import { draftToDisplay } from "@/lib/note-processing/draft-to-display";
-
-vi.mock("next/font/google", () => ({
-  Newsreader: () => ({ variable: "newsreader" }),
-}));
 
 afterEach(cleanup);
 
@@ -40,7 +36,7 @@ describe("public landing page", () => {
   it("follows the same student from capture through review and retrieval", async () => {
     render(await Home());
     const capture = screen.getByRole("img", { name: /teacher writes/i });
-    const note = "@nina solved the subtraction problem independently #math";
+    const note = "@nina needed help to start subtraction #getting-started";
     expect(capture.getAttribute("alt")).toContain(note);
     const display = draftToDisplay(buildNoteDraft(note), [
       {
@@ -53,19 +49,36 @@ describe("public landing page", () => {
     expect(display.studentMentions).toMatchObject([
       { status: "resolved", student: { displayName: "Nina" } },
     ]);
-    expect(display.topic).toBe("subtraction");
-    expect(display.performance).toBe("independent");
+    expect(display.tags).toEqual(["getting-started"]);
 
     for (const name of [
-      /Nina’s draft.*subtraction.*independent/,
-      /Nina’s timeline/,
-      /Explore filtered by student Nina and topic subtraction/,
+      /Nina’s draft.*#getting-started/,
+      /Explore filtered by student Nina and tag #getting-started/,
     ]) {
       expect(screen.getByRole("img", { name })).toBeTruthy();
     }
     expect(
       screen.getByRole("link", { name: /sample report/i }).getAttribute("href"),
-    ).toBe("/landing/subtraction-report.png");
+    ).toBe("/landing/getting-started.pdf");
+  });
+
+  it("brings together the same skill across lessons and restores the whole timeline", async () => {
+    render(await Home());
+    const tag = screen.getByRole("button", { name: "#getting-started" });
+    expect(tag.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("status").textContent).toBe("5 of 5 observations");
+    fireEvent.click(tag);
+    expect(tag.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("status").textContent).toBe("3 of 5 observations");
+    expect(screen.queryByText(/four tenths/)).toBeNull();
+    expect(screen.queryByText(/Drew a number line/)).toBeNull();
+    expect(screen.getByText(/first step of the subtraction problem/)).toBeTruthy();
+    expect(screen.getByText(/Began the fractions activity/)).toBeTruthy();
+    expect(screen.getByText(/Started the decimal problems/)).toBeTruthy();
+
+    fireEvent.click(tag);
+    expect(screen.getByText(/four tenths/)).toBeTruthy();
+    expect(screen.getByText(/Drew a number line/)).toBeTruthy();
   });
 
   it("offers a direct return to the dashboard when signed in", async () => {

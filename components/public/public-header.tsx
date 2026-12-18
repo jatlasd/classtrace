@@ -24,7 +24,7 @@ export function PublicHeader({
             href={routes.root}
             className="focus-ring inline-flex min-h-11 items-center rounded-md"
           >
-            <BrandLockup className="max-[360px]:text-[16px]! max-sm:gap-1.5 max-sm:text-lg sm:text-[1.625rem]" />
+            <BrandLockup />
           </Link>
           <nav aria-label="Public" className="flex items-center gap-3 max-[360px]:gap-2 sm:gap-6">
             <Link

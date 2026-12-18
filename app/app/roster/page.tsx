@@ -454,7 +454,7 @@ export default async function RosterPage({ searchParams }: RosterPageProps) {
           </Link>
         ) : null}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="font-display-wide text-[36px] font-semibold leading-tight [overflow-wrap:anywhere] sm:text-[46px]">
+          <h1 className="font-editorial text-[36px] leading-tight [overflow-wrap:anywhere] sm:text-[46px]">
             {showArchive ? "Archive" : (selectedClass?.name ?? "Students")}
           </h1>
           {overviewRequested && readyForCapture ? (

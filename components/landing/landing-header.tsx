@@ -13,9 +13,9 @@ export function LandingHeader({ signedIn = false }: { signedIn?: boolean }) {
       <div className="mx-auto flex h-18 max-w-[1280px] items-center lg:grid lg:grid-cols-[1fr_auto_1fr] justify-between gap-2 px-4 sm:px-8 md:h-21 lg:px-12">
         <Link
           href={routes.root}
-          className="focus-ring inline-flex min-h-11 items-center justify-self-start rounded-md"
+          className="focus-ring inline-flex min-h-11 min-w-11 items-center justify-self-start rounded-md"
         >
-          <BrandLockup className="max-[360px]:text-[16px]! max-sm:gap-1.5 max-sm:text-lg sm:text-[1.625rem] sm:[&_[data-slot=brand-mark]]:size-7" />
+          <BrandLockup size="lg" />
         </Link>
         <nav
           aria-label="Landing"

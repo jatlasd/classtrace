@@ -276,7 +276,7 @@ export function HelpFeedbackForm({
           tabIndex={message.tone === "error" ? -1 : undefined}
           className={
             message.tone === "error"
-              ? "rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-sm text-danger outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+              ? "rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-sm text-danger outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
               : "rounded-md border border-line bg-well px-3 py-2 text-sm text-fg"
           }
         >

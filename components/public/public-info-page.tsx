@@ -55,7 +55,7 @@ export function PublicInfoPage({
       >
         <article className="grid items-start gap-x-16 lg:grid-cols-[15rem_minmax(0,1fr)]">
           <header className="border-b-2 border-fg pb-6 lg:col-start-2">
-            <h1 className="font-display-wide text-[clamp(2.25rem,4.5vw,3.5rem)] font-semibold leading-[1.06]">
+            <h1 className="font-editorial text-[clamp(2.25rem,4.5vw,3.5rem)] leading-[1.06]">
               {title}
             </h1>
             <p className="mt-4 max-w-[60ch] text-pretty text-lg leading-relaxed text-fg-2">
@@ -113,7 +113,7 @@ export function PublicInfoSection({ id, title, children }: PublicInfoSectionProp
     >
       <h2
         id={id + "-heading"}
-        className="font-display text-2xl font-semibold leading-tight sm:text-3xl text-fg"
+        className="font-editorial text-2xl leading-tight sm:text-3xl text-fg"
       >
         {title}
       </h2>

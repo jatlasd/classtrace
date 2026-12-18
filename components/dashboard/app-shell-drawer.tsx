@@ -109,7 +109,7 @@ export function AppShellDrawer({
         aria-expanded={isOpen}
         aria-haspopup="dialog"
         onClick={() => setIsOpen(true)}
-        className="flex size-11 shrink-0 items-center justify-center rounded-full text-fg outline-none transition-colors hover:bg-plate focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base lg:hidden"
+        className="flex size-11 shrink-0 items-center justify-center rounded-full text-fg outline-none transition-colors hover:bg-plate focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base lg:hidden"
       >
         <Menu aria-hidden="true" className="size-5" strokeWidth={2} />
       </button>
@@ -140,7 +140,7 @@ export function AppShellDrawer({
                 type="button"
                 aria-label="Close navigation menu"
                 onClick={closeMenu}
-                className="flex size-11 items-center justify-center rounded-full text-fg outline-none transition-colors hover:bg-well focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-plate"
+                className="flex size-11 items-center justify-center rounded-full text-fg outline-none transition-colors hover:bg-well focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-plate"
               >
                 <X aria-hidden="true" className="size-5" strokeWidth={2} />
               </button>
@@ -166,7 +166,7 @@ export function AppShellDrawer({
                           }
                           aria-current={active ? "page" : undefined}
                           onClick={closeMenu}
-                          className={`flex min-h-12 items-center gap-1.5 rounded-lg border px-2 sm:gap-3 sm:px-3 text-[15px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-plate ${
+                          className={`flex min-h-12 items-center gap-1.5 rounded-lg border px-2 sm:gap-3 sm:px-3 text-[15px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-plate ${
                             active
                               ? "border-fg bg-fg text-[color:var(--base)]"
                               : "border-line bg-plate text-fg-2 hover:bg-well hover:text-fg"
@@ -204,7 +204,7 @@ export function AppShellDrawer({
                       <Link
                         href={item.href}
                         onClick={closeMenu}
-                        className="flex min-h-12 items-center text-sm font-medium text-fg-2 outline-none hover:text-fg-2 focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-inset"
+                        className="flex min-h-12 items-center text-sm font-medium text-fg-2 outline-none hover:text-fg-2 focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-inset"
                       >
                         {item.label}
                       </Link>
@@ -220,7 +220,7 @@ export function AppShellDrawer({
                 type="button"
                 disabled={isSigningOut}
                 onClick={onSignOut}
-                className="mt-5 flex min-h-12 w-full items-center justify-center gap-3 rounded-full border border-line-2 px-3 text-sm font-semibold text-fg outline-none transition-colors hover:bg-well focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-plate disabled:cursor-wait disabled:opacity-60"
+                className="mt-5 flex min-h-12 w-full items-center justify-center gap-3 rounded-full border border-line-2 px-3 text-sm font-semibold text-fg outline-none transition-colors hover:bg-well focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-plate disabled:cursor-wait disabled:opacity-60"
               >
                 <LogOut aria-hidden="true" className="size-4" strokeWidth={1.8} />
                 <span>{isSigningOut ? "Signing out…" : "Sign out"}</span>

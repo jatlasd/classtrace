@@ -31,7 +31,7 @@ export function AccessPage({
         className="mx-auto grid w-full max-w-[1040px] flex-1 content-center items-center justify-items-center gap-6 px-4 py-8 outline-none sm:px-6 lg:grid-cols-2 lg:gap-16 lg:px-8 lg:py-16"
       >
         <header className="max-w-md text-center lg:text-left">
-          <h1 className="font-display-wide text-[clamp(2rem,4.25vw,3.375rem)] font-semibold leading-[1.04]">
+          <h1 className="font-editorial text-[clamp(2rem,4.25vw,3.375rem)] leading-[1.04]">
             {title}
           </h1>
           <p className="mt-4 max-w-[42ch] text-pretty text-[15px] leading-relaxed text-fg-2 sm:text-lg">

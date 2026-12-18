@@ -23,7 +23,10 @@ The strongest early users are special education teachers, case managers, interve
 2. Teacher judgment is the authority; parser output is never final by itself.
 3. Evidence always belongs to one teacher-owned roster student.
 4. Stored and inferred data must be described honestly.
-5. The product should feel like a calm evidence inbox, not an enterprise dashboard.
+5. Teachers organize evidence as they capture it. They can name their own tags
+   in a note, review them and reuse them across lessons or students without
+   configuring categories in advance.
+6. The product should feel like a calm evidence inbox, not an enterprise dashboard.
 
 ## Current behavior
 

@@ -11,28 +11,28 @@ export function LandingQuestion() {
       <div className="md:order-last">
         <h2
           id="later-heading"
-          className="landing-title text-[2.625rem] leading-[1.06] lg:text-[3.375rem]"
+          className="font-editorial text-[2.625rem] leading-[1.06] lg:text-[3.375rem]"
         >
-          Bring the examples <em>to the meeting.</em>
+          “How much help does Nina need?”
         </h2>
         <p className="mt-5 text-[17px] leading-relaxed text-fg-2">
-          In Explore, choose Nina and the topic “subtraction.” You’ll see the
-          three matching observations together, even with other math work in
-          between.
+          When the question comes up at a meeting, you have examples.
+          In November, you took the first step together. By December 14,
+          Nina had already started before you reached her desk.
         </p>
         <p className="mt-4 text-[17px] leading-relaxed text-fg-2">
-          Narrow the dates, choose which entries to include and print a report.
-          For a group meeting, you can also search a whole class and group the
-          results by student.
+          In Explore, choose Nina and <strong>#getting-started</strong> to
+          print just those observations. If several students are working on
+          this skill, choose the tag on its own and group the results by student.
         </p>
         <a
-          href="/landing/subtraction-report.png"
+          href="/landing/getting-started.pdf"
           target="_blank"
           rel="noopener noreferrer"
           className="focus-ring mt-5 inline-flex min-h-11 items-center gap-2 rounded-sm font-semibold underline decoration-line-2 underline-offset-4 hover:decoration-fg"
         >
           <FileText aria-hidden="true" className="size-5" /> View Nina’s sample
-          report
+          report (PDF)
           <span className="sr-only"> (opens in a new tab)</span>
           <ArrowUpRight aria-hidden="true" className="size-4" />
         </a>
@@ -41,15 +41,15 @@ export function LandingQuestion() {
         <source
           media="(max-width: 639px), (min-width: 768px) and (max-width: 1023px)"
           srcSet="/landing/explore-mobile.webp"
-          width={960}
-          height={1670}
+          width={780}
+          height={1770}
         />
         <Image
           src="/landing/explore-question.webp"
           width={2120}
-          height={1340}
+          height={1240}
           unoptimized
-          alt="Explore filtered by student Nina and topic subtraction shows three matching records and a Print report action."
+          alt="Explore filtered by student Nina and tag #getting-started shows three matching records and a Print report action."
           className="h-auto w-full"
         />
       </picture>

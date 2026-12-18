@@ -82,7 +82,7 @@ export function UnexpectedErrorFallback({
           <div className="min-w-0">
             <h1
               id="unexpected-error-heading"
-              className="font-display-wide text-3xl font-semibold leading-tight sm:text-4xl"
+              className="font-editorial text-3xl leading-tight sm:text-4xl"
             >
               Something went wrong
             </h1>

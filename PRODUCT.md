@@ -110,10 +110,9 @@ language. Avoid ornamental school imagery, fake controls, dashboard metrics,
 glass effects, gradient text, noisy textures, excessive cards, and invented
 affordances that compete with capture and review.
 
-There is no separate image asset library. The shared brand lockup pairs the
-Bricolage Grotesque wordmark with the implemented abstract trace mark: a large
-ink circle and a smaller amber node. Product type and this compact mark carry
-the name; do not substitute the retired lettered `CT` tile.
+Use the supplied ClassTrace elephant and drawn wordmark. The bookmark in
+the elephant represents returning to a specific observation. Follow
+`DESIGN.md` for placement, palette and typography.
 
 ## Evidence on Hand
 

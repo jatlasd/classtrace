@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import DemoPage, { metadata } from "@/app/demo/page";
@@ -27,25 +28,29 @@ describe("public overview page", async () => {
       page.querySelectorAll("#chapters-heading + ol > li"),
     ).map((chapter) => chapter.textContent);
     expect(chapters).toHaveLength(6);
-    expect(chapters[3]).toMatch(/^0:37Review and save/);
+    expect(chapters[3]).toMatch(/^0:44Another lesson.*#getting-started/);
 
     const transcript = page.querySelector("details");
     expect(transcript?.querySelector("summary")?.textContent).toBe(
       "Read the transcript",
     );
-    expect(transcript?.textContent).toMatch(
-      /^Read the transcriptNina got this problem right last week, too/,
-    );
-    expect(transcript?.textContent).toMatch(
-      /What changed was how she got there\.ClassTrace\.$/,
-    );
+    const narration = Array.from(transcript?.querySelectorAll("p") ?? [])
+      .map((line) => line.textContent)
+      .join(" ");
+    const captions = readFileSync("public/demo/overview.vtt", "utf8")
+      .split("\n")
+      .filter((line) => line && line !== "WEBVTT" && !line.includes("-->"))
+      .join(" ");
+    expect(narration).toBe(captions);
+    expect(narration).toMatch(/make up a tag, right there in the note/);
+    expect(narration).toMatch(/choose your getting started tag/);
   });
 
   it("shares with the title card as its preview image", () => {
-    expect(text).toMatch(/the note you approved/i);
+    expect(text).toMatch(/then approve and save/i);
     expect(text).toMatch(/no generative AI/i);
     expect(metadata.openGraph?.images).toEqual([
-      { url: "/demo/subtraction.jpg", width: 1920, height: 1080 },
+      { url: "/demo/overview-poster.jpg", width: 1600, height: 900 },
     ]);
   });
 });

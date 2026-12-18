@@ -11,61 +11,43 @@ Source: `app/globals.css`
 
 | Role | Token or utility | Current use |
 |---|---|---|
-| Page ground | `base`, `bg-base` | Warm ivory application and landing ground |
+| Page ground | `base`, `bg-base` | Paper application and landing ground |
 | Active surface | `plate`, `.plate` | White, Line border, 16px radius, subtle shadow |
-| Inset surface | `well`, `.well` | Pale violet, Line border, 8px radius |
-| Quiet / strong rules | `line`, `line-2` | Aubergine at 10% / 24% |
+| Inset surface | `well`, `.well` | Sea glass, Line border, 8px radius |
+| Quiet / strong rules | `line`, `line-2` | Petrol at 14% / 30% |
 | Primary ink | `fg` | Headings, saved state, durable identity |
 | Supporting ink | `fg-2` | Explanations and secondary controls |
 | Faint ink | `fg-3` | Metadata and quiet context |
-| Live/provisional copy | `live` | Dark amber copy with accessible contrast |
-| Live action/node | `live-bright` | Amber action fills, focus, and provisional nodes |
-| On-live text | `live-fg` | Dark ink on bright amber |
-| Provisional wash | `live-soft` | Mention, changed state, focus halo |
+| Live/provisional copy | `live` | Petrol labels |
+| Attention | `live-bright` | Marigold action or state cue |
+| On-live text | `live-fg` | Petrol on marigold |
+| Provisional wash | `live-soft` | Sea glass tint for mentions, changed state and focus |
 | Invalid/destructive | `danger`, `danger-soft` | Errors and permanent deletion |
 | Strong elevation | `shadow-lift` | Overlays, menus, mobile sheet, landing screenshots |
-| Field | `.field` | Well input, 44px mobile / 40px desktop, live focus halo |
+| Field | `.field` | White input, 44px mobile / 40px desktop, live focus halo |
 | Label | `.label` | 13px/18px semibold sentence-case context |
-| Evidence trace | `.trace`, `.trace-node` | Vertical rule and ink node; `data-live` supports amber |
-| Night field | `.night-field` | Overview page Night band with faint grid and amber/violet glow |
-
-The compatibility Tailwind roles (`background`, `card`, `primary`, and so on)
-map back to these tokens. New UI should prefer the redesign's semantic names
-and must not reintroduce the former indigo/mint system.
+| Evidence trace | `.trace`, `.trace-node` | Vertical rule and ink node; `data-live` supports marigold |
+| Dark surface | `bg-night` | Petrol with paper text and sea glass supporting copy |
 
 ## Typography
 
-Sources: `app/layout.tsx`, `app/globals.css`
+Source: `app/globals.css`
 
 | Role | Pattern |
 |---|---|
-| Loaded family | Bricolage Grotesque with `opsz` and `wdth` axes |
-| Product display | `font-display`; optical size 96, `-0.03em` tracking |
-| Overview statement | `font-display-wide`; optical size 96, `-0.045em` tracking |
-| Home page headline | `.landing-title`; Newsreader, optical size 62, weight 500, `-0.03em` tracking |
-| Compressed display | `font-display-narrow`; width 80, `-0.02em` tracking |
-| Body/evidence | 15–17px, usually 1.5–1.6 line height |
-| Label/context | `.label`; 13px, semibold |
-| Compact technical role | `font-mono`; currently resolves to Bricolage, used for handles, tags, counters, and dates |
-
-Do not require Inter and do not add a separate handwritten, serif, or monospace
-family without an approved system change.
+| Editorial and report titles | `font-editorial` uses Georgia Regular with −0.04em tracking |
+| Operational headings | `font-display` tightens system sans tracking to −0.02em |
+| Body/evidence | Segoe UI or system sans, 15–17px, usually 1.5–1.6 line height |
+| Label/context | `.label` sets 13px semibold |
+| Handles, tags, counters and dates | `font-mono` uses the same system sans |
 
 ## Brand lockup
 
-File: `components/layout/brand-lockup.tsx`
-
-| Property | Pattern |
-|---|---|
-| Mark | Large circle plus smaller amber lower-right trace node |
-| Default tone | Ink circle, amber node, Base ring around node |
-| Inverse tone | Base circle, amber node, ink ring around node |
-| Wordmark | Bricolage `font-display font-semibold` |
-| Sizes | 20/24/32px mark with approximately 17/22/28px wordmark |
-| Geometry | Circular; no background tile, border, or shadow |
-
-The mark is decorative beside the visible `ClassTrace` wordmark. Links provide
-their destination name. Do not recreate the retired lettered `CT` tile.
+`components/layout/brand-lockup.tsx` selects the artwork from `public/brand/`.
+The signature is 144, 164 or 188px wide. Below 640px, the 34px-wide elephant
+keeps the same accessible name. Print uses the 144px signature. The video
+uses the paper reverse signature on petrol. Follow `DESIGN.md` for clearance
+and icon sizes.
 
 ## App shell and navigation
 
@@ -79,7 +61,7 @@ Files: `app/app/layout.tsx`,
 | Shell | Sticky Base header on every viewport; no desktop sidebar |
 | Header frame | `max-w-[1240px]`; 56px mobile, 64px desktop |
 | Header frame rule | 1px Line bottom border; opaque Base/95 ground; no `backdrop-filter` because the mobile sheet is a fixed descendant |
-| Desktop primary nav | Brand lockup then 15px semibold pill destinations; student quick-jump beside Sign out; Capture shows a session-local amber pending-draft count when needed |
+| Desktop primary nav | Brand lockup then 15px semibold pill destinations; student quick-jump beside Sign out; Capture shows a session-local petrol pending-draft count when needed |
 | Desktop active state | Foreground text on a Well pill with `aria-current` |
 | Mobile primary nav | Four destinations in the top-right menu; no persistent bottom bar; Capture shows a session-local pending-draft count when needed |
 | Mobile Capture | First direct destination in the primary menu |
@@ -87,9 +69,8 @@ Files: `app/app/layout.tsx`,
 | Drawer contents | Primary navigation, student quick-jump, trust/support links, Sign out |
 | Workspace | No bottom-nav padding and no sidebar offset |
 
-Primary order is Capture, Explore, Students, Settings. The header keeps the
-full brand lockup visible at every width. Non-Capture
-mobile routes show a quiet route label. The bottom sheet traps focus, supports
+Primary order is Capture, Explore, Students, Settings. The header uses the
+responsive brand lockup. Non-Capture mobile routes show a quiet route label. The bottom sheet traps focus, supports
 Escape/backdrop close, restores trigger focus, and locks body scrolling.
 
 The shared student quick-jump is a labeled combobox over active students in the
@@ -103,7 +84,7 @@ results before the surrounding menu.
 
 - `.plate`: white, 1px Line border, 16px radius, subtle shadow. Used for
   provisional drafts, filter editors, setup/empty surfaces and roster forms.
-- `.well`: pale violet, 1px Line border, 8px radius. Used for fields, expanded
+- `.well`: sea glass, 1px Line border, 8px radius. Used for fields, expanded
   management, selected-photo details, secondary evidence, and view controls.
 - Ordinary controls use 8px radius. Compact panels commonly use 12px. Full
   rounding is established for major calls to action, search, tabs, filter
@@ -139,14 +120,14 @@ Files: `components/ui/button.tsx`, `components/ui/textarea.tsx`,
 Default height is 44px on mobile and 40px at `lg`; smaller and icon sizes follow
 the same mobile-target logic. Shared buttons use an 8px radius, while specific
 high-emphasis actions and filter/navigation controls opt into full rounding.
-Focus is a Live Bright ring with Base offset. Active press shifts by one pixel.
+Focus is a petrol ring with Base offset. Active press shifts by one pixel.
 Pending labels use an ellipsis.
 
 ### Fields
 
-`.field` is the shared input contract: Well background, Strong Line border, 8px
+`.field` is the shared input contract: White background, Strong Line border, 8px
 radius, 44px mobile / 40px desktop minimum height, 16px mobile / 15px desktop
-text, Faint Ink placeholder, and Live Bright border with a four-pixel Live Soft
+text, Faint Ink placeholder, and petrol border with a four-pixel Live Soft
 focus halo. `Textarea` adds relaxed leading and an 80px minimum height.
 
 Visible labels use `.label text-fg-2`. Invalid fields add Danger and adjacent
@@ -155,7 +136,7 @@ use Live Soft pills with named, keyboard-reachable removal controls.
 
 ### Badges and confirmation
 
-Badges are full pills. `live` is amber; `validated` is Ink on Base. Other
+Badges are full pills. `live` is marigold; `validated` is Ink on Base. Other
 variants use Line, Well, or supporting ink without introducing new colors.
 Inline confirmation uses a rounded panel with a semantic left rule: Well for
 ordinary confirmation, Danger Soft for destructive confirmation. Escape cancels
@@ -165,8 +146,8 @@ and restores trigger focus. Student archive and deletion focus Cancel first.
 
 File: `components/dashboard/quick-capture-card.tsx`
 
-- The ink composer contains a labeled white sentence field with amber focus,
-  18px Bricolage, 28px leading and a three-line minimum. The mention
+- The ink composer contains a labeled white sentence field with sea glass focus,
+  18px system sans, 28px leading and a three-line minimum. The mention
   highlighter and textarea share metrics.
 - Choose a student inserts a roster mention without replacing existing text.
   Typed mentions still work. The matched name and class replace the picker.
@@ -240,9 +221,9 @@ Files: `components/evidence/evidence-record-content.tsx`,
 - Evidence type is a small neutral bordered pill with an icon and visible label.
   The seven saved classifications use stable concept icons; unknown historical
   strings keep their original text with a neutral tag icon. Class, topic,
-  performance, behavior, and tags use compact Bricolage technical text; tags
+  performance, behavior, and tags use compact system sans text; tags
   are not colored chips.
-- Follow-up is 13px supporting copy with an amber left rule and live label.
+- Follow-up is 13px supporting copy with a marigold left rule and live label.
 - The Validated stamp is an ink circle/check plus the word “Validated.”
 - Default photos are 96/112px rounded thumbnails with cover cropping; feed work
   samples use bounded, proportion-preserving `object-contain` previews.
@@ -261,7 +242,7 @@ Files: `components/explore/explore-evidence-page.tsx`,
 
 - The `1100px` page opens with a visible Explore heading and Print report.
   An Ink filter bar exposes Student, Date, Tags, Class, Evidence type, Topic,
-  and Photo. Below `lg`, More reveals the last four categories. Live Bright
+  and Photo. Below `lg`, More reveals the last four categories. Sea glass
   marks the open category. A dot marks a selection in the draft.
 - The editor opens one category at a time. Student, class at capture, type,
   and topic use searchable lists. Tag selection offers all/any matching,
@@ -309,7 +290,7 @@ Files: `app/app/roster/page.tsx`,
   classes are archived, first-class setup still offers the archive.
 - A Well initial, name and handle identify a student. Saved observations and
   Last observation have desktop column headings and inline labels on phones.
-  `RelativeDay` emphasizes gaps of at least 14 days in bold dark amber.
+  `RelativeDay` emphasizes gaps of at least 14 days in semibold petrol.
   One workspace-scoped grouped query supplies activity for active students.
 - The class page opens Add student, Paste list or Class settings in a Plate
   above the roster. Switching tools preserves unfinished input. The first
@@ -375,7 +356,7 @@ Files: `components/students/student-timeline-page.tsx`,
   has a Validated stamp and an Include checkbox. Excluded entries dim. The
   class at capture appears when it differs from the student header. Compact
   counts by type, performance, behavior and tag follow the evidence.
-- Print omits controls, excluded entries and empty groups. The date sits
+- Print starts with the shared signature and omits controls, excluded entries and empty groups. The date sits
   beside the approved note, supporting details and full work sample. Keep
   group headings with their first entry and avoid splitting entries that fit
   on a page. Browsers with page margin boxes repeat "<Student> · Evidence
@@ -390,31 +371,33 @@ Files: `app/page.tsx`, `components/landing/*`, `components/demo/overview-player.
   Signed-in visitors on the landing and overview pages see Dashboard in the
   header and footer. The invitation band is hidden for these visitors.
   Section links appear from 900px. The overview and public 404 share the header.
-- Centered 1280px composition. Newsreader headlines are scoped to the home page.
+- Centered 1280px composition. Georgia headlines use the shared editorial styling.
   The hero pairs a classroom illustration with a play button that starts the
   inline overview directly below it. A second link jumps to How it works.
-- The same fictional example follows Nina from Capture through Review and her
-  timeline to Explore, where a student and topic filter yield three records.
-  Show the steps without requiring interaction. Use current product screens
-  in `public/landing/`, including phone views and a linked sample report.
+- Nina’s teacher names `#getting-started` during Capture and reviews the note.
+  The sample timeline uses a pressed-state button to narrow five observations
+  to three across different math lessons. Keep the examples readable without
+  interaction. Explore shows the same three records by student and tag.
+  Use current product screens in `public/landing/`, including phone views and
+  a linked sample PDF from the printed report.
 - Teacher approval, rule-based suggestions and workspace boundaries are visible
   before the FAQ. Native disclosures cover common questions, with privacy and
   beta terms linked alongside. The Ink band explains invitations and sign-in.
-- The shared footer includes trust, support and access links.
+- The shared footer includes the responsive lockup, trust, support and access links.
 
 ## Overview page
 
 Files: `app/demo/page.tsx`, `components/demo/overview-player.tsx`
 
 - Public `/demo` page linked beside the inline player. Reuses the landing header,
-  skip link, and footer; `main` is one `.night-field` band.
-- Centered header: Wide Display "Meet ClassTrace." and a one-sentence summary.
+  skip link, and footer; `main` is one petrol band.
+- Centered header: Georgia Regular "Meet ClassTrace." and a short summary.
   Keep it centered so it never reads as a shifted copy of the left-aligned
   landing hero. The video frame is sized to keep the whole poster and play
   button above the fold
   (`min(100%, 70rem, max(24rem, (100svh − 20rem) × 16/9))`); very short
   viewports keep a 24rem minimum and scroll instead.
-- Both players use the title card (`public/demo/subtraction.jpg`, also the Open
+- Both players use the title card (`public/demo/overview-poster.jpg`, also the Open
   Graph image) and a Live Bright play button. The self-hosted MP4 has native
   controls, English WebVTT captions and `preload="none"`. Play scrolls the video
   into view and moves focus to it. Never autoplay on page load.
@@ -475,6 +458,7 @@ File: `components/public/public-info-page.tsx`
 Public trust and support pages use Base, a focused public header, a
 `1100px` frame and a narrow article with Ink rules. The numbered index stays
 visible on desktop and opens from On this page below the title on mobile.
+Page and section headings use Georgia Regular.
 Back to top follows the article. Signed-in visitors can return to the
 Dashboard from the header or footer. Important notes use a Live Bright semantic
 left rule on Live Soft. Action links use shared outline buttons.

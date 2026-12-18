@@ -2,10 +2,9 @@
 
 ## Authority and experience goal
 
-The current implementation is the visual source of truth. For UI work, read
-`DESIGN.md`, inspect `app/globals.css`, and inspect the relevant route and shared
-components. When older prose disagrees with the implementation, preserve the
-implementation and correct the prose.
+Follow the ClassTrace identity guide and `DESIGN.md` for artwork, color and
+type. Inspect `app/globals.css`, the relevant route and its shared components
+for the implementation.
 
 ClassTrace should feel like a warm, calm evidence trace for a working teacher.
 The interface makes capture, review, and retrieval quick and trustworthy; it is
@@ -21,18 +20,15 @@ Priority order:
 
 ## Visual language
 
-- Bricolage Grotesque is the application typeface. Display, body,
-  label, and compact technical roles use its optical-size and width variations.
-- The page ground is warm ivory. White Plates contain active or bounded work;
-  pale violet Wells hold inset controls and secondary structure.
-- Aubergine ink has three hierarchy levels for primary, supporting, and faint
-  content. Rules derive from the same ink.
-- Amber distinguishes the live moment, provisional drafts, changed filters, and
-  actions that advance work. Ink distinguishes saved, validated evidence.
-  Explicit copy and shape must accompany the color distinction.
-- Danger pink-red is reserved for invalid and destructive state.
-- The trace motif is a fine line with nodes: amber for live/provisional moments,
-  ink for saved evidence. The Feed uses ruled day groups and student initials.
+- Set editorial headlines and report titles in Georgia Regular. Use Segoe UI
+  or the system sans serif for evidence, controls, labels and metadata.
+- Read on paper or white. Use petrol for the mark, text and rules, and sea
+  glass to group related details.
+- Reserve marigold for one point of attention with petrol text. Identify
+  drafts, changed filters and saved records with words and shape as well.
+- Reserve Danger for invalid and destructive states.
+- Use a fine line and petrol nodes for the saved trace. The Feed uses ruled
+  day groups and student initials.
 - Plates use a 16px radius and subtle shadow; Wells and ordinary controls use an
   8px radius. Full rounding is established for calls to action, navigation,
   filters, search, compact state, and circular identity marks.
@@ -41,9 +37,9 @@ Priority order:
 - Use semantic tokens and shared utilities from `app/globals.css`; do not build
   a second palette or surface system in components.
 
-The shared brand lockup is an abstract two-circle trace mark beside the
-ClassTrace wordmark. The large circle is ink (or Base when inverse) and the
-small lower-right node is amber. There is no `CT` tile.
+Use the supplied signature at 144px or wider and the elephant alone on
+narrow screens. Leave half the elephant’s height clear around the artwork.
+Keep the logo link named in both layouts.
 
 ## App shell and hierarchy
 
@@ -74,7 +70,7 @@ small lower-right node is amber. There is no `CT` tile.
 - Each draft opens directly to review. Prioritize student matching when needed,
   then the exact Evidence note, date and proposed filing. Preserve in-memory
   changes when switching drafts. Require a separate approval for every record.
-- Teacher validation is the transition from amber/provisional to ink/saved.
+- Teacher validation is the transition from provisional to saved.
   Never make a deterministic interpretation look permanently saved.
 - Successful approval produces a separate transient toast stating that the
   record was saved to the student's trace and linking directly to that trace.
@@ -140,7 +136,6 @@ case-management platform, automation, or generated-document language.
   controls for features that do not exist.
 - No gradient text, glass panels, downloaded textures, noise filters, arbitrary
   blobs, scrapbook styling, handwritten type, doodles, tape, or sticky notes.
-  The overview page’s `.night-field` glow is an intentional exception.
 - No rainbow tags, competing accent palette, giant soft shadows, or stacks of
   nested floating cards.
 - No eyebrow labels above headings, and no em dashes in product copy or page
@@ -148,9 +143,8 @@ case-management platform, automation, or generated-document language.
 - No broad `transition-all`; animate only the property that communicates state.
 - No new one-off button, field, brand, evidence, or confirmation vocabulary
   when a shared pattern exists.
-- Do not use amber as generic decoration or style saved evidence like a draft.
+- Keep marigold purposeful and make the teacher approval step explicit.
 
-The home page pairs Newsreader headlines and a classroom illustration with
-Bricolage body copy and current application screenshots. Follow a single
-fictional student from capture through review to retrieval. Keep the product’s
-Ink/amber distinction and teacher approval explicit.
+The home page pairs Georgia headlines and a classroom illustration with
+system sans body copy and current application screenshots. Follow a single
+fictional student from capture through review to retrieval. Keep the approval step visible.

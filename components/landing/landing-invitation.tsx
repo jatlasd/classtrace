@@ -10,7 +10,7 @@ export function LandingInvitation() {
         <div>
           <h2
             id="invite-heading"
-            className="landing-title text-[2.5rem] leading-none lg:text-[3.375rem]"
+            className="font-editorial text-[2.5rem] leading-none lg:text-[3.375rem]"
           >
             Have an invitation?
           </h2>
@@ -21,7 +21,7 @@ export function LandingInvitation() {
         <Button
           asChild
           size="lg"
-          className="self-start rounded-full focus-visible:ring-offset-fg md:self-center"
+          className="self-start rounded-full focus-visible:ring-well focus-visible:ring-offset-fg md:self-center"
         >
           <Link href={routes.signIn} prefetch={false}>
             Sign in to ClassTrace <ArrowRight aria-hidden="true" />

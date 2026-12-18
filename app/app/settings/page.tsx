@@ -20,7 +20,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
 
   return (
     <div className="mx-auto w-full max-w-[1100px] px-4 py-6 sm:px-6 lg:px-8 lg:py-10">
-      <h1 className="font-display-wide text-[36px] font-semibold leading-tight sm:text-[46px]">
+      <h1 className="font-editorial text-[36px] leading-tight sm:text-[46px]">
         Settings
       </h1>
       <nav

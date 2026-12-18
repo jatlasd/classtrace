@@ -7,38 +7,38 @@ import { Play } from "lucide-react";
 const chapters = [
   {
     start: 0,
-    title: "The observation",
-    detail: "Two correct answers, one important difference.",
+    title: "The question",
+    detail: "How much help does Nina need to get started?",
     image: "observation",
   },
   {
-    start: 13,
+    start: 11,
     title: "Capture",
-    detail: "Mention Nina and write down what you noticed.",
+    detail: "Name a tag as you write your first note.",
     image: "capture",
   },
   {
-    start: 23,
-    title: "Drafts",
-    detail: "See where a draft waits for your review.",
-    image: "draft",
-  },
-  {
-    start: 37,
+    start: 27,
     title: "Review and save",
-    detail: "Check the student and choose the exact words to keep.",
+    detail: "Check the tag and choose the words to keep.",
     image: "review",
   },
   {
-    start: 57,
+    start: 44,
+    title: "Another lesson",
+    detail: "Reuse #getting-started during fractions.",
+    image: "reuse",
+  },
+  {
+    start: 60,
     title: "Explore",
-    detail: "Find Nina’s subtraction work across three weeks.",
+    detail: "Find all three examples by student and tag.",
     image: "explore",
   },
   {
     start: 74,
     title: "Print a report",
-    detail: "Bring the three observations to a meeting.",
+    detail: "Bring the observations to a meeting.",
     image: "report",
   },
 ];
@@ -82,7 +82,7 @@ export function OverviewPlayer({
 
   return (
     <>
-      <div className="@container relative aspect-video overflow-hidden rounded-xl bg-night shadow-lift">
+      <div className="@container relative aspect-video overflow-hidden rounded-xl bg-night shadow-lift ring-1 ring-night-fg/25">
         <video
           ref={videoRef}
           className="block size-full focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-live-bright"
@@ -104,14 +104,15 @@ export function OverviewPlayer({
         {!started && (
           <button
             type="button"
-            aria-label="Watch the overview (1 minute 29 seconds)"
+            aria-label="Watch the overview (1 minute 28 seconds)"
             onClick={() => play()}
             className="group absolute inset-0 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-live-bright"
           >
             <Image
-              src="/demo/subtraction.jpg"
+              src="/demo/overview-poster.jpg"
               alt=""
               fill
+              loading={showChapters ? "eager" : "lazy"}
               sizes={
                 showChapters
                   ? "(min-width: 1152px) 1120px, 94vw"
@@ -119,10 +120,10 @@ export function OverviewPlayer({
               }
               className="object-cover"
             />
-            <span className="absolute bottom-[6%] left-[7%] @sm:bottom-[9%] inline-flex items-center gap-2 rounded-full bg-live-bright px-3 py-2 text-sm font-semibold text-live-fg transition-colors group-hover:bg-[#ffc24d] @xl:px-5 @xl:py-3 @xl:text-[16px]">
+            <span className="absolute bottom-[6%] left-[7%] @sm:bottom-[9%] inline-flex items-center gap-2 rounded-full bg-live-bright px-3 py-2 text-sm font-semibold text-live-fg transition-colors group-hover:bg-live-hover @xl:px-5 @xl:py-3 @xl:text-[16px]">
               <Play aria-hidden="true" className="size-4 fill-current" />
               <span className="hidden @xl:inline">Watch the overview</span>
-              <span className="tabular-nums">1:29</span>
+              <span className="tabular-nums">1:28</span>
             </span>
           </button>
         )}
@@ -158,7 +159,7 @@ export function OverviewPlayer({
                     height={270}
                     className="h-auto w-full rounded-md ring-1 ring-white/15 transition-shadow group-hover:ring-2 group-hover:ring-live-bright"
                   />
-                  <span className="mt-3 block text-[13px] font-semibold tabular-nums text-live-bright">
+                  <span className="mt-3 block text-[13px] font-semibold tabular-nums text-night-fg-2">
                     {formatTimestamp(chapter.start)}
                   </span>
                   <span className="mt-0.5 block text-[15px] font-semibold leading-snug text-night-fg">

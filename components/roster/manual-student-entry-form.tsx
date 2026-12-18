@@ -136,7 +136,7 @@ export function ManualStudentEntryForm({
       </div>
 
       <details ref={details} className="group max-w-2xl">
-        <summary className="-mx-1 flex max-w-full [overflow-wrap:anywhere] min-h-11 w-fit cursor-pointer list-none items-center gap-1 rounded-sm px-1 text-sm font-medium text-fg-2 outline-none transition-colors hover:text-fg focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base [&::-webkit-details-marker]:hidden">
+        <summary className="-mx-1 flex max-w-full [overflow-wrap:anywhere] min-h-11 w-fit cursor-pointer list-none items-center gap-1 rounded-sm px-1 text-sm font-medium text-fg-2 outline-none transition-colors hover:text-fg focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base [&::-webkit-details-marker]:hidden">
           <ChevronRight
             className="size-3.5 transition-transform group-open:rotate-90"
             aria-hidden="true"

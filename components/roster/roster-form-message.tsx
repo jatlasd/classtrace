@@ -33,7 +33,7 @@ export function RosterFormMessage({
           tabIndex={tone === "error" ? -1 : undefined}
           className={
             tone === "error"
-              ? "text-danger outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+              ? "text-danger outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
               : "text-fg-2"
           }
         >
