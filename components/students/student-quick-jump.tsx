@@ -46,7 +46,7 @@ export function StudentQuickJumpProvider({
 type StudentQuickJumpProps = {
   currentStudentId?: string;
   label?: string;
-  mode?: "field" | "trigger";
+  mode?: "field" | "trigger" | "drawer";
   onNavigate?: () => void;
   showLabel?: boolean;
 };
@@ -145,8 +145,15 @@ export function StudentQuickJump({
     };
   }, [isOpen, updateResultLayout]);
 
+  useEffect(() => {
+    if (isOpen && activeIndex >= 0) {
+      document.getElementById(`${listboxId}-option-${activeIndex}`)?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [activeIndex, isOpen, listboxId]);
+
   function closeResults({ restoreTrigger = false } = {}): void {
     setFieldOpen(false);
+    setActiveIndex(-1);
     if (mode === "trigger") {
       setTriggerOpen(false);
       if (restoreTrigger) {
@@ -218,11 +225,12 @@ export function StudentQuickJump({
           matchingStudents.length === 1 ? "student" : "students"
         } found.`;
 
+  const inlineResults = mode !== "field";
   const combobox = (
     <div className="relative">
       <Search
         aria-hidden="true"
-        className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-3"
+        className="pointer-events-none absolute left-3 top-5.5 size-4 -translate-y-1/2 text-fg-3 lg:top-5"
         strokeWidth={2}
       />
       <input
@@ -244,8 +252,9 @@ export function StudentQuickJump({
           openResults();
         }}
         onKeyDown={handleKeyDown}
+        onClick={openResults}
         placeholder="Search students"
-        className="field w-full rounded-full py-2 pl-9! pr-3! text-[15px]"
+        className="field w-full rounded-full! py-2 pl-9! pr-3!"
       />
 
       {isOpen ? (
@@ -254,11 +263,11 @@ export function StudentQuickJump({
           role="listbox"
           aria-label="Students"
           style={{ maxHeight: resultLayout.maxHeight }}
-          className={`absolute inset-x-0 z-30 overflow-y-auto rounded-xl border border-line bg-plate p-1.5 shadow-lift ${
-            resultLayout.placement === "above"
-              ? "bottom-full mb-1.5"
-              : "top-full mt-1.5"
-          }`}
+          className={inlineResults
+            ? "mt-2 divide-y divide-line overflow-y-auto overscroll-contain"
+            : `absolute inset-x-0 z-30 overflow-y-auto rounded-xl border border-line bg-plate p-1.5 shadow-lift ${
+                resultLayout.placement === "above" ? "bottom-full mb-1.5" : "top-full mt-1.5"
+              }`}
         >
           {visibleStudents.length > 0 ? (
             visibleStudents.map((student, index) => (
@@ -267,7 +276,7 @@ export function StudentQuickJump({
                 id={`${listboxId}-option-${index}`}
                 role="option"
                 aria-selected={index === activeIndex}
-                onMouseEnter={() => setActiveIndex(index)}
+                onMouseMove={() => setActiveIndex(index)}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => selectStudent(student)}
                 className={`cursor-pointer rounded-lg px-3 py-2.5 outline-none ${
@@ -286,7 +295,7 @@ export function StudentQuickJump({
               </li>
             ))
           ) : (
-            <li className="px-3 py-3 text-sm text-fg-2">No students found.</li>
+            <li role="option" aria-selected="false" aria-disabled="true" className="px-3 py-3 text-sm text-fg-2">No students found.</li>
           )}
         </ul>
       ) : null}
@@ -323,7 +332,7 @@ export function StudentQuickJump({
                 setTriggerOpen(true);
               }
             }}
-            className="inline-flex h-10 items-center gap-1.5 rounded-md border border-line-2 px-3 text-[13px] font-semibold text-fg outline-none transition-colors hover:bg-plate aria-expanded:bg-plate focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base lg:h-8"
+            className="inline-flex h-11 items-center gap-1.5 rounded-full border border-line-2 px-3 text-[13px] font-semibold text-fg outline-none transition-colors hover:bg-plate aria-expanded:bg-plate focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base lg:h-8"
           >
             Switch student
             <ChevronDown
@@ -334,7 +343,7 @@ export function StudentQuickJump({
           {triggerOpen ? (
             <div
               id={`${listboxId}-panel`}
-              className="absolute left-0 top-full z-30 mt-2 w-[min(22rem,calc(100vw-2rem))] sm:left-auto sm:right-0 rounded-xl border border-line bg-plate p-3 shadow-lift"
+              className="absolute right-0 top-full z-30 mt-2 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-line bg-plate p-3 shadow-lift"
             >
               <label htmlFor={inputId} className="label mb-1.5 block text-fg-2">
                 {label}

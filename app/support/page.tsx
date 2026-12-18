@@ -1,3 +1,4 @@
+import { auth } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 import {
   PublicActionLink,
@@ -18,9 +19,12 @@ const sections = [
   { id: "cannot-sign-in", label: "If you cannot sign in" },
 ];
 
-export default function SupportPage() {
+export default async function SupportPage() {
+  const { userId } = await auth();
+
   return (
     <PublicInfoPage
+      signedIn={Boolean(userId)}
       title="Support for the ClassTrace beta"
       description="Choose the support path that matches how you access ClassTrace."
       sections={sections}
@@ -34,7 +38,7 @@ export default function SupportPage() {
 
       <PublicInfoSection id="signed-in" title="If you can sign in">
         <p>
-          Open <strong>Account</strong> and use the{" "}
+          Open <strong>Settings</strong> and use the{" "}
           <strong>Help and feedback</strong> form to report a problem, ask a
           question, share an idea, or make an account request.
         </p>

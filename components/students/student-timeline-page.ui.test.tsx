@@ -137,16 +137,19 @@ describe("StudentTimelinePage", () => {
     }
   });
 
-  it("keeps all-time identity, report, export, capture, and student switching primary", () => {
+  it("keeps identity and capture visible and groups full-history actions", () => {
     renderPage();
 
-    expect(screen.getByText("32")).toBeTruthy();
+    expect(screen.getByText(/32 observations · 2 follow-ups/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Print report" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reports & export" }));
+    expect(screen.getByText("Full history · 32 observations")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Export 32 records" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Print report" }).getAttribute("href"))
       .toBe("/app/students/student_mary/report");
     expect(screen.getByRole("link", { name: "Capture for Mary" }).getAttribute("href"))
       .toBe("/app/feed?student=student_mary");
-    expect(screen.getByText("Follow-ups noted")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     expect(screen.getByRole("button", { name: "Show 5 observations tagged fluency" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Switch student" }));
@@ -229,6 +232,57 @@ describe("StudentTimelinePage", () => {
     expect(mocks.queryStudentTimeline).toHaveBeenLastCalledWith({ studentId: student.id, input: emptyFilters });
     expect(mocks.push).not.toHaveBeenCalled();
     expect(window.location.search).toBe("");
+  });
+
+  it("keeps the applied result context visible and undoes unfinished filters locally", async () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show 5 observations tagged fluency" }));
+    await screen.findByText("Applied filters");
+    fireEvent.click(screen.getByRole("button", { name: "Reports & export" }));
+    expect(screen.getByText("Full history · 32 observations")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Filters, applied" }));
+    const topic = screen.getByLabelText("Topic") as HTMLSelectElement;
+    fireEvent.change(topic, { target: { value: "Reading fluency" } });
+    fireEvent.click(screen.getByRole("button", { name: "Undo changes" }));
+    expect(topic.value).toBe("");
+    expect(screen.queryByText("Undo changes")).toBeNull();
+    expect(mocks.queryStudentTimeline).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Print these results" })).toBeTruthy();
+  });
+
+  it("applies and clears filters immediately on a complete timeline, keeping search server-side", async () => {
+    const second = { ...record, id: "second", tags: ["fluency"], evidenceNote: "Read aloud." };
+    renderPage(buildTimeline({ records: [record, second] }, 2));
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    fireEvent.click(screen.getByRole("button", { name: /tagged fluency/ }));
+    expect(screen.getByText("1 of 2 observations")).toBeTruthy();
+    expect(screen.queryByText(record.evidenceNote)).toBeNull();
+    expect(screen.getByText(second.evidenceNote)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(screen.getByText(record.evidenceNote)).toBeTruthy();
+    expect(mocks.queryStudentTimeline).not.toHaveBeenCalled();
+    search("aloud");
+    await screen.findByRole("button", { name: "Print these results" });
+    expect(mocks.queryStudentTimeline).toHaveBeenCalledOnce();
+  });
+
+  it("uses the same inclusive local date, type, topic and tag criteria on loaded records", () => {
+    const match = { ...record, topic: "reading FLUENCY" };
+    const outside = { ...match, id: "earlier", evidenceDate: "2026-06-14T08:00:00Z" };
+    const wrongType = { ...match, id: "other", evidenceType: "Progress monitoring" };
+    renderPage(buildTimeline({ records: [match, outside, wrongType] }, 3));
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    fireEvent.change(screen.getByLabelText("Type"), { target: { value: "Academic check-in" } });
+    fireEvent.change(screen.getByLabelText("Topic"), { target: { value: "Reading fluency" } });
+    const tags = screen.getByRole("combobox", { name: "Tags" });
+    fireEvent.change(tags, { target: { value: "read" } });
+    fireEvent.keyDown(tags, { key: "Enter" });
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-06-16" } });
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-06-16" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+    expect(screen.getByText("1 of 3 observations")).toBeTruthy();
+    expect(mocks.queryStudentTimeline).not.toHaveBeenCalled();
   });
 
   it("blocks a reversed draft date range before querying", () => {

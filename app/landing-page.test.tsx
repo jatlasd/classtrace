@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import Home from "@/app/page";
 import { routes } from "@/lib/routes";
 import { buildNoteDraft } from "@/lib/note-processing/build-note-draft";
@@ -9,9 +9,12 @@ import { draftToDisplay } from "@/lib/note-processing/draft-to-display";
 
 afterEach(cleanup);
 
+const session = vi.hoisted(() => vi.fn().mockResolvedValue({ userId: null }));
+vi.mock("@clerk/nextjs/server", () => ({ auth: session }));
+
 describe("public landing page", () => {
-  it("links to the overview and each section of the page", () => {
-    render(<Home />);
+  it("links to the overview and each section of the page", async () => {
+    render(await Home());
     const main = screen.getByRole("main");
     expect(main.id).toBe("main-content");
     expect(
@@ -30,8 +33,8 @@ describe("public landing page", () => {
     }
   });
 
-  it("follows the same student from capture through review and retrieval", () => {
-    render(<Home />);
+  it("follows the same student from capture through review and retrieval", async () => {
+    render(await Home());
     const capture = screen.getByRole("img", { name: /teacher writes/i });
     const note = "@nina needed help to start subtraction #getting-started";
     expect(capture.getAttribute("alt")).toContain(note);
@@ -59,8 +62,8 @@ describe("public landing page", () => {
     ).toBe("/landing/getting-started.pdf");
   });
 
-  it("brings together the same skill across lessons and restores the whole timeline", () => {
-    render(<Home />);
+  it("brings together the same skill across lessons and restores the whole timeline", async () => {
+    render(await Home());
     const tag = screen.getByRole("button", { name: "#getting-started" });
     expect(tag.getAttribute("aria-pressed")).toBe("false");
     expect(screen.getByRole("status").textContent).toBe("5 of 5 observations");
@@ -78,8 +81,18 @@ describe("public landing page", () => {
     expect(screen.getByText(/Drew a number line/)).toBeTruthy();
   });
 
-  it("keeps sign-in and invited sign-up available", () => {
-    render(<Home />);
+  it("offers a direct return to the dashboard when signed in", async () => {
+    session.mockResolvedValueOnce({ userId: "teacher" });
+    render(await Home());
+    for (const role of ["banner", "contentinfo"]) {
+      const link = within(screen.getByRole(role)).getByRole("link", { name: "Dashboard" });
+      expect(link.getAttribute("href")).toBe(routes.app);
+    }
+    expect(screen.queryByRole("link", { name: /Sign in|Invited sign-up/ })).toBeNull();
+  });
+
+  it("keeps sign-in and invited sign-up available", async () => {
+    render(await Home());
     const header = within(screen.getByRole("banner"));
     expect(
       header.getByRole("link", { name: "Sign in" }).getAttribute("href"),
@@ -96,8 +109,8 @@ describe("public landing page", () => {
     }
   });
 
-  it("states the teacher approval and privacy boundaries", () => {
-    const { container } = render(<Home />);
+  it("states the teacher approval and privacy boundaries", async () => {
+    const { container } = render(await Home());
     const text = container.textContent ?? "";
     expect(text).toMatch(/you approve every record for one student/i);
     expect(text).toMatch(/drafts expire at midnight/i);

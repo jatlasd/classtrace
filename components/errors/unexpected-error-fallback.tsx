@@ -69,12 +69,12 @@ export function UnexpectedErrorFallback({
     <div className="mx-auto w-full max-w-[760px] px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
       <section
         aria-labelledby="unexpected-error-heading"
-        className="plate p-5 sm:p-7"
+        className="plate p-5 sm:p-8"
       >
         <div className="flex items-center gap-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-sm border border-danger/40 bg-danger-soft text-danger">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-danger-soft text-danger">
             <TriangleAlert
-              className="size-4"
+              className="size-5"
               strokeWidth={1.75}
               aria-hidden="true"
             />
@@ -82,25 +82,24 @@ export function UnexpectedErrorFallback({
           <div className="min-w-0">
             <h1
               id="unexpected-error-heading"
-              className="font-editorial text-3xl leading-none tracking-[-0.01em] text-fg"
+              className="font-editorial text-3xl leading-tight sm:text-4xl"
             >
               Something went wrong
             </h1>
           </div>
         </div>
 
-        <div className="mt-5 space-y-3 text-sm leading-relaxed text-fg-2">
+        <div className="mt-5 space-y-3 text-[16px] leading-relaxed text-fg-2">
           <p>
             We can&apos;t confirm whether your latest work was saved. Retry, then
             check the page before repeating a save or other change.
           </p>
           <p>
-            If the problem continues, send a report with the reference below so
-            it can be matched to the server logs.
+            If the problem continues, report it using the button below. The feedback form will include this reference.
           </p>
         </div>
 
-        <div className="mt-5 border-y border-dashed border-line-2 py-3">
+        <div className="well mt-5 p-4">
           <p className="label text-fg-3">
             Reference ID
           </p>
@@ -113,7 +112,7 @@ export function UnexpectedErrorFallback({
           <Button
             type="button"
             size="lg"
-            className="h-10 px-4"
+            className="rounded-full px-4"
             onClick={handleRetry}
             disabled={retrying}
           >
@@ -124,7 +123,7 @@ export function UnexpectedErrorFallback({
             asChild
             variant="outline"
             size="lg"
-            className="h-10 px-4"
+            className="rounded-full px-4"
           >
             <a href={reportHref}>
               <MessageCircleQuestion aria-hidden="true" />

@@ -3,15 +3,13 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 import { importRosterStudents } from "@/actions/roster";
+import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import {
   parseRosterImport,
   type ExistingRosterImportStudent,
   type RosterImportPreview,
 } from "@/lib/import/parse-roster-import";
-
-const textareaClassName =
-  "min-h-[132px] w-full rounded-md border border-line-2 bg-well px-3 py-2 text-sm text-fg outline-none transition-colors placeholder:text-fg-2 focus-visible:border-fg focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base disabled:cursor-not-allowed disabled:opacity-50";
 
 type RosterImportFormProps = {
   existingStudents: ExistingRosterImportStudent[];
@@ -23,28 +21,26 @@ function PreviewRow({ row }: { row: RosterImportPreview["rows"][number] }) {
   const isValid = row.errors.length === 0;
 
   return (
-    <li className="border border-line bg-plate px-3 py-2.5">
-      <div className="grid gap-2 sm:grid-cols-[64px_minmax(0,1fr)_64px] sm:items-start">
-        <p className="label text-fg-3">
-          Row {row.rowNumber}
-        </p>
+    <li className="px-3 py-3 [overflow-wrap:anywhere]">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3">
+        <p className="label text-fg-3">Row {row.rowNumber}</p>
         <div className="min-w-0">
-          <p className="label block text-fg-2">
-            {row.displayName || "Missing student name"}
-          </p>
+          <p className="label block text-fg-2">{row.displayName || "Missing student name"}</p>
           <div className="mt-1 flex flex-wrap gap-1.5 text-xs text-fg-2">
             {row.mentionHandle ? <span>@{row.mentionHandle}</span> : null}
             {row.schoolLocalId ? <span>ID: {row.schoolLocalId}</span> : null}
           </div>
         </div>
-        <span className="justify-self-start rounded-md border border-line-2 bg-well px-2 py-0.5 label text-fg-3 sm:justify-self-end">
+        <span
+          className={`label rounded-md px-2 py-0.5 ${isValid ? "bg-well text-fg-2" : "bg-danger-soft text-danger"}`}
+        >
           {isValid ? "Ready" : "Fix"}
         </span>
       </div>
       {row.errors.length > 0 ? (
         <ul className="mt-2 space-y-1">
           {row.errors.map((error) => (
-            <li key={error} className="text-xs leading-relaxed text-danger">
+            <li key={error} className="text-sm leading-relaxed text-danger">
               {error}
             </li>
           ))}
@@ -73,7 +69,7 @@ export function RosterImportForm({
     setStatusMessage(
       nextPreview.hasErrors
         ? nextPreview.error
-        : `${nextPreview.validRows.length} students ready to save.`
+        : `${nextPreview.validRows.length} ${nextPreview.validRows.length === 1 ? "student" : "students"} ready to save.`
     );
   }
 
@@ -85,6 +81,7 @@ export function RosterImportForm({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    if (!canSave || isPending) return;
 
     const nextPreview = parseRosterImport(rosterText, existingStudents);
     setPreview(nextPreview);
@@ -116,16 +113,16 @@ export function RosterImportForm({
 
   return (
     <form className="space-y-4" onSubmit={handleSubmit}>
-      <p className="text-xs leading-relaxed text-fg-2">
-        These students will be added to {className}. One student per line. Add
-        an optional handle or school/local ID after a comma.
+      <p className="text-sm leading-relaxed text-fg-2 [overflow-wrap:anywhere]">
+        Add one fictional student per line to {className}. Separate the name, optional handle
+        and local ID with commas or tabs.
       </p>
 
       <div className="space-y-1.5">
         <label htmlFor="roster-import-text" className="label block text-fg-2">
           Roster list
         </label>
-        <textarea
+        <Textarea
           id="roster-import-text"
           value={rosterText}
           onChange={(event) => {
@@ -133,55 +130,52 @@ export function RosterImportForm({
             setPreview(null);
             setStatusMessage(null);
           }}
-          className={textareaClassName}
-          placeholder={"Jeremy\nStacy Lee, stacy\nMary, mary, M-104"}
+          className="min-h-36! max-h-64 py-3! leading-relaxed"
+          placeholder={"Jeremy\nStacy, stacy\nMary, mary, M-104"}
           disabled={isPending}
+          aria-invalid={preview?.hasErrors}
+          aria-describedby="import-status"
         />
-        <p className="text-xs leading-relaxed text-fg-2">
-          Preview students before saving. No students are saved until you confirm.
-        </p>
       </div>
-
-      {preview ? (
-        <div className="space-y-2">
-          <p className="label text-fg-3">
-            Preview
-          </p>
-          <ul className="space-y-2">
-            {preview.rows.map((row) => (
-              <PreviewRow key={`${row.rowNumber}-${row.originalText}`} row={row} />
-            ))}
-          </ul>
-        </div>
+      <div
+        id="import-status"
+        role="status"
+        className={preview?.hasErrors ? "text-sm text-danger" : "text-sm text-fg-2"}
+      >
+        {statusMessage ?? "Preview the list to check for duplicates before saving."}
+      </div>
+      {preview?.rows.length ? (
+        <ul
+          aria-label="Import preview"
+          tabIndex={0}
+          className="focus-ring max-h-72 divide-y divide-line overflow-y-auto rounded-lg border border-line"
+        >
+          {preview.rows.map((row) => (
+            <PreviewRow key={row.rowNumber} row={row} />
+          ))}
+        </ul>
       ) : null}
-
-      <div aria-live="polite" className="min-h-5 text-sm">
-        {statusMessage ? (
-          <p className={preview?.hasErrors ? "text-danger" : "text-fg-2"}>
-            {statusMessage}
-          </p>
-        ) : null}
-      </div>
-
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
-          variant="outline"
-          size="sm"
+          variant="solid"
+          className="rounded-full"
           onClick={handlePreview}
-          disabled={isPending}
+          disabled={isPending || !rosterText.trim()}
         >
           Preview
         </Button>
-        <Button type="submit" size="sm" disabled={isPending || !canSave}>
-          {isPending ? "Saving…" : "Save import"}
-        </Button>
+        {canSave ? (
+          <Button type="submit" className="rounded-full" disabled={isPending}>
+            {isPending ? "Saving…" : "Save import"}
+          </Button>
+        ) : null}
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          className="rounded-full"
           onClick={handleClear}
-          disabled={isPending}
+          disabled={isPending || !rosterText}
         >
           Clear
         </Button>

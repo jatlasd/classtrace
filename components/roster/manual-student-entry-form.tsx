@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { ChevronRight } from "lucide-react";
-import { type FormEvent, useState, useTransition } from "react";
+import { type FormEvent, useRef, useState, useTransition } from "react";
 import { createRosterStudent } from "@/actions/roster";
 import { ROSTER_INPUT_CLASS_NAME } from "@/components/roster/form-styles";
 import { RosterFormMessage } from "@/components/roster/roster-form-message";
@@ -15,7 +15,6 @@ type ManualStudentEntryFormProps = {
   classGroupId: string;
   className: string;
   onStudentCreated: (student: RosterStudentDisplay) => void;
-  showTitle?: boolean;
 };
 
 function normalizeHandleInput(value: string): string {
@@ -27,9 +26,9 @@ export function ManualStudentEntryForm({
   classGroupId,
   className,
   onStudentCreated,
-  showTitle = true,
 }: ManualStudentEntryFormProps) {
   const router = useRouter();
+  const details = useRef<HTMLDetailsElement>(null);
   const [isPending, startTransition] = useTransition();
   const [displayName, setDisplayName] = useState("");
   const [mentionHandle, setMentionHandle] = useState("");
@@ -66,6 +65,7 @@ export function ManualStudentEntryForm({
     }
 
     if (!mentionHandle.trim()) {
+      if (details.current) details.current.open = true;
       setError("Handle is required.");
       return;
     }
@@ -79,6 +79,7 @@ export function ManualStudentEntryForm({
       });
 
       if (!result.success) {
+        if (details.current) details.current.open = true;
         setError(result.error);
         return;
       }
@@ -95,19 +96,16 @@ export function ManualStudentEntryForm({
 
   return (
     <form className="space-y-3" onSubmit={handleSubmit}>
-      {showTitle ? (
-        <div>
-          <h2 className="font-display text-2xl font-semibold text-fg">
-            {isFirstStudent ? "Add your first student" : "Add a student"}
-          </h2>
-          <p className="mt-0.5 text-xs leading-relaxed text-fg-2">
-            Enter a name for {className}. ClassTrace creates the mention handle
-            automatically.
-          </p>
-        </div>
-      ) : null}
+      <div className="[overflow-wrap:anywhere]">
+        <h2 className="font-display text-2xl font-semibold">
+          {isFirstStudent ? "Add your first student" : "Add a student"}
+        </h2>
+        <p className="mt-1 text-sm leading-relaxed text-fg-2">
+          Use a fictional name for {className}. ClassTrace suggests a handle for Capture.
+        </p>
+      </div>
 
-      <div className="flex flex-wrap items-end gap-2">
+      <div className="flex max-w-2xl flex-wrap items-end gap-3">
         <div className="min-w-0 flex-1 basis-52 space-y-1.5">
           <label
             htmlFor="student-display-name"
@@ -130,23 +128,22 @@ export function ManualStudentEntryForm({
         </div>
         <Button
           type="submit"
-          size="lg"
-          className="h-10"
+          className="rounded-full max-sm:w-full"
           disabled={isPending}
         >
           {isPending ? "Saving…" : "Add student"}
         </Button>
       </div>
 
-      <details className="group">
-        <summary className="-mx-1 flex min-h-9 w-fit cursor-pointer list-none items-center gap-1 rounded-sm px-1 text-xs font-medium text-fg-2 outline-none transition-colors hover:text-fg focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base [&::-webkit-details-marker]:hidden">
+      <details ref={details} className="group max-w-2xl">
+        <summary className="-mx-1 flex max-w-full [overflow-wrap:anywhere] min-h-11 w-fit cursor-pointer list-none items-center gap-1 rounded-sm px-1 text-sm font-medium text-fg-2 outline-none transition-colors hover:text-fg focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base [&::-webkit-details-marker]:hidden">
           <ChevronRight
             className="size-3.5 transition-transform group-open:rotate-90"
             aria-hidden="true"
           />
-          Optional details · handle and local ID
+          {mentionHandle ? `@${mentionHandle}` : "Mention handle"} · Optional details
         </summary>
-        <div className="space-y-3 pb-1 pt-2">
+        <div className="grid gap-3 pb-1 pt-2 sm:grid-cols-2">
           <div className="space-y-1.5">
             <label
               htmlFor="student-mention-handle"
@@ -154,7 +151,7 @@ export function ManualStudentEntryForm({
             >
               Mention handle
             </label>
-            <div className="flex h-10 rounded-md border border-line-2 bg-well focus-within:border-fg focus-within:ring-3 focus-within:ring-live-bright/20">
+            <div className="flex min-h-11 rounded-md border border-line-2 bg-well focus-within:border-live-bright focus-within:ring-4 focus-within:ring-live-soft lg:min-h-10">
               <span className="flex items-center border-r border-line px-3 text-sm text-fg-2">
                 @
               </span>
@@ -164,7 +161,7 @@ export function ManualStudentEntryForm({
                 type="text"
                 value={mentionHandle}
                 onChange={(event) => handleMentionHandleChange(event.target.value)}
-                className="min-w-0 flex-1 bg-transparent px-3 text-sm text-fg outline-none placeholder:text-fg-2 disabled:cursor-not-allowed disabled:opacity-50"
+                className="min-w-0 flex-1 bg-transparent px-3 text-base lg:text-[15px] text-fg outline-none placeholder:text-fg-2 disabled:cursor-not-allowed disabled:opacity-50"
                 aria-invalid={Boolean(error)}
                 aria-describedby={error ? "student-entry-error" : undefined}
                 autoComplete="off"

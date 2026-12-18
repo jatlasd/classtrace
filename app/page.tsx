@@ -1,3 +1,4 @@
+import { auth } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 import { LandingBoundaries } from "@/components/landing/landing-boundaries";
 import { LandingHeader } from "@/components/landing/landing-header";
@@ -13,7 +14,9 @@ export const metadata: Metadata = {
     "Capture classroom observations and use your own tags to follow student goals, skills and strategies over time. Invitation-only beta for teachers.",
 };
 
-export default function Home() {
+export default async function Home() {
+  const { userId } = await auth();
+
   return (
     <div className="flex min-h-dvh flex-col bg-base">
       <a
@@ -22,15 +25,15 @@ export default function Home() {
       >
         Skip to main content
       </a>
-      <LandingHeader />
+      <LandingHeader signedIn={Boolean(userId)} />
       <main id="main-content" tabIndex={-1} className="flex-1 outline-none">
         <LandingOpening />
         <LandingTrace />
         <LandingQuestion />
         <LandingBoundaries />
-        <LandingInvitation />
+        {!userId && <LandingInvitation />}
       </main>
-      <SiteFooter showAccessLinks />
+      <SiteFooter showAccessLinks signedIn={Boolean(userId)} />
     </div>
   );
 }

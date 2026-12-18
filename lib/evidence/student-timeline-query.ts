@@ -1,3 +1,4 @@
+import type { StudentTimelineResult } from "@/lib/evidence/student-timeline-records";
 import { getSavedEvidenceClassificationByLabel } from "@/lib/evidence/evidence-classifications";
 import { normalizeTag } from "@/lib/format-tag";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
@@ -132,4 +133,59 @@ export function hasStudentTimelineFilters(
       filters.from ||
       filters.to
   );
+}
+
+function shiftDateKey(value: string, days: number): string {
+  const [year, month, day] = value.split("-").map(Number);
+  const shifted = new Date(Date.UTC(year, month - 1, day + days));
+  return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}-${String(shifted.getUTCDate()).padStart(2, "0")}`;
+}
+
+function dateBoundary(value: string, offsetMinutes: number): Date {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(
+    Date.UTC(year, month - 1, day) + offsetMinutes * 60_000
+  );
+}
+
+export function studentTimelineDateRange(filters: StudentTimelineFilters) {
+  return {
+    ...(filters.from && filters.fromOffsetMinutes !== undefined
+      ? { gte: dateBoundary(filters.from, filters.fromOffsetMinutes) }
+      : {}),
+    ...(filters.to && filters.toOffsetMinutes !== undefined
+      ? { lt: dateBoundary(shiftDateKey(filters.to, 1), filters.toOffsetMinutes) }
+      : {}),
+  };
+}
+
+// Only a complete, unfiltered first page can answer structured filters locally.
+// Text search relies on the database's substring and tag matching rules.
+export function filterLoadedTimeline(
+  initial: StudentTimelineResult,
+  input: StudentTimelineInput
+) {
+  const { records, totalMatches, page, hasOlder, hasNewer } = initial.results;
+  const filters = normalizeStudentTimelineInput(input);
+  if (
+    filters.query || filters.page !== 1 || page !== 1 || hasOlder || hasNewer ||
+    records.length !== totalMatches || totalMatches !== initial.summary.totalEvidenceCount
+  ) return null;
+
+  const { gte, lt } = studentTimelineDateRange(filters);
+  const matches = records.filter((record) => {
+    if (filters.evidenceType && record.evidenceType !== filters.evidenceType) return false;
+    if (filters.topic && record.topic?.toLowerCase() !== filters.topic.toLowerCase()) return false;
+    if (filters.tags.length && !filters.tags.some((tag) => record.tags.includes(tag))) return false;
+    const time = Date.parse(record.evidenceDate);
+    return (!gte || time >= gte.getTime()) && (!lt || time < lt.getTime());
+  });
+
+  return {
+    success: true as const,
+    timeline: {
+      results: { ...initial.results, records: matches, totalMatches: matches.length },
+    },
+    appliedFilters: filters,
+  };
 }

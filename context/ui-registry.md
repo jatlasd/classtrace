@@ -27,7 +27,6 @@ Source: `app/globals.css`
 | Field | `.field` | White input, 44px mobile / 40px desktop, live focus halo |
 | Label | `.label` | 13px/18px semibold sentence-case context |
 | Evidence trace | `.trace`, `.trace-node` | Vertical rule and ink node; `data-live` supports marigold |
-| Atmospheric field | `.grain` | Pale radial Live Soft / Well treatment on auth and acknowledgement pages |
 | Dark surface | `bg-night` | Petrol with paper text and sea glass supporting copy |
 
 ## Typography
@@ -67,7 +66,7 @@ Files: `app/app/layout.tsx`,
 | Mobile primary nav | Four destinations in the top-right menu; no persistent bottom bar; Capture shows a session-local pending-draft count when needed |
 | Mobile Capture | First direct destination in the primary menu |
 | Mobile menu | Top-right trigger opens a safe-area-aware rounded-top bottom sheet |
-| Drawer contents | Primary navigation, student quick-jump, trust/support links, product boundary copy, Sign out |
+| Drawer contents | Primary navigation, student quick-jump, trust/support links, Sign out |
 | Workspace | No bottom-nav padding and no sidebar offset |
 
 Primary order is Capture, Explore, Students, Settings. The header uses the
@@ -78,18 +77,19 @@ The shared student quick-jump is a labeled combobox over active students in the
 current workspace. It matches display name, `@mentionHandle`, and local student
 ID; results include class and handle context, support arrow keys/Enter/Escape,
 announce result counts, and navigate directly to the selected timeline.
+Results open inline inside the sheet and student switcher. Escape dismisses
+results before the surrounding menu.
 
 ## Surfaces, spacing, and radius
 
 - `.plate`: white, 1px Line border, 16px radius, subtle shadow. Used for
-  provisional drafts, filter editor, setup/empty surfaces, and class
-  management ledgers.
+  provisional drafts, filter editors, setup/empty surfaces and roster forms.
 - `.well`: sea glass, 1px Line border, 8px radius. Used for fields, expanded
   management, selected-photo details, secondary evidence, and view controls.
 - Ordinary controls use 8px radius. Compact panels commonly use 12px. Full
   rounding is established for major calls to action, search, tabs, filter
   values, and circular icon/identity controls.
-- App pages use `px-4 sm:px-6 lg:px-8`; page padding is normally `py-8 lg:py-12`.
+- App pages use `px-4 sm:px-6 lg:px-8`; Explore, Students and Settings use `py-6 lg:py-10`.
   Feed is slightly tighter at `py-5 sm:py-8 lg:py-10`.
 - Timeline and report use `max-w-[880px]`; Explore and Students use
   `max-w-[1100px]`; desktop Feed and navigation use `max-w-[1240px]`.
@@ -98,7 +98,7 @@ announce result counts, and navigate directly to the selected timeline.
 
 Use the content-specific pattern already implemented: Plate for active or
 bounded work, Well for inset structure, trace for chronological evidence,
-linked Plate grid for student entry points, divided rows for dense management.
+and divided rows for student lists and dense management.
 
 ## Buttons, fields, and state
 
@@ -140,7 +140,7 @@ Badges are full pills. `live` is marigold; `validated` is Ink on Base. Other
 variants use Line, Well, or supporting ink without introducing new colors.
 Inline confirmation uses a rounded panel with a semantic left rule: Well for
 ordinary confirmation, Danger Soft for destructive confirmation. Escape cancels
-and focus returns to the trigger where the owner supports it.
+and restores trigger focus. Student archive and deletion focus Cancel first.
 
 ## Capture composer
 
@@ -284,31 +284,21 @@ Files: `app/app/roster/page.tsx`,
 `components/roster/roster-student-row.tsx`,
 `components/roster/manual-student-entry-form.tsx`
 
-- `1100px` page with a large Students or class name and direct supporting copy.
-  Class and archived views carry a Students breadcrumb instead of a back link.
-- The overview groups students beneath class headings. Student entry points are
-  small linked Plates in a responsive `sm:grid-cols-2 lg:grid-cols-3` grid, with
-  name, handle, saved-observation count, relative last-noted day, and arrow.
-  A last note 14 or more days old renders in semibold petrol (`RelativeDay`
-  computes relative days client-side after hydration). Counts come from one
-  workspace-scoped `groupBy` over active evidence for active students.
-- Each class heading carries its student count and Manage class link. New class
-  and archived classes remain quiet inline actions after the sections.
-- Empty first-class setup uses one Plate. Capture readiness uses a marigold action
-  or a Live Soft explanatory panel.
-- Inside a class, students live in one Plate with divided rows. Each row has an
-  Ink initials circle, name, compact handle metadata, and Manage.
-- Manage expands a dashed-top Well with edit/archive/delete controls. Add student
-  is the final row and expands an inline Well.
-- Bulk paste and Class settings are separate ruled disclosure rows beneath the
-  roster Plate.
-- Manual entry leads with Student name; derived handle and local ID are under
-  Optional details. Shared `.field` and Button patterns apply.
-- Needs-class and destructive states may use semantic marigold or Danger left
-  rules. Actions and long content remain reachable without hover.
-
-Do not convert the student grid into metrics, add class-scoped capture, or make
-each dense management row an independently floating card.
+- The `1100px` overview pairs a sticky class index and counts with grouped
+  linked student rows. On smaller screens Jump to class discloses the index.
+  New class and View archive remain reachable before the list. When all
+  classes are archived, first-class setup still offers the archive.
+- A Well initial, name and handle identify a student. Saved observations and
+  Last observation have desktop column headings and inline labels on phones.
+  `RelativeDay` emphasizes gaps of at least 14 days in semibold petrol.
+  One workspace-scoped grouped query supplies activity for active students.
+- The class page opens Add student, Paste list or Class settings in a Plate
+  above the roster. Switching tools preserves unfinished input. The first
+  student form starts open. Preview checks pasted rows before saving and
+  editing the list invalidates the preview.
+- Manage opens an inline edit form and separate archive and delete actions.
+  Unassigned students appear first on the overview. The archive lets the
+  teacher restore classes and choose an active class for a returning student.
 
 ## Student timeline and report
 
@@ -319,19 +309,17 @@ Files: `components/students/student-timeline-page.tsx`,
 `components/students/student-evidence-filter-fields.tsx`
 
 - Both use an `880px` work area.
-- The timeline opens with Students/class breadcrumb context, a large student
-  name with a marigold full-rounded “Capture for …” action, then count, date span,
-  and relative last-noted day, then outline `sm` Print report / Export CSV /
-  Switch student actions.
-- A ruled summary row appears when the student has follow-ups or tags: the
-  follow-up count with a marigold rule, and up to four most-used tags as pill
-  buttons (with counts) that filter the timeline by that tag.
-- One search row follows (visually hidden “Find in this timeline” heading and
-  label): full-rounded search, Search, and a Filters pill (icon-only below
-  `sm`). Type, student-specific Topic, tag multi-select, and From/To inputs sit
-  in the Filters disclosure and apply explicitly. Timeline and report filters use
-  client state and workspace-scoped Server Actions. The shared filter fields
-  validate dates on the client before submission.
+- Students and Switch student frame the timeline header. Name, handle, class
+  and optional local ID identify the student. Reports & export beside Capture
+  discloses the full date span, Print report and Export CSV.
+- The unfiltered Evidence heading includes the observation count, follow-ups
+  and last observation date. Filters contains up to four frequent tags for
+  immediate filtering. The Ink bar pairs search with Filters.
+  Type, topic, tags and dates apply explicitly. Unapplied field changes can
+  be undone. The applied values and Clear stay with the results.
+  Complete timelines apply structured filters in memory. Text searches,
+  paginated timelines and reports use workspace-scoped Server Actions.
+  The shared filter fields validate dates before submission.
 - The Evidence heading shows the matching count and compact Newer/Older paging;
   a filtered timeline with matches adds an outline Print these results button.
   It passes applied filters through a single-use session handoff and opens the
@@ -342,12 +330,12 @@ Files: `components/students/student-timeline-page.tsx`,
   workspace, selects the mention in the composer, and focuses the composer; an
   unavailable value falls back to generic Capture with a safe message.
 - Evidence is grouped by sticky month labels and uses the open trace with Ink
-  nodes. Each entry shows date, approved content, compact details, optional
-  photo, and follow-up; the saved trace itself establishes permanence.
+  nodes. Dates sit beside notes on wider screens and above them on phones.
+  Entries show compact details, uncropped work samples and follow-up.
+  As on the Feed, the saved trace itself establishes permanence.
 - A student with no history retains the capture-oriented empty state without
   retrieval controls. A filtered trace with no matches instead offers a clear
-  action. Header summary, header Print report, and export always describe full
-  history.
+  action. Print report and Export CSV always cover the full history.
 - The ruled report header names the student, class and optional local ID.
   The handle and unfiltered "All dates" label appear on screen. Print places
   "Evidence report" and the preparation date opposite the student. The
@@ -379,7 +367,9 @@ Files: `components/students/student-timeline-page.tsx`,
 Files: `app/page.tsx`, `components/landing/*`, `components/demo/overview-player.tsx`,
 `components/layout/site-footer.tsx`
 
-- Base header with the shared lockup, Sign in and an Ink invited sign-up.
+- The Base header pairs the lockup with Sign in and an Ink invited sign-up.
+  Signed-in visitors on the landing and overview pages see Dashboard in the
+  header and footer. The invitation band is hidden for these visitors.
   Section links appear from 900px. The overview and public 404 share the header.
 - Centered 1280px composition. Georgia headlines use the shared editorial styling.
   The hero pairs a classroom illustration with a play button that starts the
@@ -423,32 +413,35 @@ Files: `app/demo/page.tsx`, `components/demo/overview-player.tsx`
 Files: `app/app/settings/page.tsx`,
 `components/settings/help-feedback-form.tsx`
 
-- `1100px` page with an Ink-ruled heading. At `xl`, the Help and feedback Plate
-  sits beside a 20rem account/resources column; the sections stack below that
-  breakpoint.
-- The feedback form uses shared Fields, a Plate-backed description textarea,
+- At `lg`, the `1100px` page pairs the Help and feedback Plate with a
+  20rem account and resources column. Smaller screens get section links
+  above the stacked content.
+- The feedback form uses shared Fields, a resizable description textarea,
   adjacent field errors, a focused full-form alert after failure, and a live
   status after success. Validation and delivery failure preserve teacher-entered
   values; success clears the category, description, and any attached error
   reference while preserving the reply email.
-- An attached error reference is read-only compact technical text in a ruled
-  row. It never becomes an editable diagnostic field.
-- Account/workspace context uses a Well, trust links use a divided Plate, and
-  Sign out remains a quiet ruled section. Do not turn these facts into metrics,
-  tabs, or a settings card grid.
+- Attached error references appear in a read-only Well.
+- Account details and resources use ruled rows. Sign out explains temporary
+  draft cleanup and reports failures.
 
 ## Acknowledgement, recovery, and operator surfaces
 
-Files: `components/beta-agreement/beta-acknowledgement-flow.tsx`,
+Files: `components/auth/access-page.tsx`,
+`components/beta-agreement/beta-acknowledgement-flow.tsx`,
 `components/errors/unexpected-error-fallback.tsx`,
 `components/operator/operator-console.tsx`
 
-- The beta acknowledgement shows exactly one numbered step in one bordered
-  Plate-like surface. Its Well checkbox row, explicit error, next-step heading
+- Sign-in and invitation pages share a focused public header, a short
+  introduction and the Clerk form or invitation guidance. A loading message
+  explains what to do if the form fails to appear. Columns stack on phones.
+- The beta acknowledgement shows one numbered step in a Plate with an Ink
+  progress header. Its Well checkbox row, explicit error, next-step heading
   focus, and no-partial-persistence behavior remain part of the contract.
 - Unexpected-error recovery uses one `760px` Plate with direct copy, a safe
   selectable reference, Retry, and Report this problem. It does not expose
-  technical details.
+  technical details. Missing pages, classes and students share a centered
+  recovery message with links to the relevant destinations.
 - The operator console stays utilitarian: a bounded ruled user directory with
   optional name/email filtering, safe account metadata and counts, a selected
   account detail, and visibly separate guarded demo, database-deletion, and
@@ -462,11 +455,13 @@ Files: `components/beta-agreement/beta-acknowledgement-flow.tsx`,
 
 File: `components/public/public-info-page.tsx`
 
-Public trust/support pages use paper as the page ground, a `max-w-6xl` frame, a
-numbered left in-page index at `lg`, and a narrow article with Ink rules. Page
-and section headings use Georgia Regular. Important notes use a Live Bright
-semantic left rule on Live Soft; action links are small Plates. The layout
-stacks naturally on mobile and shares the footer.
+Public trust and support pages use Base, a focused public header, a
+`1100px` frame and a narrow article with Ink rules. The numbered index stays
+visible on desktop and opens from On this page below the title on mobile.
+Page and section headings use Georgia Regular.
+Back to top follows the article. Signed-in visitors can return to the
+Dashboard from the header or footer. Important notes use a Live Bright semantic
+left rule on Live Soft. Action links use shared outline buttons.
 
 ## Accessibility and motion contract
 

@@ -50,16 +50,16 @@ export function ArchivedRosterStudentActions({
   }
 
   return (
-    <div className="w-full space-y-2 sm:w-64">
+    <div className="flex w-full min-w-0 flex-wrap items-end gap-2 sm:w-auto">
       {hasActiveClasses ? (
         <>
-          <label className="label block text-fg-2">
+          <label className="label block min-w-0 flex-1 basis-36 text-fg-2 sm:w-52">
             Restore to class
             <select
               value={classGroupId}
               onChange={(event) => setClassGroupId(event.target.value)}
               disabled={isPending}
-              className="mt-1 h-9 w-full rounded-md border border-line-2 bg-well px-2 text-sm text-fg outline-none focus-visible:border-fg focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+              className="field mt-1 block"
             >
               {activeClasses.map((classGroup) => (
                 <option key={classGroup.id} value={classGroup.id}>
@@ -71,7 +71,7 @@ export function ArchivedRosterStudentActions({
           <Button
             type="button"
             variant="outline"
-            size="sm"
+            className="rounded-full"
             onClick={handleRestore}
             disabled={isPending || !classGroupId}
             aria-label={`Restore student ${studentDisplayName}`}
@@ -82,12 +82,12 @@ export function ArchivedRosterStudentActions({
         </>
       ) : (
         <p className="text-xs leading-relaxed text-fg-2">
-          Create an active class before restoring this student.
+          Create or restore a class before restoring this student.
         </p>
       )}
 
       {error ? (
-        <p className="text-xs leading-relaxed text-danger" role="status">
+        <p className="basis-full text-sm leading-relaxed text-danger" role="alert">
           {error}
         </p>
       ) : null}

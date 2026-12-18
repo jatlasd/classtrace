@@ -31,11 +31,11 @@ export function ArchivedClassGroupActions({
   }
 
   return (
-    <div className="shrink-0 text-right">
+    <div className="min-w-0">
       <Button
         type="button"
         variant="outline"
-        size="sm"
+        className="rounded-full"
         disabled={isPending}
         onClick={handleRestore}
         aria-label={`Restore ${className}`}

@@ -8,6 +8,8 @@ import { requireOperator } from "@/lib/operator/operator-auth";
 import { listOperatorAccounts } from "@/lib/operator/operator-accounts";
 import { routes } from "@/lib/routes";
 
+export const metadata = { title: "Account administration | ClassTrace" };
+
 export default async function OperatorPage() {
   let operator;
   try {
@@ -33,7 +35,7 @@ export default async function OperatorPage() {
           </div>
           <Link
             href={routes.app}
-            className="inline-flex h-9 shrink-0 items-center gap-2 rounded-sm px-3 text-sm font-semibold text-fg-2 transition-colors hover:bg-well hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-well"
+            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-3 text-sm font-semibold text-fg-2 transition-colors hover:bg-well hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-well"
           >
             <ArrowLeft className="size-4" aria-hidden="true" />
             <span className="hidden sm:inline">Return to app</span>
@@ -44,17 +46,15 @@ export default async function OperatorPage() {
 
       <main className="mx-auto w-full max-w-[1040px] flex-1 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
         <header className="mb-8 max-w-3xl">
-          <h1 className="font-editorial text-3xl leading-none tracking-[-0.01em] text-fg">
+          <h1 className="font-editorial text-[36px] leading-tight sm:text-[46px]">
             Account administration
           </h1>
           <p className="mt-3 max-w-[70ch] text-sm leading-relaxed text-fg-2">
-            Browse bounded account metadata, select one user, and run guarded account actions. Student and evidence content is never shown here.
+            Select an account to manage its workspace or sign-in. Student and evidence content stays private.
           </p>
         </header>
 
-        <div className="border border-line bg-plate p-5 sm:p-7">
-          <OperatorConsole initialDirectory={initialDirectory} />
-        </div>
+        <OperatorConsole initialDirectory={initialDirectory} />
       </main>
       <SiteFooter />
     </div>

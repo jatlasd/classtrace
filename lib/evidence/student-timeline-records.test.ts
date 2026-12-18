@@ -16,6 +16,7 @@ vi.mock("@/lib/db/prisma", () => ({
 import {
   buildStudentTimelineWhere,
   getStudentTimelineRecordsForWorkspace,
+  getStudentTimelinePageForWorkspace,
   STUDENT_TIMELINE_TOP_TAG_LIMIT,
   type StudentTimelineDatabase,
 } from "@/lib/evidence/student-timeline-records";
@@ -221,6 +222,35 @@ describe("buildStudentTimelineWhere", () => {
 });
 
 describe("getStudentTimelineRecordsForWorkspace", () => {
+  it("refreshes only the owned result page without reading summary or filter data", async () => {
+    const { database, calls } = buildDatabase();
+    const result = await getStudentTimelinePageForWorkspace(
+      "workspace_1", "student_mary", { ...emptyInput, tags: ["reading"] }, database
+    );
+    expect(result?.results.records).toHaveLength(1);
+    expect(calls.student[0]).toMatchObject({
+      where: { workspaceId: "workspace_1", id: "student_mary", archivedAt: null },
+    });
+    for (const where of [calls.list[0]?.where, calls.count[0]]) {
+      expect(where).toMatchObject({
+        workspaceId: "workspace_1",
+        rosterStudentId: "student_mary",
+        rosterStudent: { workspaceId: "workspace_1", id: "student_mary", archivedAt: null },
+        tags: { hasSome: ["reading"] },
+      });
+    }
+    expect([calls.aggregate, calls.tags, calls.topics, calls.followUps, calls.topTags].flat()).toEqual([]);
+  });
+
+  it("refuses a results-only read for an unavailable student", async () => {
+    const { database, calls } = buildDatabase({ student: null });
+    expect(await getStudentTimelinePageForWorkspace(
+      "workspace_1", "student_elsewhere", emptyInput, database
+    )).toBeNull();
+    expect(calls.count).toEqual([]);
+    expect(calls.list).toEqual([]);
+  });
+
   it("verifies the active workspace student before every evidence read", async () => {
     const { database, calls } = buildDatabase();
     await getStudentTimelineRecordsForWorkspace(

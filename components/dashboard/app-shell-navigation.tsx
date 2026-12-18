@@ -39,6 +39,7 @@ export function AppShellNavigation({ workspaceId }: AppShellNavigationProps) {
   const pathname = usePathname();
   const { signOut } = useClerk();
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
   const [draftCount, setDraftCount] = useState(0);
 
   useEffect(() => subscribeToTemporaryDraftCleanup(), []);
@@ -90,11 +91,13 @@ export function AppShellNavigation({ workspaceId }: AppShellNavigationProps) {
   async function handleSignOut(): Promise<void> {
     if (isSigningOut) return;
 
+    setSignOutFailed(false);
     setIsSigningOut(true);
     try {
       await clearTemporaryEvidenceDrafts();
       await signOut({ redirectUrl: routes.root });
     } catch {
+      setSignOutFailed(true);
       setIsSigningOut(false);
     }
   }
@@ -103,8 +106,8 @@ export function AppShellNavigation({ workspaceId }: AppShellNavigationProps) {
   const routeContext = routeContextFor(pathname);
 
   return (
-    <div className={`app-shell-navigation ${isFeed ? "app-shell-feed-navigation" : ""}`}>
-      <header className="sticky top-0 z-50 border-b border-line bg-base/95 pt-[env(safe-area-inset-top)]">
+    <div className={`app-shell-navigation sticky top-0 z-50 ${isFeed ? "app-shell-feed-navigation" : ""}`}>
+      <header className="border-b border-line bg-base/95 pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex min-h-14 max-w-[1240px] items-center justify-between gap-4 px-4 sm:px-6 lg:min-h-16 lg:px-8">
           <div className="flex min-w-0 items-center gap-4 lg:gap-6">
             <Link
@@ -138,11 +141,17 @@ export function AppShellNavigation({ workspaceId }: AppShellNavigationProps) {
             <AppShellDrawer
               draftCount={draftCount}
               pathname={pathname}
+              signOutFailed={signOutFailed}
               isSigningOut={isSigningOut}
               onSignOut={() => void handleSignOut()}
             />
           </div>
         </div>
+        {signOutFailed ? (
+          <p role="alert" className="hidden bg-danger-soft px-4 py-2 text-center text-sm text-danger lg:block">
+            Couldn’t sign out. Check your connection and try again.
+          </p>
+        ) : null}
       </header>
 
       {!isFeed && routeContext ? (

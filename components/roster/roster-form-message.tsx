@@ -13,7 +13,7 @@ export function RosterFormMessage({
   id,
   message,
   tone = "error",
-  className = "min-h-5 text-sm",
+  className = "text-sm",
 }: RosterFormMessageProps) {
   const messageRef = useRef<HTMLParagraphElement | null>(null);
 
@@ -24,7 +24,7 @@ export function RosterFormMessage({
   }, [message, tone]);
 
   return (
-    <div aria-live={tone === "error" ? "assertive" : "polite"} className={className}>
+    <div aria-live={tone === "error" ? "assertive" : "polite"} className={`[overflow-wrap:anywhere] empty:hidden ${className}`}>
       {message ? (
         <p
           id={id}

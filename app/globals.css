@@ -203,11 +203,6 @@
     background: var(--live-bright);
     box-shadow: 0 0 0 3px var(--base), 0 0 0 5px var(--live-soft);
   }
-  .grain {
-    background-image:
-      radial-gradient(70% 55% at 85% 0%, var(--well), transparent 65%),
-      radial-gradient(50% 45% at 0% 100%, var(--live-soft), transparent 65%);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

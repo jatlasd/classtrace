@@ -133,7 +133,10 @@ const agreementSteps: readonly AgreementStep[] = [
             I agree to the{" "}
             <Link
               href={routes.terms}
-              className="font-medium text-fg underline decoration-border underline-offset-4 transition-colors hover:text-fg"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Opens in a new tab"
+              className="font-medium text-fg underline decoration-line-2 underline-offset-4 transition-colors hover:text-fg"
             >
               ClassTrace Beta Terms
             </Link>
@@ -143,7 +146,10 @@ const agreementSteps: readonly AgreementStep[] = [
             I acknowledge the{" "}
             <Link
               href={routes.privacy}
-              className="font-medium text-fg underline decoration-border underline-offset-4 transition-colors hover:text-fg"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Opens in a new tab"
+              className="font-medium text-fg underline decoration-line-2 underline-offset-4 transition-colors hover:text-fg"
             >
               ClassTrace Privacy Notice
             </Link>
@@ -230,35 +236,39 @@ export function BetaAcknowledgementFlow({
   return (
     <section
       aria-labelledby="beta-agreement-heading"
-      className="overflow-hidden rounded-sm border border-line bg-plate shadow-sm"
+      className="plate overflow-hidden"
     >
-      <header className="border-b border-line px-5 py-5 sm:px-7 sm:py-6">
+      <header className="bg-fg px-5 py-5 text-[color:var(--base)] sm:px-7 sm:py-6">
         <h1
           id="beta-agreement-heading"
-          className="font-editorial text-3xl leading-none tracking-[-0.01em] text-fg sm:text-3xl"
+          className="font-editorial text-3xl leading-tight"
         >
           Before you get started
         </h1>
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-fg-2">
-          ClassTrace is still in a very early, limited beta. Before you enter, I
-          need to make sure a few things are completely clear.
+        <p className="mt-2 text-[15px] leading-relaxed">
+          Review each step to enter the ClassTrace beta. Your agreement is saved only at the end.
         </p>
+        <div aria-hidden className="mt-5 flex gap-1.5">
+          {agreementSteps.map(({ id }, index) => (
+            <span key={id} className={`h-1.5 flex-1 rounded-full ${index === currentStepIndex ? "bg-live-bright" : index < currentStepIndex ? "bg-base" : "bg-white/25"}`} />
+          ))}
+        </div>
       </header>
 
       <div className="px-5 py-6 sm:px-7 sm:py-7">
         <h2
           ref={headingRef}
           tabIndex={-1}
-          className="font-display text-2xl font-semibold leading-snug text-fg outline-none sm:text-3xl"
+          className="scroll-mt-5 font-display text-2xl font-semibold leading-tight text-fg outline-none sm:text-3xl"
         >
           {currentStepIndex + 1} of {agreementSteps.length}: {currentStep.title}
         </h2>
 
-        <div className="mt-4 space-y-3 text-[15px] leading-7 text-fg-2">
+        <div className="mt-4 space-y-3 text-base leading-relaxed text-fg-2">
           {currentStep.content}
         </div>
 
-        <label className="mt-6 flex cursor-pointer items-start gap-3 border-y border-line bg-well px-3 py-4 text-sm font-medium leading-6 text-fg sm:px-4">
+        <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-lg border border-line bg-well has-checked:border-fg px-3 py-4 text-sm font-medium leading-6 text-fg sm:px-4">
           <input
             type="checkbox"
             checked={isChecked}
@@ -274,7 +284,7 @@ export function BetaAcknowledgementFlow({
             ref={errorRef}
             role="alert"
             tabIndex={-1}
-            className="mt-4 border border-danger bg-danger-soft px-3 py-3 text-sm text-danger outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-well"
+            className="mt-4 rounded-md border border-danger/40 bg-danger-soft px-3 py-3 text-sm text-danger outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-well"
           >
             {error}
           </div>
@@ -286,7 +296,7 @@ export function BetaAcknowledgementFlow({
             size="lg"
             disabled={!isChecked || isPending}
             onClick={continueFlow}
-            className="min-h-11 px-5"
+            className="h-auto min-h-12 rounded-full px-4 py-2 whitespace-normal max-sm:w-full"
           >
             {isPending ? "Saving…" : currentStep.actionLabel}
           </Button>

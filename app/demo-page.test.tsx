@@ -2,12 +2,15 @@
 
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import DemoPage, { metadata } from "@/app/demo/page";
 
-describe("public overview page", () => {
+const session = vi.hoisted(() => vi.fn().mockResolvedValue({ userId: null }));
+vi.mock("@clerk/nextjs/server", () => ({ auth: session }));
+
+describe("public overview page", async () => {
   const page = document.createElement("div");
-  page.innerHTML = renderToStaticMarkup(<DemoPage />);
+  page.innerHTML = renderToStaticMarkup(await DemoPage());
   const text = page.textContent ?? "";
 
   it("leads with the video behind a click-to-play poster", () => {

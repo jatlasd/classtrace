@@ -1,174 +1,97 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { Archive, Trash2 } from "lucide-react";
-import {
-  archiveRosterStudent,
-  deleteRosterStudent,
-} from "@/actions/roster";
+import { archiveRosterStudent, deleteRosterStudent } from "@/actions/roster";
 import { Button } from "@/components/ui/button";
-
-type RosterStudentRowActionsProps = {
-  studentId: string;
-  studentDisplayName: string;
-};
+import { ConfirmationPanel } from "@/components/ui/confirmation-panel";
+import { RosterFormMessage } from "@/components/roster/roster-form-message";
 
 export function RosterStudentRowActions({
   studentId,
   studentDisplayName,
-}: RosterStudentRowActionsProps) {
+}: {
+  studentId: string;
+  studentDisplayName: string;
+}) {
   const router = useRouter();
-  const [isConfirmingArchive, setIsConfirmingArchive] = useState(false);
-  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
-  const [archiveError, setArchiveError] = useState("");
-  const [deleteError, setDeleteError] = useState("");
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [action, setAction] = useState<"archive" | "delete" | null>(null);
+  const [error, setError] = useState("");
   const [isPending, startTransition] = useTransition();
+  const deleting = action === "delete";
 
-  function handleArchive(): void {
-    setArchiveError("");
+  function confirm() {
+    if (!action || isPending) return;
     startTransition(async () => {
-      const result = await archiveRosterStudent({ studentId });
-
+      const result = deleting
+        ? await deleteRosterStudent({ studentId })
+        : await archiveRosterStudent({ studentId });
+      setAction(null);
       if (!result.success) {
-        setArchiveError(result.error);
-        setIsConfirmingArchive(false);
+        setError(result.error);
         return;
       }
-
-      router.refresh();
-    });
-  }
-
-  function handleDelete(): void {
-    setDeleteError("");
-    startTransition(async () => {
-      const result = await deleteRosterStudent({ studentId });
-
-      if (!result.success) {
-        setDeleteError(result.error);
-        setIsConfirmingDelete(false);
-        return;
-      }
-
       router.refresh();
     });
   }
 
   return (
-    <div className="space-y-2 border-t border-line pt-3">
-      {isConfirmingArchive ? (
-        <div className="space-y-2">
-          <p className="text-xs leading-relaxed text-fg-2">
-            Hide this student from active roster and capture views?
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleArchive}
-              disabled={isPending}
-              autoFocus
-              aria-label={`Confirm archive student ${studentDisplayName}`}
-            >
-              {isPending ? "Archiving…" : "Archive student"}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setIsConfirmingArchive(false);
-                setArchiveError("");
-              }}
-              disabled={isPending}
-            >
-              Cancel
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="-ml-2 text-fg-2"
-          onClick={() => {
-            setIsConfirmingArchive(true);
-            setIsConfirmingDelete(false);
-            setArchiveError("");
-            setDeleteError("");
+    <div className="space-y-3 border-t border-line pt-3 [overflow-wrap:anywhere]">
+      <div className="flex flex-wrap gap-2">
+        {(["archive", "delete"] as const).map((kind) => (
+          <Button
+            key={kind}
+            type="button"
+            variant="ghost"
+            size="sm"
+            className={kind === "delete" ? "text-danger hover:text-danger" : ""}
+            aria-label={`${kind === "delete" ? "Delete" : "Archive"} student ${studentDisplayName}`}
+            disabled={isPending}
+            onClick={(event) => {
+              trigger.current = event.currentTarget;
+              setAction(kind);
+              setError("");
+            }}
+          >
+            {kind === "delete" ? (
+              <>
+                <Trash2 aria-hidden />
+                Delete student
+              </>
+            ) : (
+              <>
+                <Archive aria-hidden />
+                Archive student
+              </>
+            )}
+          </Button>
+        ))}
+      </div>
+      {action ? (
+        <ConfirmationPanel
+          key={action}
+          initialFocus="cancel"
+          ariaLabel={`${deleting ? "Delete" : "Archive"} ${studentDisplayName}?`}
+          description={
+            deleting
+              ? `Permanently delete ${studentDisplayName} and all their evidence, including photos? This cannot be undone.`
+              : `Archive ${studentDisplayName}? They will leave the active roster and Capture. You can restore them with their saved evidence from the archive.`
+          }
+          tone={deleting ? "destructive" : "default"}
+          confirmLabel={deleting ? "Delete permanently" : "Archive student"}
+          confirmAriaLabel={`${deleting ? "Permanently delete" : "Confirm archive"} student ${studentDisplayName}`}
+          pendingLabel={deleting ? "Deleting…" : "Archiving…"}
+          disabled={isPending}
+          onConfirm={confirm}
+          onCancel={() => {
+            setAction(null);
+            trigger.current?.focus();
           }}
-          aria-label={`Archive student ${studentDisplayName}`}
-        >
-          <Archive className="size-3.5" />
-          Archive student
-        </Button>
-      )}
-
-      {archiveError ? (
-        <p className="text-xs leading-relaxed text-danger" role="status">
-          {archiveError}
-        </p>
+        />
       ) : null}
-
-      {isConfirmingDelete ? (
-        <div className="space-y-2 border-t border-line pt-3">
-          <p className="text-xs font-medium leading-relaxed text-danger">
-            Deleting this student will also permanently delete all evidence
-            records attached to them. This cannot be undone.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              onClick={handleDelete}
-              disabled={isPending}
-              autoFocus
-              aria-label={`Permanently delete student ${studentDisplayName}`}
-            >
-              {isPending ? "Deleting…" : "Delete student"}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setIsConfirmingDelete(false);
-                setDeleteError("");
-              }}
-              disabled={isPending}
-            >
-              Cancel
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="-ml-2 text-danger hover:text-danger"
-          onClick={() => {
-            setIsConfirmingDelete(true);
-            setIsConfirmingArchive(false);
-            setArchiveError("");
-            setDeleteError("");
-          }}
-          aria-label={`Delete student ${studentDisplayName}`}
-        >
-          <Trash2 className="size-3.5" />
-          Delete student
-        </Button>
-      )}
-
-      {deleteError ? (
-        <p className="text-xs leading-relaxed text-danger" role="status">
-          {deleteError}
-        </p>
-      ) : null}
+      <RosterFormMessage id={`student-action-error-${studentId}`} message={error} />
     </div>
   );
 }

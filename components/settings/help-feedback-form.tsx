@@ -10,7 +10,6 @@ import {
   useTransition,
 } from "react";
 import { submitFeedbackAction } from "@/actions/feedback";
-import { ROSTER_INPUT_CLASS_NAME } from "@/components/roster/form-styles";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -35,7 +34,7 @@ const TYPE_OPTIONS = Object.entries(FEEDBACK_TYPE_LABELS) as Array<
   [FeedbackType, (typeof FEEDBACK_TYPE_LABELS)[FeedbackType]]
 >;
 
-const FEEDBACK_INPUT_CLASS_NAME = `${ROSTER_INPUT_CLASS_NAME} aria-invalid:border-danger aria-invalid:ring-2 aria-invalid:ring-danger/20`;
+const FEEDBACK_INPUT_CLASS_NAME = "field aria-invalid:ring-2 aria-invalid:ring-danger/20";
 
 export function HelpFeedbackForm({
   initialReplyEmail,
@@ -131,7 +130,7 @@ export function HelpFeedbackForm({
     : undefined;
 
   return (
-    <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+    <form className="space-y-5" onSubmit={handleSubmit} noValidate>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
           <label
@@ -204,15 +203,15 @@ export function HelpFeedbackForm({
       </div>
 
       {errorReference ? (
-        <div className="border-y border-line py-3">
-          <p className="flex items-center gap-2 label text-fg-3">
+        <div className="rounded-lg bg-well p-3">
+          <p className="flex items-center gap-2 label text-fg-2">
             <CircleAlert className="size-3.5 text-danger" aria-hidden="true" />
             Attached error reference
           </p>
           <code className="mt-1 block select-all break-all font-mono text-sm font-semibold text-fg">
             {errorReference}
           </code>
-          <p className="mt-1 text-xs leading-relaxed text-fg-2">
+          <p className="mt-1 text-[13px] leading-relaxed text-fg-2">
             This reference will be included with your report so it can be
             matched to the server logs.
           </p>
@@ -234,7 +233,7 @@ export function HelpFeedbackForm({
             setDescription(event.target.value);
             clearFieldError("description");
           }}
-          className="min-h-28 resize-y bg-plate"
+          className="min-h-40! resize-y py-3!"
           placeholder="What happened, and what were you trying to do?"
           aria-invalid={Boolean(fieldErrors.description)}
           aria-describedby={[
@@ -257,7 +256,7 @@ export function HelpFeedbackForm({
         ) : null}
         <p
           id="feedback-privacy-guidance"
-          className="flex items-start gap-2 text-xs leading-relaxed text-fg-2"
+          className="flex items-start gap-2 text-[13px] leading-relaxed text-fg-2"
         >
           <ShieldCheck
             className="mt-0.5 size-3.5 shrink-0 text-fg"
@@ -288,7 +287,7 @@ export function HelpFeedbackForm({
       <Button
         type="submit"
         size="lg"
-        className="h-10 px-4"
+        className="rounded-full max-sm:w-full"
         disabled={isPending}
       >
         <Send aria-hidden="true" />

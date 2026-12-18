@@ -2,17 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactElement,
-} from "react";
-import { PenLine, Printer, Search, SlidersHorizontal } from "lucide-react";
+import { memo, useEffect, useMemo, useId, useRef, useState, type FormEvent, type ReactElement } from "react";
+import { ArrowLeft, ChevronDown, PenLine, Printer, Search, SlidersHorizontal } from "lucide-react";
 import { queryStudentTimeline } from "@/actions/evidence";
 import { EvidenceRecordContent } from "@/components/evidence/evidence-record-content";
+import { EvidencePhoto } from "@/components/evidence/evidence-photo";
 import { RelativeDay } from "@/components/evidence/relative-day";
 import { StudentEvidenceExportAction } from "@/components/students/student-evidence-export-action";
 import {
@@ -29,7 +23,9 @@ import type {
   StudentTimelineStudentRecord,
 } from "@/lib/evidence/student-timeline-records";
 import {
+  filterLoadedTimeline,
   hasStudentTimelineFilters,
+  studentTimelineFiltersKey,
   type StudentTimelineInput,
 } from "@/lib/evidence/student-timeline-query";
 import { saveStudentReportFilterHandoff } from "@/lib/evidence/student-report-filter-handoff";
@@ -132,75 +128,80 @@ function StudentProfileHeader({
 }) {
   const evidenceCount = summary.totalEvidenceCount;
   const span = describeSpan(summary);
+  const [reportsOpen, setReportsOpen] = useState(false);
 
   return (
-    <header className="mb-8">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+    <header className="mb-4 [overflow-wrap:anywhere]">
+      <div className="mb-1 flex items-center justify-between gap-3">
         <Link
           href={routes.roster}
-          className="label rounded-full text-fg-2 underline decoration-line-2 underline-offset-4 outline-none transition-colors hover:text-fg hover:decoration-fg focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+          className="focus-ring inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-medium text-fg-2 hover:underline"
         >
-          Students
+          <ArrowLeft aria-hidden className="size-4" /> Students
         </Link>
-        {student.classGroupName ? (
-          <>
-            <span aria-hidden="true" className="label text-fg-3">/</span>
-            <span className="label text-fg-2">{student.classGroupName}</span>
-          </>
-        ) : null}
-      </div>
-      <div className="mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-        <h1 className="min-w-0 break-words font-editorial text-[clamp(2.5rem,6vw,4rem)] leading-[0.95] text-fg [overflow-wrap:anywhere]">
-          {student.displayName}
-        </h1>
-        <Button asChild className="rounded-full">
-          <Link href={routes.captureForStudent(student.id)}>
-            <PenLine aria-hidden="true" />
-            Capture for {firstName(student.displayName)}
-          </Link>
-        </Button>
-      </div>
-      <p className="mt-4 text-[15px] leading-relaxed text-fg-2">
-        {evidenceCount === 0 ? (
-          <>Nothing saved yet for @{student.mentionHandle}.</>
-        ) : (
-          <>
-            <span className="font-semibold text-fg">{evidenceCount}</span>{" "}
-            saved {evidenceCount === 1 ? "observation" : "observations"}
-            {span ? <>, {span}</> : null}
-            {summary.lastEvidenceDate ? (
-              <>
-                <span aria-hidden="true"> · </span>
-                last noted{" "}
-                <RelativeDay value={summary.lastEvidenceDate} className="text-fg" />
-              </>
-            ) : null}
-            {student.schoolLocalId ? (
-              <span className="text-fg-3">
-                <span aria-hidden="true"> · </span>
-                Local ID {student.schoolLocalId}
-              </span>
-            ) : null}
-          </>
-        )}
-      </p>
-      <div className="mt-5 flex flex-wrap items-center gap-2">
-        <Button asChild variant="outline" size="sm">
-          <Link href={routes.studentReport(student.id)}>
-            <Printer aria-hidden="true" />
-            Print report
-          </Link>
-        </Button>
-        <StudentEvidenceExportAction
-          studentId={student.id}
-          studentName={student.displayName}
-          evidenceCount={evidenceCount}
+        <StudentQuickJump
+          currentStudentId={student.id}
+          label="Switch to another student"
+          mode="trigger"
         />
-        <div className="relative">
-          <StudentQuickJump
-            currentStudentId={student.id}
-            label="Switch to another student"
-            mode="trigger"
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <h1 className="font-editorial text-[36px] leading-tight sm:text-[44px]">
+            {student.displayName}
+          </h1>
+          <p className="text-sm text-fg-2">
+            @{student.mentionHandle}
+            {student.classGroupName && ` · ${student.classGroupName}`}
+            {student.schoolLocalId && ` · Local ID ${student.schoolLocalId}`}
+          </p>
+        </div>
+        <div className="flex max-w-full flex-wrap items-center gap-x-4 gap-y-1 max-sm:w-full max-sm:justify-between">
+          <button
+            type="button"
+            className="focus-ring inline-flex min-h-11 items-center gap-1 rounded-md text-sm font-medium text-fg-2 hover:text-fg hover:underline"
+            aria-expanded={reportsOpen}
+            aria-controls="student-reports"
+            onClick={() => setReportsOpen(!reportsOpen)}
+          >
+            Reports &amp; export
+            <ChevronDown aria-hidden className={`size-4 ${reportsOpen ? "rotate-180" : ""}`} />
+          </button>
+          <Button
+            asChild
+            className="h-auto min-h-11 max-w-full rounded-full py-2 whitespace-normal lg:h-auto"
+          >
+            <Link href={routes.captureForStudent(student.id)}>
+              <PenLine aria-hidden />
+              <span>
+                Capture{" "}
+                <span className="max-sm:sr-only">for {firstName(student.displayName)}</span>
+              </span>
+            </Link>
+          </Button>
+        </div>
+      </div>
+      <div
+        id="student-reports"
+        hidden={!reportsOpen}
+        className="plate mt-3 flex flex-wrap items-center justify-between gap-3 p-4"
+      >
+        <div className="text-sm leading-relaxed text-fg-2">
+          <p className="font-semibold text-fg">
+            Full history · {evidenceCount} {evidenceCount === 1 ? "observation" : "observations"}
+          </p>
+          {span ? <p>{span}</p> : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild variant="outline" className="rounded-full">
+            <Link href={routes.studentReport(student.id)}>
+              <Printer aria-hidden /> Print report
+            </Link>
+          </Button>
+          <StudentEvidenceExportAction
+            studentId={student.id}
+            studentName={student.displayName}
+            evidenceCount={evidenceCount}
           />
         </div>
       </div>
@@ -208,117 +209,80 @@ function StudentProfileHeader({
   );
 }
 
-function StudentEvidenceSummary({
-  summary,
-  isPending,
-  onTag,
-}: {
-  summary: StudentTimelineResult["summary"];
-  isPending: boolean;
-  onTag: (tag: string) => void;
-}) {
-  if (summary.followUpCount === 0 && summary.topTags.length === 0) {
-    return null;
-  }
-
+const StudentTimelineEvidenceItem = memo(function StudentTimelineEvidenceItem({ record }: StudentTimelineEvidenceItemProps) {
   return (
-    <dl className="mb-8 grid gap-x-8 gap-y-4 border-y border-line py-4 sm:grid-cols-[auto_1fr]">
-      {summary.followUpCount > 0 ? (
-        <div>
-          <dt className="label text-fg-3">Follow-ups noted</dt>
-          <dd className="mt-1 flex items-center gap-2 text-[15px] text-fg">
-            <span aria-hidden="true" className="h-4 w-0.5 rounded-full bg-live-bright" />
-            <span>
-              <span className="font-semibold tabular-nums">{summary.followUpCount}</span>{" "}
-              {summary.followUpCount === 1 ? "observation" : "observations"}
-            </span>
-          </dd>
-        </div>
-      ) : null}
-      {summary.topTags.length > 0 ? (
-        <div className="min-w-0">
-          <dt className="label text-fg-3">Most noted</dt>
-          <dd className="mt-1">
-            <ul className="flex flex-wrap gap-1.5">
-              {summary.topTags.map(({ tag, count }) => (
-                <li key={tag}>
-                  <button
-                    type="button"
-                    disabled={isPending}
-                    onClick={() => onTag(tag)}
-                    aria-label={`Show ${count} ${count === 1 ? "observation" : "observations"} tagged ${tag}`}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-plate px-3 font-mono text-[13px] text-fg-2 outline-none transition-colors hover:border-line-2 hover:text-fg focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base disabled:opacity-50"
-                  >
-                    #{tag}
-                    <span className="tabular-nums text-fg-3">{count}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </dd>
-        </div>
-      ) : null}
-    </dl>
-  );
-}
-
-function StudentTimelineEvidenceItem({
-  record,
-}: StudentTimelineEvidenceItemProps) {
-  return (
-    <li className="trace-node py-4 pl-7">
-      <article className="min-w-0">
-        <time
-          dateTime={record.evidenceDate}
-          className="text-[13px] font-semibold text-fg-2"
-        >
+    <li className="trace-node pl-7">
+      <article className="grid min-w-0 gap-1 border-b border-line pb-5 sm:grid-cols-[4.5rem_minmax(0,1fr)] sm:gap-4">
+        <time dateTime={record.evidenceDate} className="pt-0.5 text-sm font-semibold text-fg-2">
           {formatTimelineDate(record.evidenceDate)}
         </time>
-        <EvidenceRecordContent
-          record={record}
-          showStructuredSummary={false}
-          compact
-          textClassName="mt-1.5 max-w-[70ch]"
-        />
+        <div className="min-w-0 sm:flex sm:items-start sm:gap-4">
+          <div className="min-w-0 flex-1 empty:hidden">
+            <EvidenceRecordContent
+              record={record}
+              showStructuredSummary={false}
+              showPhoto={false}
+              presentation="journal"
+              textClassName="max-w-[64ch] whitespace-pre-wrap"
+            />
+          </div>
+          {record.hasPhoto ? (
+            <EvidencePhoto
+              evidenceId={record.id}
+              evidenceDate={record.evidenceDate}
+              width={record.photoWidth}
+              height={record.photoHeight}
+              presentation="work-sample"
+              className={
+                record.evidenceNote || record.summary
+                  ? "mt-3 max-w-40! sm:mt-0 sm:max-w-32! [&_img]:max-h-32"
+                  : ""
+              }
+            />
+          ) : null}
+        </div>
       </article>
     </li>
   );
-}
+});
 
-function StudentTimelineEmptyState({
-  student,
-}: {
-  student: StudentTimelineStudentRecord;
-}) {
+function StudentTimelineEmptyState({ student }: { student: StudentTimelineStudentRecord }) {
   return (
-    <div className="rounded-xl border border-dashed border-line-2 px-6 py-12 text-center text-[15px] leading-relaxed text-fg-2">
-      <p className="font-display text-2xl font-semibold text-fg">
-        No saved evidence yet.
-      </p>
+    <div className="plate [overflow-wrap:anywhere] px-6 py-12 text-center text-[15px] leading-relaxed text-fg-2">
+      <p className="font-display text-2xl font-semibold text-fg">No saved evidence yet.</p>
       <p className="mx-auto mt-2 max-w-[44ch]">
-        Write one sentence about {student.displayName}, approve it, and their
-        trace starts here.
+        Capture a note or photo for {student.displayName}. It will appear here after you review
+        and save it.
       </p>
       <Button asChild variant="outline" className="mt-5 rounded-full">
-        <Link href={routes.captureForStudent(student.id)}>
-          Write the first observation
-        </Link>
+        <Link href={routes.captureForStudent(student.id)}>Write the first observation</Link>
       </Button>
     </div>
   );
 }
 
-function StudentTimelineNoMatches({ onClear, isPending }: { onClear: () => void; isPending: boolean }) {
+function StudentTimelineNoMatches({
+  onClear,
+  isPending,
+}: {
+  onClear: () => void;
+  isPending: boolean;
+}) {
   return (
-    <div className="rounded-lg border border-dashed border-line-2 px-6 py-12 text-center text-[15px] leading-relaxed text-fg-2">
+    <div className="plate px-6 py-12 text-center text-[15px] leading-relaxed text-fg-2">
       <p className="font-display text-2xl font-semibold text-fg">
         No evidence matches these filters.
       </p>
       <p className="mx-auto mt-2 max-w-[44ch]">
-        Try different words, remove a filter, or clear the question to see the
-        complete trace again.
+        Try another search or clear the filters to see all saved evidence.
       </p>
-      <Button type="button" variant="outline" className="mt-5" onClick={onClear} disabled={isPending}>
+      <Button
+        type="button"
+        variant="outline"
+        className="mt-5"
+        onClick={onClear}
+        disabled={isPending}
+      >
         Clear search and filters
       </Button>
     </div>
@@ -332,36 +296,58 @@ export function StudentTimelinePage({
   const router = useRouter();
   const searchId = useId();
   const requestIdRef = useRef(0);
-  const [timeline, setTimeline] = useState(initialTimeline);
+  const { student, summary, options } = initialTimeline;
+  const [results, setResults] = useState(initialTimeline.results);
   const [appliedFilters, setAppliedFilters] = useState(EMPTY_TIMELINE_FILTERS);
   const [pendingAction, setPendingAction] = useState<TimelineAction | null>(null);
   const [queryError, setQueryError] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [draftQuery, setDraftQuery] = useState("");
-  const [draftFilters, setDraftFilters] = useState(() => filterDraftFrom(EMPTY_TIMELINE_FILTERS));
+  const [draftFilters, setDraftFilters] = useState(() =>
+    filterDraftFrom(EMPTY_TIMELINE_FILTERS)
+  );
   const [localDateError, setLocalDateError] = useState<string | null>(null);
   const [resultsAnnouncement, setResultsAnnouncement] = useState("");
   const isPending = pendingAction !== null;
   const filtered = hasStudentTimelineFilters(appliedFilters);
-  const { results } = timeline;
-  const groups = groupByMonth(results.records);
+  const groups = useMemo(() => groupByMonth(results.records), [results.records]);
   const hasAppliedFieldFilters = hasStudentTimelineFilters({ ...appliedFilters, query: "" });
 
-  useEffect(() => () => {
-    requestIdRef.current += 1;
-  }, []);
+  const fieldsChanged =
+    Boolean(draftDateError(draftFilters.from, draftFilters.to)) ||
+    studentTimelineFiltersKey(filtersFromDraft(draftFilters, "")) !==
+      studentTimelineFiltersKey({ ...appliedFilters, query: "" });
+  const appliedLabels = [
+    appliedFilters.query && `“${appliedFilters.query}”`,
+    appliedFilters.evidenceType,
+    appliedFilters.topic,
+    appliedFilters.tags.map((tag) => `#${tag}`).join(" or "),
+    appliedFilters.from && `From ${appliedFilters.from}`,
+    appliedFilters.to && `To ${appliedFilters.to}`,
+  ].filter(Boolean);
+
+  useEffect(
+    () => () => {
+      requestIdRef.current += 1;
+    },
+    []
+  );
 
   useEffect(() => {
     if (resultsAnnouncement) document.getElementById(EVIDENCE_HEADING_ID)?.focus();
-  }, [timeline, resultsAnnouncement]);
+  }, [results, resultsAnnouncement]);
 
-  async function loadTimeline(input: StudentTimelineInput, action: TimelineAction): Promise<void> {
+  async function loadTimeline(
+    input: StudentTimelineInput,
+    action: TimelineAction
+  ): Promise<void> {
     const requestId = ++requestIdRef.current;
     setPendingAction(action);
     setQueryError(null);
 
     try {
-      const result = await queryStudentTimeline({ studentId: timeline.student.id, input });
+      const result = filterLoadedTimeline(initialTimeline, input) ??
+        await queryStudentTimeline({ studentId: student.id, input });
       if (requestId !== requestIdRef.current) return;
 
       if (!result.success) {
@@ -369,9 +355,9 @@ export function StudentTimelinePage({
         return;
       }
 
-      setTimeline(result.timeline);
+      setResults(result.timeline.results);
       setAppliedFilters(result.appliedFilters);
-      setDraftQuery(result.appliedFilters.query);
+      if (action !== "page" && action !== "filters") setDraftQuery(result.appliedFilters.query);
       // Search and paging use applied fields while the drawer retains any edits.
       if (action !== "search" && action !== "page") {
         setDraftFilters(filterDraftFrom(result.appliedFilters));
@@ -379,7 +365,10 @@ export function StudentTimelinePage({
         setFiltersOpen(false);
       }
       const { totalMatches, page } = result.timeline.results;
-      const label = resultCountLabel(totalMatches, hasStudentTimelineFilters(result.appliedFilters));
+      const label = resultCountLabel(
+        totalMatches,
+        hasStudentTimelineFilters(result.appliedFilters)
+      );
       setResultsAnnouncement(`${label}. Page ${page}.`);
     } catch {
       if (requestId === requestIdRef.current) setQueryError(TIMELINE_QUERY_ERROR);
@@ -399,7 +388,10 @@ export function StudentTimelinePage({
     setLocalDateError(error);
     if (error) return;
 
-    void loadTimeline({ page: 1, ...filtersFromDraft(draftFilters, appliedFilters.query) }, "filters");
+    void loadTimeline(
+      { page: 1, ...filtersFromDraft(draftFilters, appliedFilters.query) },
+      "filters"
+    );
   }
 
   function handleClear(): void {
@@ -408,11 +400,16 @@ export function StudentTimelinePage({
 
   function printResults(): void {
     try {
-      saveStudentReportFilterHandoff(window.sessionStorage, workspaceId, timeline.student.id, appliedFilters);
+      saveStudentReportFilterHandoff(
+        window.sessionStorage,
+        workspaceId,
+        student.id,
+        appliedFilters
+      );
     } catch {
       // Accessing the storage property itself can fail.
     }
-    router.push(routes.studentReport(timeline.student.id));
+    router.push(routes.studentReport(student.id));
   }
 
   function renderPager(placement: "heading" | "footer") {
@@ -422,9 +419,7 @@ export function StudentTimelinePage({
     return (
       <nav
         aria-label={
-          compact
-            ? "Timeline pages by Evidence heading"
-            : "Timeline pages after evidence"
+          compact ? "Timeline pages by Evidence heading" : "Timeline pages after evidence"
         }
         className={`flex flex-wrap items-center gap-2 ${compact ? "justify-end" : "mt-6 justify-between border-t border-line pt-4"}`}
       >
@@ -434,7 +429,9 @@ export function StudentTimelinePage({
           size="sm"
           disabled={!results.hasNewer || isPending}
           aria-label={compact ? "Newer timeline evidence" : undefined}
-          onClick={() => void loadTimeline({ ...appliedFilters, page: results.page - 1 }, "page")}
+          onClick={() =>
+            void loadTimeline({ ...appliedFilters, page: results.page - 1 }, "page")
+          }
         >
           {compact ? "Newer" : "Newer evidence"}
         </Button>
@@ -445,7 +442,9 @@ export function StudentTimelinePage({
           size="sm"
           disabled={!results.hasOlder || isPending}
           aria-label={compact ? "Older timeline evidence" : undefined}
-          onClick={() => void loadTimeline({ ...appliedFilters, page: results.page + 1 }, "page")}
+          onClick={() =>
+            void loadTimeline({ ...appliedFilters, page: results.page + 1 }, "page")
+          }
         >
           {compact ? "Older" : "Older evidence"}
         </Button>
@@ -455,12 +454,12 @@ export function StudentTimelinePage({
 
   const retrieval = (
     <>
-      <section aria-labelledby="timeline-find-heading" className="mb-6">
+      <section aria-labelledby="timeline-find-heading" className="mb-4">
         <h2 id="timeline-find-heading" className="sr-only">
           Find in this timeline
         </h2>
-        <div className="flex flex-wrap items-center gap-2">
-          <form onSubmit={handleSearch} role="search" className="min-w-0 flex-1 basis-56">
+        <div className="flex items-center gap-2 rounded-xl bg-fg p-2">
+          <form onSubmit={handleSearch} role="search" className="min-w-0 flex-1">
             <label htmlFor={searchId} className="sr-only">
               Search this timeline
             </label>
@@ -473,22 +472,25 @@ export function StudentTimelinePage({
                   maxLength={INPUT_LIMITS.evidenceSearch}
                   value={draftQuery}
                   onChange={(event) => setDraftQuery(event.target.value)}
-                  placeholder={`Search ${timeline.student.displayName}'s evidence`}
-                  className="field w-full rounded-full pl-9! text-sm"
+                  placeholder="Search evidence"
+                  className="field bg-plate! sm:pl-9!"
                 />
                 <Search
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-3"
+                  className="pointer-events-none absolute top-1/2 left-3 hidden size-4 -translate-y-1/2 text-fg-3 sm:block"
                 />
               </div>
               <Button
                 type="submit"
                 variant="solid"
                 size="sm"
-                className="h-11! rounded-full lg:h-10!"
+                className="h-11! px-2.5 hover:bg-white/15 max-sm:w-11 lg:h-10!"
                 disabled={isPending}
               >
-                {pendingAction === "search" ? "Searching…" : "Search"}
+                <Search aria-hidden className="size-4 sm:hidden" />
+                <span className="max-sm:sr-only">
+                  {pendingAction === "search" ? "Searching…" : "Search"}
+                </span>
               </Button>
             </div>
           </form>
@@ -498,27 +500,14 @@ export function StudentTimelinePage({
             aria-controls="student-timeline-filters"
             onClick={() => setFiltersOpen((open) => !open)}
             aria-label={hasAppliedFieldFilters ? "Filters, applied" : "Filters"}
-            className="flex h-11 items-center gap-2 rounded-full border border-line-2 px-3.5 text-sm font-semibold text-fg-2 outline-none transition-colors hover:bg-plate hover:text-fg aria-expanded:bg-plate aria-expanded:text-fg focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 lg:h-10"
+            className="focus-ring flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-white/25 px-3 text-sm font-semibold text-[color:var(--base)] hover:bg-white/10 aria-expanded:bg-live-bright aria-expanded:text-live-fg lg:min-h-10"
           >
-            <SlidersHorizontal aria-hidden="true" className="size-4" />
-            <span aria-hidden="true" className="max-sm:hidden">Filters</span>
-            {hasAppliedFieldFilters ? (
-              <span className="rounded-full bg-live-soft px-2 py-0.5 text-xs text-live">
-                Applied
-              </span>
-            ) : null}
+            <SlidersHorizontal aria-hidden className="size-4" />
+            <span className="max-[380px]:hidden">Filters</span>
+            {hasAppliedFieldFilters && (
+              <span aria-hidden className="size-1.5 rounded-full bg-current" />
+            )}
           </button>
-          {filtered ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={handleClear}
-              disabled={isPending}
-            >
-              Clear
-            </Button>
-          ) : null}
         </div>
 
         {filtersOpen ? (
@@ -526,55 +515,108 @@ export function StudentTimelinePage({
             id="student-timeline-filters"
             aria-label="Filter this timeline"
             onSubmit={handleApplyFilters}
-            className="well mt-3 p-4"
+            className="plate mt-3 p-4 sm:p-5"
           >
+            {summary.topTags.length > 0 ? (
+              <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-line pb-4">
+                <span className="label mr-1 text-fg-2">Quick filters</span>
+                {summary.topTags.map(({ tag, count }) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => void loadTimeline({ page: 1, query: "", tags: [tag] }, "tag")}
+                    aria-label={`Show ${count} ${count === 1 ? "observation" : "observations"} tagged ${tag}`}
+                    className="focus-ring min-h-10 max-w-full rounded-md bg-well px-3 py-1 text-left text-sm text-fg-2 hover:text-fg disabled:opacity-50 [overflow-wrap:anywhere] lg:min-h-8"
+                  >
+                    #{tag} ({count})
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <StudentEvidenceFilterFields
               draft={draftFilters}
               onChange={(draft) => {
                 setDraftFilters(draft);
                 setLocalDateError(null);
               }}
-              options={timeline.options}
+              options={options}
               dateError={localDateError}
             />
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
-              <p className="text-xs leading-relaxed text-fg-3">
-                Selected tags match any one tag. Dates use this device&apos;s
-                timezone.
+              <p className="text-[13px] leading-relaxed text-fg-2">
+                Selected tags match any one tag. Dates use this device&apos;s timezone.
               </p>
-              <Button type="submit" size="sm" disabled={isPending}>
+              <Button type="submit" className="rounded-full" disabled={isPending}>
                 {pendingAction === "filters" ? "Applying…" : "Apply filters"}
               </Button>
             </div>
           </form>
         ) : null}
 
+        {fieldsChanged ? (
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 rounded-md bg-live-soft px-3 py-1.5 text-sm">
+            <span>Filter changes haven’t been applied.</span>
+            <Button
+              type="button"
+              size="sm"
+              variant="link"
+              disabled={isPending}
+              onClick={() => {
+                setDraftFilters(filterDraftFrom(appliedFilters));
+                setLocalDateError(null);
+              }}
+            >
+              Undo changes
+            </Button>
+          </div>
+        ) : null}
+
         {queryError ? (
-          <div role="alert" className="mt-3 rounded-lg border border-danger/40 bg-danger-soft px-4 py-3 text-sm text-danger">
+          <div
+            role="alert"
+            className="mt-3 rounded-lg border border-danger/40 bg-danger-soft px-4 py-3 text-sm text-danger"
+          >
             {queryError}
           </div>
         ) : null}
       </section>
 
       <section aria-labelledby={EVIDENCE_HEADING_ID}>
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-3">
-          <div>
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-fg pb-3">
+          <div className="flex flex-wrap items-baseline gap-x-3">
             <h2
               id={EVIDENCE_HEADING_ID}
               tabIndex={-1}
-              className="font-display text-xl font-semibold text-fg outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+              className="scroll-mt-24 font-display text-2xl font-semibold text-fg outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
             >
               Evidence
             </h2>
-            <p className="label mt-1 text-fg-3">
-              {resultCountLabel(results.totalMatches, filtered)}
-              <span aria-hidden="true"> · </span>
-              Newest first
+            <p className="text-sm text-fg-2">
+              {isPending ? "Updating…" : filtered ? (
+                `${results.totalMatches} of ${summary.totalEvidenceCount} ${summary.totalEvidenceCount === 1 ? "observation" : "observations"}`
+              ) : (
+                <>
+                  {summary.totalEvidenceCount} {summary.totalEvidenceCount === 1 ? "observation" : "observations"}
+                  {summary.followUpCount > 0 && (
+                    <> · {summary.followUpCount} {summary.followUpCount === 1 ? "follow-up" : "follow-ups"}</>
+                  )}
+                  {summary.lastEvidenceDate && (
+                    <> · Last noted <RelativeDay value={summary.lastEvidenceDate} /></>
+                  )}
+                </>
+              )}
             </p>
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2 empty:hidden">
             {filtered && results.totalMatches > 0 ? (
-              <Button type="button" variant="outline" size="sm" disabled={isPending} onClick={printResults}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isPending}
+                onClick={printResults}
+              >
                 <Printer aria-hidden="true" />
                 Print these results
               </Button>
@@ -583,7 +625,30 @@ export function StudentTimelinePage({
           </div>
         </div>
 
-        <div className="min-w-0">
+        {filtered ? (
+          <div className="flex flex-wrap items-center gap-2 border-b border-line py-2 text-sm">
+            <span className="label text-fg-2">Applied filters</span>
+            {appliedLabels.map((label, index) => (
+              <span
+                key={index}
+                className="rounded-md bg-well px-2.5 py-1.5 [overflow-wrap:anywhere]"
+              >
+                {label}
+              </span>
+            ))}
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              className="ml-auto"
+              onClick={handleClear}
+              disabled={isPending}
+            >
+              Clear
+            </Button>
+          </div>
+        ) : null}
+        <div className="min-w-0" aria-busy={isPending}>
           {results.totalMatches === 0 ? (
             <div className="mt-4">
               <StudentTimelineNoMatches onClear={handleClear} isPending={isPending} />
@@ -591,16 +656,13 @@ export function StudentTimelinePage({
           ) : (
             <ol>
               {groups.map((group) => (
-                <li key={group.key} className="pt-6">
-                  <h3 className="label sticky top-[calc(3.5rem+1px)] z-10 lg:top-[calc(4rem+1px)] -mx-1 w-fit rounded-full bg-base/95 px-1 py-1 text-fg-2 backdrop-blur">
+                <li key={group.key} className="pt-3">
+                  <h3 className="sticky top-[calc(3.5rem+1px+env(safe-area-inset-top))] z-10 bg-base py-2 font-display text-lg font-semibold lg:top-[calc(4rem+1px)]">
                     {group.label}
                   </h3>
-                  <ol className="trace mt-1">
+                  <ol className="trace mt-2 space-y-5">
                     {group.records.map((record) => (
-                      <StudentTimelineEvidenceItem
-                        key={record.id}
-                        record={record}
-                      />
+                      <StudentTimelineEvidenceItem key={record.id} record={record} />
                     ))}
                   </ol>
                 </li>
@@ -614,23 +676,12 @@ export function StudentTimelinePage({
   );
 
   return (
-    <div className="mx-auto w-full max-w-[880px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
-      <StudentProfileHeader
-        student={timeline.student}
-        summary={timeline.summary}
-      />
-      <StudentEvidenceSummary
-        summary={timeline.summary}
-        isPending={isPending}
-        onTag={(tag) => {
-          setFiltersOpen(false);
-          void loadTimeline({ page: 1, query: "", tags: [tag] }, "tag");
-        }}
-      />
+    <div className="mx-auto w-full max-w-[880px] px-4 py-4 sm:px-6 lg:px-8 lg:py-6">
+      <StudentProfileHeader student={student} summary={summary} />
       <p className="sr-only" role="status" aria-live="polite">
-        {resultsAnnouncement}
+        {isPending ? "Updating evidence…" : resultsAnnouncement}
       </p>
-      {timeline.summary.totalEvidenceCount === 0 ? (
+      {summary.totalEvidenceCount === 0 ? (
         <section aria-labelledby={EVIDENCE_HEADING_ID}>
           <div className="mb-2 border-b border-line pb-3">
             <h2
@@ -642,7 +693,7 @@ export function StudentTimelinePage({
             </h2>
           </div>
           <div className="mt-4">
-            <StudentTimelineEmptyState student={timeline.student} />
+            <StudentTimelineEmptyState student={student} />
           </div>
         </section>
       ) : (

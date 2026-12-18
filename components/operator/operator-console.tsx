@@ -10,14 +10,14 @@ import {
   ShieldCheck,
   Users,
 } from "lucide-react";
-import { type FormEvent, useState, useTransition } from "react";
+import { type FormEvent, useEffect, useRef, useState, useTransition } from "react";
 import {
   deleteOperatorClerkUserAction,
   deleteOperatorWorkspaceDataAction,
   listOperatorAccountsAction,
   seedOperatorDemoWorkspaceAction,
 } from "@/actions/operator";
-import { ROSTER_INPUT_CLASS_NAME } from "@/components/roster/form-styles";
+import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 import { Button } from "@/components/ui/button";
 import type {
   ListOperatorAccountsResult,
@@ -53,7 +53,7 @@ function formatDate(value: string | null, includeTime = true): string {
 
 function DetailRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="grid gap-1 border-t border-line py-3 sm:grid-cols-[190px_minmax(0,1fr)] sm:gap-5">
+    <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2 border-t border-line py-3 sm:grid-cols-[190px_minmax(0,1fr)] sm:gap-5">
       <dt className="label text-fg-3">{label}</dt>
       <dd className="min-w-0 break-words text-sm font-medium text-fg [overflow-wrap:anywhere]">
         {value}
@@ -64,7 +64,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 
 function CountCell({ label, value }: { label: string; value: number }) {
   return (
-    <div className="min-w-0 px-4 py-4 first:pl-0 last:pr-0 sm:border-l sm:border-line sm:first:border-l-0 sm:first:pl-0">
+    <div className="min-w-0 border-l border-line px-2 py-4 first:border-0 first:pl-0 last:pr-0 sm:px-4">
       <p className="text-2xl font-semibold tabular-nums text-fg">{value}</p>
       <p className="mt-1 text-xs font-medium text-fg-2">{label}</p>
     </div>
@@ -101,7 +101,7 @@ function DirectoryList({
   }
 
   return (
-    <ul className="mt-5 divide-y divide-border border-y border-line">
+    <ul className="mt-5 divide-y divide-line border-y border-line">
       {directory.accounts.map((account) => {
         const selected = account.clerkUserId === selectedAccountId;
         const counts = account.classTrace?.counts ?? EMPTY_COUNTS;
@@ -112,17 +112,17 @@ function DirectoryList({
               aria-pressed={selected}
               disabled={disabled}
               onClick={() => onSelect(account)}
-              className="grid w-full gap-3 px-1 py-4 text-left outline-none transition-colors hover:bg-well focus-visible:ring-2 focus-visible:ring-fg disabled:opacity-50 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto] sm:items-center sm:px-3"
+              className="grid w-full gap-2 rounded-lg px-3 py-4 aria-pressed:bg-well text-left outline-none transition-colors hover:bg-well focus-visible:ring-2 focus-visible:ring-fg disabled:opacity-50 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] sm:items-center sm:px-4"
             >
               <span className="min-w-0">
-                <span className="block truncate text-sm font-semibold text-fg">
+                <span className="block text-[16px] font-semibold text-fg">
                   {account.displayName}
                 </span>
-                <span className="mt-0.5 block truncate text-xs text-fg-2">
+                <span className="mt-0.5 block text-sm text-fg-2">
                   {account.email}
                 </span>
               </span>
-              <span className="text-xs leading-relaxed text-fg-2">
+              <span className="text-[13px] leading-relaxed text-fg-2">
                 <span className="block">
                   Created {formatDate(account.clerkCreatedAt, false)}
                 </span>
@@ -173,6 +173,14 @@ export function OperatorConsole({
   const [operation, setOperation] = useState<Operation>(null);
   const [isPending, startTransition] = useTransition();
 
+  const accountHeading = useRef<HTMLHeadingElement>(null);
+  const messageRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (message) messageRef.current?.focus();
+    else if (account) accountHeading.current?.focus();
+  }, [account, message]);
+
   const normalizedTargetEmail = account?.email.trim().toLowerCase() ?? "";
   const workspaceConfirmed =
     workspaceConfirmation.trim().toLowerCase() === normalizedTargetEmail;
@@ -207,6 +215,8 @@ export function OperatorConsole({
 
   function loadDirectory(query: string, offset: number): void {
     setMessage(null);
+    setAccount(null);
+    clearConfirmationState();
     setOperation("directory");
     startTransition(async () => {
       const result = await listOperatorAccountsAction({ query, offset });
@@ -216,8 +226,6 @@ export function OperatorConsole({
         return;
       }
       setDirectory(result.directory);
-      setAccount(null);
-      clearConfirmationState();
       setOperation(null);
     });
   }
@@ -252,8 +260,7 @@ export function OperatorConsole({
 
       setAccount(result.account);
       replaceDirectoryAccount(result.account);
-      setSeedConfirmation("");
-      setSeedConfirmationOpen(false);
+      clearConfirmationState();
       setMessage({
         tone: "success",
         text: `Demo workspace loaded: ${result.counts.classGroups} classes, ${result.counts.rosterStudents} students, ${result.counts.evidenceRecords} evidence records, and ${result.counts.photos} photos.`,
@@ -282,7 +289,7 @@ export function OperatorConsole({
       const nextAccount = { ...account, classTrace: null };
       setAccount(nextAccount);
       replaceDirectoryAccount(nextAccount);
-      setWorkspaceConfirmation("");
+      clearConfirmationState();
       setMessage({
         tone: "success",
         text: `ClassTrace data deleted: ${result.deletedCounts.classGroups} classes, ${result.deletedCounts.rosterStudents} students, and ${result.deletedCounts.evidenceRecords} evidence records. The Clerk user still exists.`,
@@ -337,7 +344,7 @@ export function OperatorConsole({
           : current
       );
       setAccount(null);
-      setClerkConfirmation("");
+      clearConfirmationState();
       setMessage({
         tone: "success",
         text: "Clerk user deleted. Select another account when ready.",
@@ -348,20 +355,22 @@ export function OperatorConsole({
 
   const messageClassName =
     message?.tone === "error"
-      ? "border-danger bg-danger text-danger"
-      : "border-line bg-plate text-fg";
+      ? "border-danger bg-danger-soft text-danger"
+      : message?.tone === "warning"
+        ? "border-live-bright bg-live-soft text-fg"
+        : "border-fg bg-well text-fg";
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-7 [overflow-wrap:anywhere]">
       <section aria-labelledby="account-directory-heading">
         <div className="flex items-start gap-3">
           <Users className="mt-0.5 size-5 shrink-0 text-fg" aria-hidden="true" />
           <div>
-            <h2 id="account-directory-heading" className="text-lg font-semibold text-fg">
+            <h2 id="account-directory-heading" className="font-display text-2xl font-semibold text-fg">
               User directory
             </h2>
             <p className="mt-1 max-w-[70ch] text-sm leading-relaxed text-fg-2">
-              Browse bounded Clerk account metadata or filter by name or email. Workspace content is never included.
+              Search by name or email. Select a user to review account details.
             </p>
           </div>
         </div>
@@ -376,14 +385,18 @@ export function OperatorConsole({
               type="search"
               autoComplete="off"
               value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-              className={`${ROSTER_INPUT_CLASS_NAME} mt-1.5`}
+              onChange={(event) => {
+                setFilter(event.target.value);
+                setAccount(null);
+                clearConfirmationState();
+              }}
+              className="field mt-1.5"
               placeholder="Filter users"
-              maxLength={100}
+              maxLength={INPUT_LIMITS.operatorDirectoryQuery}
               disabled={isPending}
             />
           </div>
-          <Button type="submit" size="lg" disabled={isPending}>
+          <Button type="submit" className="rounded-full" variant="solid" disabled={isPending}>
             <Search aria-hidden="true" />
             {isPending && operation === "directory" ? "Loading…" : "Filter users"}
           </Button>
@@ -439,19 +452,21 @@ export function OperatorConsole({
 
       {message ? (
         <div
+          tabIndex={-1}
+          ref={messageRef}
           role={message.tone === "error" ? "alert" : "status"}
-          className={`border px-4 py-3 text-sm leading-relaxed ${messageClassName}`}
+          className={`scroll-mt-8 rounded-md border-l-2 px-4 py-3 text-sm leading-relaxed ${messageClassName}`}
         >
           {message.text}
         </div>
       ) : null}
 
       {account ? (
-        <div className="space-y-7 border-t border-line pt-7">
+        <div className="space-y-8 border-t-2 border-fg pt-5">
           <section aria-labelledby="account-heading">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <h2 id="account-heading" className="text-xl font-semibold text-fg">
+                <h2 id="account-heading" tabIndex={-1} ref={accountHeading} className="scroll-mt-8 font-display text-3xl font-semibold outline-none">
                   {account.displayName}
                 </h2>
                 <p className="mt-1 break-words text-sm text-fg-2 [overflow-wrap:anywhere]">
@@ -485,22 +500,22 @@ export function OperatorConsole({
               ) : null}
             </dl>
 
-            <div className="mt-3 grid border-y border-line sm:grid-cols-3">
+            <div className="mt-3 grid grid-cols-3 border-y border-line">
               <CountCell label="Classes" value={account.classTrace?.counts.classGroups ?? 0} />
               <CountCell label="Students" value={account.classTrace?.counts.rosterStudents ?? 0} />
               <CountCell label="Evidence records" value={account.classTrace?.counts.evidenceRecords ?? 0} />
             </div>
           </section>
 
-          <section aria-labelledby="demo-workspace-heading" className="border-t border-line pt-7">
+          <section aria-labelledby="demo-workspace-heading" className="plate p-4 sm:p-6">
             <div className="flex items-start gap-3">
               <Database className="mt-0.5 size-5 shrink-0 text-fg" aria-hidden="true" />
               <div>
-                <h2 id="demo-workspace-heading" className="text-lg font-semibold text-fg">
+                <h2 id="demo-workspace-heading" className="font-display text-2xl font-semibold text-fg">
                   Demo workspace
                 </h2>
                 <p className="mt-1 max-w-[70ch] text-sm leading-relaxed text-fg-2">
-                  Load the canonical fictional dataset into this existing workspace.
+                  Load fictional classes, students and evidence into this workspace.
                 </p>
               </div>
             </div>
@@ -514,7 +529,7 @@ export function OperatorConsole({
                 The current beta acknowledgement must be completed first.
               </p>
             ) : seedConfirmationOpen ? (
-              <form className="mt-4 border border-line bg-well p-4" onSubmit={handleSeedDemo}>
+              <form className="mt-4 rounded-lg border-l-2 border-danger bg-danger-soft p-4" onSubmit={handleSeedDemo}>
                 <p className="text-sm font-semibold text-fg">
                   Existing classes, students, evidence, and photos in this workspace will be replaced.
                 </p>
@@ -532,13 +547,13 @@ export function OperatorConsole({
                       autoComplete="off"
                       value={seedConfirmation}
                       onChange={(event) => setSeedConfirmation(event.target.value)}
-                      className={`${ROSTER_INPUT_CLASS_NAME} mt-1.5 max-w-xl`}
+                      className="field mt-1.5 max-w-xl"
                       disabled={isPending}
                     />
                   </div>
                 ) : null}
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <Button type="submit" variant="destructive" disabled={isPending || !seedConfirmed}>
+                  <Button type="submit" className="h-auto min-h-11 max-w-full py-2 whitespace-normal lg:h-auto" variant="destructive" disabled={isPending || !seedConfirmed}>
                     {isPending && operation === "demo-seed"
                       ? "Loading demo workspace…"
                       : seedRequiresEmail
@@ -562,7 +577,7 @@ export function OperatorConsole({
               <Button
                 type="button"
                 variant={seedRequiresEmail ? "destructive" : "outline"}
-                className="mt-4"
+                className="mt-4 h-auto min-h-11 max-w-full py-2 whitespace-normal lg:h-auto"
                 disabled={isPending}
                 onClick={() => setSeedConfirmationOpen(true)}
               >
@@ -571,15 +586,15 @@ export function OperatorConsole({
             )}
           </section>
 
-          <section aria-labelledby="destructive-actions-heading" className="border-t border-line pt-7">
+          <section aria-labelledby="destructive-actions-heading" className="rounded-lg border border-danger/30 bg-plate p-4 sm:p-6">
             <div className="flex items-start gap-3">
               <ShieldAlert className="mt-0.5 size-5 shrink-0 text-danger" aria-hidden="true" />
               <div>
-                <h2 id="destructive-actions-heading" className="text-lg font-semibold text-fg">
+                <h2 id="destructive-actions-heading" className="font-display text-2xl font-semibold text-fg">
                   Destructive actions
                 </h2>
                 <p className="mt-1 max-w-[70ch] text-sm leading-relaxed text-fg-2">
-                  These actions are permanent, audited, and intentionally separate.
+                  Both deletions are permanent and recorded in the audit log. Each requires separate confirmation.
                 </p>
               </div>
             </div>
@@ -589,7 +604,7 @@ export function OperatorConsole({
                 Self-deletion is blocked for the configured operator account.
               </p>
             ) : (
-              <div className="mt-5 divide-y divide-border border-y border-line">
+              <div className="mt-5 divide-y divide-line border-y border-line">
                 <div className="py-5">
                   <div className="flex items-start gap-3">
                     <Database className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden="true" />
@@ -611,11 +626,11 @@ export function OperatorConsole({
                               autoComplete="off"
                               value={workspaceConfirmation}
                               onChange={(event) => setWorkspaceConfirmation(event.target.value)}
-                              className={`${ROSTER_INPUT_CLASS_NAME} mt-1.5 max-w-xl`}
+                              className="field mt-1.5 max-w-xl"
                               disabled={isPending}
                             />
                           </div>
-                          <Button type="submit" variant="destructive" disabled={isPending || !workspaceConfirmed}>
+                          <Button type="submit" className="h-auto min-h-11 max-w-full py-2 whitespace-normal lg:h-auto" variant="destructive" disabled={isPending || !workspaceConfirmed}>
                             {isPending && operation === "workspace-delete" ? "Deleting ClassTrace data…" : "Delete ClassTrace data"}
                           </Button>
                         </form>
@@ -649,11 +664,11 @@ export function OperatorConsole({
                               autoComplete="off"
                               value={clerkConfirmation}
                               onChange={(event) => setClerkConfirmation(event.target.value)}
-                              className={`${ROSTER_INPUT_CLASS_NAME} mt-1.5 max-w-xl`}
+                              className="field mt-1.5 max-w-xl"
                               disabled={isPending}
                             />
                           </div>
-                          <Button type="submit" variant="destructive" disabled={isPending || !clerkConfirmed}>
+                          <Button type="submit" className="h-auto min-h-11 max-w-full py-2 whitespace-normal lg:h-auto" variant="destructive" disabled={isPending || !clerkConfirmed}>
                             {isPending && operation === "clerk-delete" ? "Deleting Clerk user…" : "Delete Clerk user"}
                           </Button>
                         </form>
@@ -668,6 +683,12 @@ export function OperatorConsole({
               </div>
             )}
           </section>
+          <Button type="button" variant="outline" className="rounded-full" disabled={isPending} onClick={() => {
+            clearConfirmationState();
+            setAccount(null);
+            setMessage(null);
+            document.getElementById("operator-account-filter")?.focus();
+          }}>Back to directory</Button>
         </div>
       ) : null}
     </div>

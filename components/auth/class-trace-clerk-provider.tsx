@@ -31,7 +31,8 @@ export function ClassTraceClerkProvider({
           fontFamily: "var(--ui-font)",
         },
         elements: {
-          cardBox: "border border-line rounded-2xl shadow-lift",
+          rootBox: "max-w-full",
+          cardBox: "max-w-full border border-line rounded-2xl shadow-lift",
           logoBox: "hidden",
           headerTitle: "font-editorial text-2xl",
           formButtonPrimary: "rounded-full",

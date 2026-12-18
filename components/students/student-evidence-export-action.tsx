@@ -91,13 +91,13 @@ export function StudentEvidenceExportAction({
       <Button
         type="button"
         variant="outline"
-        size="sm"
+        className="rounded-full"
         onClick={handleExport}
         disabled={!hasEvidence || status.state === "pending"}
         aria-label={`Export ${studentName} evidence as CSV`}
       >
         <Download className="size-4" aria-hidden="true" />
-        {status.state === "pending" ? "Preparing CSV" : "Export CSV"}
+        {status.state === "pending" ? "Preparing CSV…" : "Export CSV"}
       </Button>
       <p
         className={
@@ -108,7 +108,7 @@ export function StudentEvidenceExportAction({
             : "sr-only"
         }
         role={status.state === "error" ? "alert" : "status"}
-        aria-live="polite"
+        aria-live={status.state === "error" ? "assertive" : "polite"}
       >
         {message}
       </p>

@@ -48,9 +48,9 @@ describe("invitation-only access", () => {
     mocks.auth.mockResolvedValue({ userId: null });
   });
 
-  it("makes the public beta posture and invited sign-up action clear", () => {
+  it("makes the public beta posture and invited sign-up action clear", async () => {
     const page = document.createElement("div");
-    page.innerHTML = renderToStaticMarkup(<Home />);
+    page.innerHTML = renderToStaticMarkup(await Home());
 
     expect(page.textContent).toMatch(/invitation-only beta/i);
 

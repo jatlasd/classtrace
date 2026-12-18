@@ -137,11 +137,11 @@ Content widths are intentionally focused:
 
 - Capture/feed: `1240px` at desktop, `44rem` when stacked.
 - Student timeline and report: `880px`.
-- Explore and Students: `1100px`.
+- Explore, Students and Settings: `1100px`.
 - App header: `1240px`. Landing compositions: `1280px`.
 
 Route padding is generally 16px on mobile, 24px at `sm`, and 32px at `lg`.
-Authenticated sections typically use 32–48px vertical page padding. Landing
+Authenticated sections typically use 24–40px vertical page padding. Landing
 sections use 40–64px on phones and 80–112px at `lg`. Mobile content stacks; controls
 wrap and retain reachable actions rather than creating horizontal scroll.
 
@@ -152,7 +152,7 @@ The redesign uses three related layers:
 - **Page ground:** Base, usually open and unbordered.
 - **Plate:** white, 1px Line border, 16px radius, and a very light palette-tinted
   shadow. Use for provisional draft/review containers,
-  filter editor, empty/setup surfaces, and class-management ledgers.
+  filter editors, empty/setup surfaces and expanded roster forms.
 - **Well:** sea glass, 1px Line border, 8px radius. Use inside plates or open
   pages for controls and secondary grouping.
 
@@ -160,11 +160,8 @@ The redesign uses three related layers:
 mobile sheet and landing page screenshots. Do not stack lifted plates or make
 every list row float.
 
-The current system is not governed by a universal “ledger only” or “no cards”
-rule. Saved evidence uses an open trace; provisional work uses plates; the
-Students overview uses small linked student plates in a responsive grid; dense
-class management uses divided rows. Choose the existing pattern for the same
-kind of content.
+Saved evidence uses an open trace. Provisional work uses plates. Students and
+class management share divided rows with initials, names and handles.
 
 Radii are 8px for ordinary controls, 12px for compact message/media panels, and
 16px for plates. Full rounding is intentionally used for high-emphasis actions,
@@ -235,26 +232,23 @@ question and the shared student report layout.
 
 ### Students and student trace
 
-Students opens with a large page statement and class sections. The overview
-uses a responsive two-/three-column grid of linked student Plates showing name,
-handle, saved-observation count, and when the student was last noted; a last
-note two or more weeks old is emphasized in semibold petrol as a gentle “not yet”
-cue. This is an identity-and-entry pattern, not an analytics card grid. New class
-and archive actions remain quiet and inline.
+Students groups linked rows by class. The class index stays in reach on desktop
+and opens from Jump to class on smaller screens. Each row shows identity,
+observation count and last observation date. Semibold petrol dates mark a gap of
+at least two weeks. New class and View archive sit with the class index.
 
-Inside a class, roster management becomes one Plate with divided student rows.
-Manage expands a dashed Well beneath the row. Add student ends the same Plate;
-bulk paste and class settings use ruled disclosure rows below it.
+Inside a class, an Ink bar opens Add student, Paste list or Class settings
+above the roster. Manage opens an inline edit form. Archive and permanent
+deletion have separate confirmations. Archived students and classes share an
+archive destination.
 
-A student page is a focused 880px trace. The student's name is the dominant
-heading with a marigold “Capture for …” action beside it, followed by count, date
-span, and relative last-noted day, then outline Print report / Export CSV /
-Switch student actions. A ruled summary row may show the follow-up count and the
-most-used tags; each tag links to the timeline filtered by that tag. A single
-search row with a Filters disclosure follows (type, student-specific tags, and
-teacher-local dates). Applied state lives in the URL, while unsubmitted filter
-edits stay local. Results remain grouped by month and connected with the trace
-motif, with compact pagination beside and below the trace when needed.
+A student page is a focused 880px trace. Students and Switch student sit above
+the name and marigold Capture action. Reports & export opens the date span and
+full-history print and CSV actions. The Ink search bar opens optional filters,
+including frequent tags. Applied values appear with the results.
+Search and filter state stays out of the URL. Month headings and ink nodes
+anchor the saved notes and work samples.
+
 The printable report opens with the signature, title, date span and dated follow-ups.
 Use ruled rows with dates beside the teacher’s notes, followed by compact
 category counts. Remove app chrome and interactive trace decoration.
@@ -270,7 +264,9 @@ Capture and Review visible together. Follow a teacher’s own tag through the
 same student’s interactive sample timeline on Ink, Explore and a printable
 report. Show how the teacher can follow one skill across different lessons. Use
 screenshots from the current application with fictional demo students.
-Explain teacher approval and privacy before the FAQ and Ink sign-in band.
+Explain teacher approval and privacy before the FAQ. Signed-out visitors see
+the Ink sign-in band. Signed-in teachers get a Dashboard link in the header and
+footer on the landing, overview and public information pages.
 
 ## Shared controls and evidence content
 
