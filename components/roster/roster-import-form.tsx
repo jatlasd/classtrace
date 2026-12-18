@@ -11,7 +11,7 @@ import {
 } from "@/lib/import/parse-roster-import";
 
 const textareaClassName =
-  "min-h-[132px] w-full rounded-md border border-line-2 bg-well px-3 py-2 text-sm text-fg outline-none transition-colors placeholder:text-fg-2 focus-visible:border-fg focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base disabled:cursor-not-allowed disabled:opacity-50";
+  "min-h-[132px] w-full rounded-md border border-line-2 bg-well px-3 py-2 text-sm text-fg outline-none transition-colors placeholder:text-fg-2 focus-visible:border-fg focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base disabled:cursor-not-allowed disabled:opacity-50";
 
 type RosterImportFormProps = {
   existingStudents: ExistingRosterImportStudent[];

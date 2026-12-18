@@ -29,7 +29,7 @@ export function AppPrimaryNavigation({
                     : undefined
                 }
                 aria-current={active ? "page" : undefined}
-                className={`flex h-9 items-center whitespace-nowrap rounded-full px-3.5 text-[15px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base ${
+                className={`flex h-9 items-center whitespace-nowrap rounded-full px-3.5 text-[15px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base ${
                   active
                     ? "bg-well text-fg"
                     : "text-fg-2 hover:bg-well/60 hover:text-fg"
@@ -39,7 +39,7 @@ export function AppPrimaryNavigation({
                 {item.match === "capture" && draftCount > 0 ? (
                   <span
                     aria-hidden="true"
-                    className="ml-2 inline-flex min-w-5 items-center justify-center rounded-full bg-live-bright px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums text-live-fg"
+                    className="ml-2 inline-flex min-w-5 items-center justify-center rounded-full bg-fg px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums text-night-fg"
                   >
                     {draftCount > 99 ? "99+" : draftCount}
                   </span>

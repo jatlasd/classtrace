@@ -59,7 +59,7 @@ export function ArchivedRosterStudentActions({
               value={classGroupId}
               onChange={(event) => setClassGroupId(event.target.value)}
               disabled={isPending}
-              className="mt-1 h-9 w-full rounded-md border border-line-2 bg-well px-2 text-sm text-fg outline-none focus-visible:border-fg focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+              className="mt-1 h-9 w-full rounded-md border border-line-2 bg-well px-2 text-sm text-fg outline-none focus-visible:border-fg focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
             >
               {activeClasses.map((classGroup) => (
                 <option key={classGroup.id} value={classGroup.id}>

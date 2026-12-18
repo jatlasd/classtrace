@@ -219,7 +219,7 @@ export function DraftReviewQueue({
           <span className="font-display text-[1.4rem] font-semibold">
             Drafts to review
           </span>
-          <span className="rounded-full bg-live-bright px-2 text-sm font-semibold tabular-nums text-live-fg">
+          <span className="rounded-full bg-well px-2 text-sm font-semibold tabular-nums text-fg">
             {items.length}
           </span>
           <ArrowRight aria-hidden="true" className="ml-auto size-5" />

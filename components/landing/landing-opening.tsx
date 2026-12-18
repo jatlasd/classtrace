@@ -17,8 +17,8 @@ export function LandingOpening() {
     <>
       <section className="mx-auto grid max-w-[1280px] items-center gap-y-10 px-5 pt-12 pb-10 sm:px-8 md:grid-cols-2 md:py-16 lg:px-12 lg:pt-20 lg:pb-24">
         <div>
-          <h1 className="landing-title text-[clamp(2.25rem,12vw,5rem)] leading-[1.02] md:text-[6.1vw] xl:text-[5rem]">
-            Small moments. <em className="block">Lasting evidence.</em>
+          <h1 className="font-editorial text-[clamp(2.25rem,11vw,5rem)] leading-[1.02] md:text-[5.65vw] xl:text-[5rem]">
+            Small moments. <span className="block">Lasting evidence.</span>
           </h1>
           <p className="mt-5 max-w-[29rem] text-[1.125rem] text-pretty leading-[1.55] text-fg-2 md:max-w-[92%] lg:mt-6 xl:max-w-[30rem] lg:text-xl">
             Capture what you notice about a student. Add your own tags as
@@ -46,7 +46,7 @@ export function LandingOpening() {
           </div>
         </div>
         <Image
-          src="/landing/lesson.webp"
+          src="/landing/classroom.webp"
           width={1536}
           height={1024}
           sizes="(min-width: 1280px) 628px, (min-width: 768px) 50vw, 96vw"
@@ -60,9 +60,9 @@ export function LandingOpening() {
           <div>
             <h2
               id="demo-heading"
-              className="landing-title text-[2.625rem] leading-[1.05] lg:text-[3.625rem]"
+              className="font-editorial text-[2.625rem] leading-[1.05] lg:text-[3.625rem]"
             >
-              Can Nina start <em className="block">on her own?</em>
+              Can Nina start <span className="block">on her own?</span>
             </h2>
             <p className="mt-4 max-w-[38ch] text-pretty text-[17px] leading-relaxed text-fg-2 lg:text-lg">
               Nina knows how to solve the problem. She’s waiting for you to

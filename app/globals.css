@@ -3,10 +3,11 @@
 @import "shadcn/tailwind.css";
 
 @theme inline {
-  --font-sans: var(--font-grotesk), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-grotesk), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--ui-font);
+  --font-mono: var(--ui-font);
 
+  --color-live-hover: color-mix(in srgb, var(--live-bright) 80%, white);
+  --color-well-hover: color-mix(in srgb, var(--well) 90%, var(--fg));
   --color-base: var(--base);
   --color-plate: var(--plate);
   --color-well: var(--well);
@@ -21,10 +22,9 @@
   --color-live-soft: var(--live-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
-  --color-night: #15101d;
-  --color-night-2: #211a2e;
-  --color-night-fg: #f6f1ff;
-  --color-night-fg-2: #b9aecb;
+  --color-night: var(--fg);
+  --color-night-fg: var(--base);
+  --color-night-fg-2: var(--well);
 
   --color-background: var(--base);
   --color-foreground: var(--fg);
@@ -57,23 +57,24 @@
 }
 
 :root {
-  --base: #fffdf9;
+  --ui-font: "Segoe UI", system-ui, sans-serif;
+  --base: #fff9ec;
   --plate: #ffffff;
-  --well: #f6f2fb;
-  --line: rgb(43 33 64 / 0.1);
-  --line-2: rgb(43 33 64 / 0.24);
-  --fg: #2b2140;
-  --fg-2: #66597d;
-  --fg-3: #756a86;
-  --live: #b85c00;
-  --live-bright: #ffb020;
-  --live-fg: #2b1800;
-  --live-soft: #fff1d3;
+  --well: #c5e7d8;
+  --line: rgb(7 63 64 / 0.14);
+  --line-2: rgb(7 63 64 / 0.3);
+  --fg: #073f40;
+  --fg-2: #325959;
+  --fg-3: #406362;
+  --live: var(--fg);
+  --live-bright: #ff931e;
+  --live-fg: var(--fg);
+  --live-soft: color-mix(in srgb, var(--well) 55%, white);
   --danger: #b4123f;
   --danger-soft: #ffe4ec;
 
   --radius: 12px;
-  --shadow-lift: 0 18px 40px rgb(43 33 64 / 0.14), 0 2px 6px rgb(43 33 64 / 0.08);
+  --shadow-lift: 0 18px 40px rgb(7 63 64 / 0.14), 0 2px 6px rgb(7 63 64 / 0.08);
   color-scheme: light;
 }
 
@@ -87,8 +88,6 @@
   }
   body {
     @apply bg-background text-foreground;
-    font-feature-settings: "kern", "liga", "ss01";
-    font-variation-settings: "opsz" 14;
   }
   ::selection {
     background: var(--live-soft);
@@ -107,26 +106,12 @@
 }
 
 @layer utilities {
-  .landing-title {
-    font-family: var(--font-newsreader), Georgia, serif;
-    font-variation-settings: "opsz" 62;
-    font-weight: 500;
-    letter-spacing: -0.03em;
-    word-spacing: 0.04em;
+  .font-editorial {
+    font-family: Georgia, "Times New Roman", serif;
+    font-weight: 400;
+    letter-spacing: -0.04em;
   }
   .font-display {
-    font-family: var(--font-grotesk), ui-sans-serif, system-ui, sans-serif;
-    font-variation-settings: "opsz" 96, "wdth" 100;
-    letter-spacing: -0.03em;
-  }
-  .font-display-wide {
-    font-family: var(--font-grotesk), ui-sans-serif, system-ui, sans-serif;
-    font-variation-settings: "opsz" 96, "wdth" 100;
-    letter-spacing: -0.045em;
-  }
-  .font-display-narrow {
-    font-family: var(--font-grotesk), ui-sans-serif, system-ui, sans-serif;
-    font-variation-settings: "opsz" 96, "wdth" 80;
     letter-spacing: -0.02em;
   }
   .label {
@@ -139,7 +124,7 @@
     background: var(--plate);
     border: 1px solid var(--line);
     border-radius: var(--radius-xl);
-    box-shadow: 0 1px 2px rgb(43 33 64 / 0.04), 0 8px 24px -16px rgb(43 33 64 / 0.16);
+    box-shadow: 0 1px 2px rgb(7 63 64 / 0.04), 0 8px 24px -16px rgb(7 63 64 / 0.16);
   }
   .well {
     background: var(--well);
@@ -155,7 +140,7 @@
     min-width: 0;
     border-radius: var(--radius-md);
     border: 1px solid var(--line-2);
-    background: var(--well);
+    background: var(--plate);
     padding: 0 0.75rem;
     font-size: 1rem;
     color: var(--fg);
@@ -166,7 +151,7 @@
     color: var(--fg-3);
   }
   .field:focus-visible {
-    border-color: var(--live-bright);
+    border-color: var(--fg);
     box-shadow: 0 0 0 4px var(--live-soft);
   }
   .field:disabled {
@@ -186,7 +171,7 @@
     outline: none;
   }
   .focus-ring:focus-visible {
-    box-shadow: 0 0 0 2px var(--base), 0 0 0 4px var(--live-bright);
+    box-shadow: 0 0 0 2px var(--base), 0 0 0 4px var(--fg);
   }
   .trace {
     position: relative;
@@ -218,19 +203,10 @@
     background: var(--live-bright);
     box-shadow: 0 0 0 3px var(--base), 0 0 0 5px var(--live-soft);
   }
-  .night-field {
-    background-color: var(--color-night);
-    background-image:
-      radial-gradient(60% 50% at 78% 18%, rgb(255 176 32 / 0.22), transparent 70%),
-      radial-gradient(45% 40% at 8% 90%, rgb(140 110 220 / 0.18), transparent 70%),
-      linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px),
-      linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px);
-    background-size: auto, auto, 56px 56px, 56px 56px;
-  }
   .grain {
     background-image:
-      radial-gradient(70% 55% at 85% 0%, var(--live-soft), transparent 65%),
-      radial-gradient(50% 45% at 0% 100%, var(--well), transparent 65%);
+      radial-gradient(70% 55% at 85% 0%, var(--well), transparent 65%),
+      radial-gradient(50% 45% at 0% 100%, var(--live-soft), transparent 65%);
   }
 }
 
@@ -256,7 +232,7 @@
 }
 
 .quick-capture-mentions textarea {
-  caret-color: var(--live-bright);
+  caret-color: var(--fg);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -306,9 +282,9 @@
 
   body:has(.evidence-report-page) {
     background: white;
-    --fg: #2b2140;
-    --fg-2: #4a425b;
-    --fg-3: #5c556c;
+    --fg: #073f40;
+    --fg-2: #325959;
+    --fg-3: #406362;
     color: var(--fg);
   }
 

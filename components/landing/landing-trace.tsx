@@ -19,16 +19,16 @@ export function LandingTrace() {
       >
         <h2
           id="how-heading"
-          className="landing-title text-[2.625rem] leading-[1.05] lg:text-[3.75rem]"
+          className="font-editorial text-[2.625rem] leading-[1.05] lg:text-[3.75rem]"
         >
-          It starts with <em>one observation.</em>
+          It starts with one observation.
         </h2>
         <div className="mt-9 grid gap-12 md:grid-cols-2 md:gap-10 lg:mt-14 lg:gap-20">
           <div className="flex flex-col">
-            <h3 className="flex items-center gap-3 font-display text-2xl font-semibold lg:text-[1.75rem]">
+            <h3 className="flex items-center gap-3 font-editorial text-2xl lg:text-[1.75rem]">
               <span
                 aria-hidden="true"
-                className="grid size-8 shrink-0 place-items-center rounded-full bg-live-bright text-[16px] text-live-fg"
+                className="grid size-8 shrink-0 place-items-center rounded-full bg-fg font-sans text-[16px] font-semibold text-base"
               >
                 1
               </span>
@@ -50,10 +50,10 @@ export function LandingTrace() {
             />
           </div>
           <div className="flex flex-col">
-            <h3 className="flex items-center gap-3 font-display text-2xl font-semibold lg:text-[1.75rem]">
+            <h3 className="flex items-center gap-3 font-editorial text-2xl lg:text-[1.75rem]">
               <span
                 aria-hidden="true"
-                className="grid size-8 shrink-0 place-items-center rounded-full bg-fg text-[16px] text-base"
+                className="grid size-8 shrink-0 place-items-center rounded-full bg-fg font-sans text-[16px] font-semibold text-base"
               >
                 2
               </span>
@@ -89,9 +89,9 @@ export function LandingTrace() {
           <div className="lg:pt-10">
             <h2
               id="timeline-heading"
-              className="landing-title text-[2.625rem] leading-[1.05] lg:text-[3.5rem]"
+              className="font-editorial text-[2.625rem] leading-[1.05] lg:text-[3.5rem]"
             >
-              You decide what <em className="block">to track.</em>
+              You decide what <span className="block">to track.</span>
             </h2>
             <p className="mt-5 max-w-[42ch] text-[17px] leading-relaxed text-well lg:text-lg">
               Two weeks later, Nina starts her fractions work after just one
@@ -116,9 +116,9 @@ export function LandingTrace() {
         <div>
           <h2
             id="examples-heading"
-            className="landing-title text-[2.625rem] leading-[1.06] lg:text-[3.375rem]"
+            className="font-editorial text-[2.625rem] leading-[1.06] lg:text-[3.375rem]"
           >
-            What would <em>you</em> track?
+            What would you track?
           </h2>
           <p className="mt-4 max-w-[45ch] text-[17px] leading-relaxed text-fg-2">
             Use your own words for an individual goal or a strategy you’re

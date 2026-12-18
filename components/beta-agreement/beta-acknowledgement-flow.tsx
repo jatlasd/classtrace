@@ -235,7 +235,7 @@ export function BetaAcknowledgementFlow({
       <header className="border-b border-line px-5 py-5 sm:px-7 sm:py-6">
         <h1
           id="beta-agreement-heading"
-          className="font-display text-3xl font-semibold leading-none tracking-[-0.01em] text-fg sm:text-3xl"
+          className="font-editorial text-3xl leading-none tracking-[-0.01em] text-fg sm:text-3xl"
         >
           Before you get started
         </h1>
@@ -264,7 +264,7 @@ export function BetaAcknowledgementFlow({
             checked={isChecked}
             disabled={isPending}
             onChange={(event) => setIsChecked(event.target.checked)}
-            className="mt-0.5 size-5 shrink-0 rounded border-line accent-[var(--fg)] outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-well disabled:cursor-not-allowed"
+            className="mt-0.5 size-5 shrink-0 rounded border-line accent-[var(--fg)] outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-well disabled:cursor-not-allowed"
           />
           <span>{currentStep.checkboxLabel}</span>
         </label>
@@ -274,7 +274,7 @@ export function BetaAcknowledgementFlow({
             ref={errorRef}
             role="alert"
             tabIndex={-1}
-            className="mt-4 border border-danger bg-danger px-3 py-3 text-sm text-danger outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-well"
+            className="mt-4 border border-danger bg-danger-soft px-3 py-3 text-sm text-danger outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-well"
           >
             {error}
           </div>

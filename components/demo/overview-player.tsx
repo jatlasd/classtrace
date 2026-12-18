@@ -82,7 +82,7 @@ export function OverviewPlayer({
 
   return (
     <>
-      <div className="@container relative aspect-video overflow-hidden rounded-xl bg-night shadow-lift">
+      <div className="@container relative aspect-video overflow-hidden rounded-xl bg-night shadow-lift ring-1 ring-night-fg/25">
         <video
           ref={videoRef}
           className="block size-full focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-live-bright"
@@ -109,7 +109,7 @@ export function OverviewPlayer({
             className="group absolute inset-0 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-live-bright"
           >
             <Image
-              src="/demo/getting-started.jpg"
+              src="/demo/overview-poster.jpg"
               alt=""
               fill
               loading={showChapters ? "eager" : "lazy"}
@@ -120,7 +120,7 @@ export function OverviewPlayer({
               }
               className="object-cover"
             />
-            <span className="absolute bottom-[6%] left-[7%] @sm:bottom-[9%] inline-flex items-center gap-2 rounded-full bg-live-bright px-3 py-2 text-sm font-semibold text-live-fg transition-colors group-hover:bg-[#ffc24d] @xl:px-5 @xl:py-3 @xl:text-[16px]">
+            <span className="absolute bottom-[6%] left-[7%] @sm:bottom-[9%] inline-flex items-center gap-2 rounded-full bg-live-bright px-3 py-2 text-sm font-semibold text-live-fg transition-colors group-hover:bg-live-hover @xl:px-5 @xl:py-3 @xl:text-[16px]">
               <Play aria-hidden="true" className="size-4 fill-current" />
               <span className="hidden @xl:inline">Watch the overview</span>
               <span className="tabular-nums">1:28</span>
@@ -159,7 +159,7 @@ export function OverviewPlayer({
                     height={270}
                     className="h-auto w-full rounded-md ring-1 ring-white/15 transition-shadow group-hover:ring-2 group-hover:ring-live-bright"
                   />
-                  <span className="mt-3 block text-[13px] font-semibold tabular-nums text-live-bright">
+                  <span className="mt-3 block text-[13px] font-semibold tabular-nums text-night-fg-2">
                     {formatTimestamp(chapter.start)}
                   </span>
                   <span className="mt-0.5 block text-[15px] font-semibold leading-snug text-night-fg">

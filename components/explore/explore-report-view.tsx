@@ -50,7 +50,7 @@ export function ExploreReportView({
             <h1
               ref={headingRef}
               tabIndex={-1}
-              className="font-display text-4xl font-semibold leading-none text-fg outline-none sm:text-5xl"
+              className="font-editorial text-4xl leading-none text-fg outline-none sm:text-5xl"
             >
               Evidence report
             </h1>

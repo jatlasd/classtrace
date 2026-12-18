@@ -46,7 +46,7 @@ export function EvidencePhoto({
         </p>
         <button
           type="button"
-          className="rounded-sm text-xs font-medium text-fg underline underline-offset-4 outline-none hover:decoration-2 focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+          className="rounded-sm text-xs font-medium text-fg underline underline-offset-4 outline-none hover:decoration-2 focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
           onClick={() => {
             setRetryKey((current) => current + 1);
             setUnavailable(false);

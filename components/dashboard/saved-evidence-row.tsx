@@ -62,7 +62,7 @@ export function SavedEvidenceRow({
         <div className="flex min-h-8 min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5 pl-11 sm:pl-0">
           <Link
             href={routes.student(record.rosterStudentId)}
-            className="break-words font-display text-xl font-semibold leading-tight text-fg underline-offset-4 outline-none [overflow-wrap:anywhere] hover:underline focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+            className="break-words font-display text-xl font-semibold leading-tight text-fg underline-offset-4 outline-none [overflow-wrap:anywhere] hover:underline focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
           >
             <span
               aria-hidden="true"

@@ -5,15 +5,15 @@ import * as Slot from "@radix-ui/react-slot"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-md border border-transparent text-sm font-semibold whitespace-nowrap transition-[color,background-color,border-color,transform] outline-none select-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-45 aria-invalid:border-danger [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-md border border-transparent text-sm font-semibold whitespace-nowrap transition-[color,background-color,border-color,transform] outline-none select-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-45 aria-invalid:border-danger [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-live-bright text-live-fg hover:bg-[#ffc24d]",
-        solid: "bg-fg text-[color:var(--base)] hover:bg-[#3d3157]",
+        default: "bg-live-bright text-live-fg hover:bg-live-hover",
+        solid: "bg-fg text-[color:var(--base)] hover:bg-fg-2",
         outline:
           "border-line-2 bg-transparent text-fg hover:bg-plate aria-expanded:bg-plate",
-        secondary: "bg-well text-fg hover:bg-[#ede7f5] aria-expanded:bg-[#ede7f5]",
+        secondary: "bg-well text-fg hover:bg-well-hover aria-expanded:bg-well-hover",
         ghost:
           "text-fg-2 hover:bg-plate hover:text-fg aria-expanded:bg-plate aria-expanded:text-fg",
         destructive:

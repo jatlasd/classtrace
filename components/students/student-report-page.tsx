@@ -93,7 +93,7 @@ function ReportHeader({
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between print:items-center">
         <div className="min-w-0">
-          <h1 className="break-words font-display text-4xl font-semibold leading-none text-fg [overflow-wrap:anywhere] sm:text-5xl print:text-[30pt]">
+          <h1 className="break-words font-editorial text-4xl leading-none text-fg [overflow-wrap:anywhere] sm:text-5xl print:text-[30pt]">
             {student.displayName}
           </h1>
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-fg-2 [overflow-wrap:anywhere] print:mt-1 print:text-[11pt]">
@@ -105,7 +105,7 @@ function ReportHeader({
         </div>
 
         <div className="sm:text-right print:shrink-0">
-          <p className="hidden font-display text-[16pt] font-semibold text-fg print:block">
+          <p className="hidden font-editorial text-[16pt] text-fg print:block">
             Evidence report
           </p>
           {!rangeLabel ? (

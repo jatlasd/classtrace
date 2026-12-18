@@ -6,7 +6,7 @@ export default function AppNotFound() {
   return (
     <div className="mx-auto w-full max-w-[760px] px-4 py-10 sm:px-6 lg:px-8">
       <section className="plate p-6 sm:p-8">
-        <h1 className="font-display text-3xl font-semibold leading-none tracking-[-0.01em] text-fg">
+        <h1 className="font-editorial text-3xl leading-none tracking-[-0.01em] text-fg">
           Page not found
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-fg-2">

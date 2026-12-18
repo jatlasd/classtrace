@@ -14,7 +14,7 @@ export default function PublicNotFound() {
     <div className="flex min-h-dvh flex-col bg-base">
       <a
         href="#main-content"
-        className="fixed left-4 top-3 z-[70] -translate-y-20 rounded-sm bg-fg px-3 py-2 text-sm font-semibold text-on-ink transition-transform focus:translate-y-0"
+        className="fixed left-4 top-3 z-[70] -translate-y-20 rounded-sm bg-fg px-3 py-2 text-sm font-semibold text-night-fg transition-transform focus:translate-y-0"
       >
         Skip to main content
       </a>
@@ -25,7 +25,7 @@ export default function PublicNotFound() {
         className="mx-auto flex w-full max-w-[760px] flex-1 items-center px-4 py-10 outline-none sm:px-6 lg:px-8"
       >
         <section className="plate w-full p-6 sm:p-8">
-          <h1 className="font-display text-3xl font-semibold leading-none tracking-[-0.01em] text-fg">
+          <h1 className="font-editorial text-3xl leading-none tracking-[-0.01em] text-fg">
             Page not found
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-fg-2">

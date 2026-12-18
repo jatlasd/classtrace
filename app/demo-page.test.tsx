@@ -47,7 +47,7 @@ describe("public overview page", () => {
     expect(text).toMatch(/then approve and save/i);
     expect(text).toMatch(/no generative AI/i);
     expect(metadata.openGraph?.images).toEqual([
-      { url: "/demo/getting-started.jpg", width: 1600, height: 900 },
+      { url: "/demo/overview-poster.jpg", width: 1600, height: 900 },
     ]);
   });
 });

@@ -48,11 +48,11 @@ export default async function SignUpPage({
           <header className="mb-6 flex flex-col items-center text-center">
             <Link
               href={routes.root}
-              className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+              className="focus-ring flex min-h-11 min-w-11 items-center justify-center rounded-sm"
             >
               <BrandLockup size="md" />
             </Link>
-            <h1 className="mt-5 font-display text-3xl font-semibold leading-none tracking-[-0.01em] text-fg">
+            <h1 className="mt-5 font-editorial text-3xl leading-none tracking-[-0.01em] text-fg">
               {hasInvitation
                 ? "Complete your ClassTrace sign-up"
                 : "ClassTrace is invitation-only right now"}

@@ -14,7 +14,20 @@ for (const [name, viewport] of screens) {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Small moments. Lasting evidence.",
     );
-    await expect(page.getByRole("banner").getByText("Sign in")).toBeVisible();
+    const banner = page.getByRole("banner");
+    await expect(banner.getByText("Sign in")).toBeVisible();
+    const home = banner.getByRole("link", { name: "ClassTrace" });
+    await expect(home).toHaveAttribute("href", "/");
+    const logo = home.getByRole("img");
+    await expect(logo).toBeVisible();
+    const asset = name === "mobile" ? "mark" : "classtrace";
+    await expect(logo).toHaveJSProperty(
+      "currentSrc",
+      new URL(`/brand/${asset}.svg`, page.url()).href,
+    );
+    await expect.poll(() =>
+      logo.evaluate((image: HTMLImageElement) => image.naturalWidth),
+    ).toBeGreaterThan(0);
     await expect(
       page.getByRole("link", { name: /Chapters and transcript/ }),
     ).toHaveAttribute("href", "/demo");

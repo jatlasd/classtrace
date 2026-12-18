@@ -167,7 +167,7 @@ function StudentsOverview({
               </div>
               <Link
                 href={classHref(classGroup.id)}
-                className="inline-flex min-h-9 items-center gap-1 rounded-full text-sm font-semibold text-fg-2 underline decoration-line-2 underline-offset-4 outline-none transition-colors hover:text-fg hover:decoration-fg focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+                className="inline-flex min-h-9 items-center gap-1 rounded-full text-sm font-semibold text-fg-2 underline decoration-line-2 underline-offset-4 outline-none transition-colors hover:text-fg hover:decoration-fg focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
               >
                 Manage class
                 <ChevronRight className="size-4" aria-hidden="true" />
@@ -194,7 +194,7 @@ function StudentsOverview({
                     <li key={student.id}>
                       <Link
                         href={routes.student(student.id)}
-                        className="group flex min-h-[4.5rem] items-center justify-between gap-3 rounded-xl border border-line bg-plate px-4 py-3 outline-none transition-colors hover:border-line-2 hover:bg-well/50 focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+                        className="group flex min-h-[4.5rem] items-center justify-between gap-3 rounded-xl border border-line bg-plate px-4 py-3 outline-none transition-colors hover:border-line-2 hover:bg-well/50 focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
                       >
                         <span className="min-w-0">
                           <span className="flex min-w-0 items-baseline gap-2">
@@ -243,7 +243,7 @@ function StudentsOverview({
 
       <section className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line pt-6">
         <details className="group min-w-0 flex-1 basis-72">
-          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-full text-sm font-semibold text-fg outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base [&::-webkit-details-marker]:hidden">
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-full text-sm font-semibold text-fg outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base [&::-webkit-details-marker]:hidden">
             <span className="flex size-7 items-center justify-center rounded-full bg-well text-fg group-open:bg-fg group-open:text-base">
               <Plus className="size-4" aria-hidden="true" />
             </span>
@@ -256,7 +256,7 @@ function StudentsOverview({
         {hasArchivedClasses ? (
           <Link
             href={archivedClassesHref()}
-            className="inline-flex min-h-9 items-center rounded-full text-sm text-fg-2 underline decoration-line-2 underline-offset-4 outline-none transition-colors hover:text-fg hover:decoration-fg focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+            className="inline-flex min-h-9 items-center rounded-full text-sm text-fg-2 underline decoration-line-2 underline-offset-4 outline-none transition-colors hover:text-fg hover:decoration-fg focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
           >
             Archived classes
           </Link>
@@ -418,7 +418,7 @@ export default async function RosterPage({ searchParams }: RosterPageProps) {
             <p className="label mb-3 flex items-baseline gap-3">
               <Link
                 href={routes.roster}
-                className="rounded-full text-fg-2 underline decoration-line-2 underline-offset-4 outline-none transition-colors hover:text-fg hover:decoration-fg focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+                className="rounded-full text-fg-2 underline decoration-line-2 underline-offset-4 outline-none transition-colors hover:text-fg hover:decoration-fg focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
               >
                 Students
               </Link>
@@ -428,7 +428,7 @@ export default async function RosterPage({ searchParams }: RosterPageProps) {
               </span>
             </p>
           ) : null}
-          <h1 className=" break-words font-display text-[clamp(2.25rem,5vw,3.5rem)] font-semibold leading-[0.95] text-fg [overflow-wrap:anywhere]">
+          <h1 className="break-words font-editorial text-[clamp(2.25rem,5vw,3.5rem)] leading-[0.95] text-fg [overflow-wrap:anywhere]">
             {selectedClass
               ? selectedClass.name
               : view === "archived"
@@ -451,7 +451,7 @@ export default async function RosterPage({ searchParams }: RosterPageProps) {
             {readyForCapture ? (
               <Link
                 href={routes.feed}
-                className="inline-flex min-h-11 items-center gap-2 rounded-full bg-live-bright px-4 text-sm font-semibold text-live-fg outline-none transition-colors hover:bg-[#ffc24d] focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+                className="inline-flex min-h-11 items-center gap-2 rounded-full bg-live-bright px-4 text-sm font-semibold text-live-fg outline-none transition-colors hover:bg-live-hover focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
               >
                 <PenLine className="size-4" aria-hidden="true" />
                 Capture

@@ -1,15 +1,11 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import Home from "@/app/page";
 import { routes } from "@/lib/routes";
 import { buildNoteDraft } from "@/lib/note-processing/build-note-draft";
 import { draftToDisplay } from "@/lib/note-processing/draft-to-display";
-
-vi.mock("next/font/google", () => ({
-  Newsreader: () => ({ variable: "newsreader" }),
-}));
 
 afterEach(cleanup);
 

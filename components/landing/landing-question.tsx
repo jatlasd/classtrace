@@ -11,9 +11,9 @@ export function LandingQuestion() {
       <div className="md:order-last">
         <h2
           id="later-heading"
-          className="landing-title text-[2.625rem] leading-[1.06] lg:text-[3.375rem]"
+          className="font-editorial text-[2.625rem] leading-[1.06] lg:text-[3.375rem]"
         >
-          “How much help <em>does Nina need?”</em>
+          “How much help does Nina need?”
         </h2>
         <p className="mt-5 text-[17px] leading-relaxed text-fg-2">
           When the question comes up at a meeting, you have examples.
@@ -42,7 +42,7 @@ export function LandingQuestion() {
           media="(max-width: 639px), (min-width: 768px) and (max-width: 1023px)"
           srcSet="/landing/explore-mobile.webp"
           width={780}
-          height={1710}
+          height={1770}
         />
         <Image
           src="/landing/explore-question.webp"

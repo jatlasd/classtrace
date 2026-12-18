@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "ClassTrace overview",
     description,
-    images: [{ url: "/demo/getting-started.jpg", width: 1600, height: 900 }],
+    images: [{ url: "/demo/overview-poster.jpg", width: 1600, height: 900 }],
   },
 };
 
@@ -53,12 +53,12 @@ export default function DemoPage() {
       <main
         id="main-content"
         tabIndex={-1}
-        className="night-field flex-1 text-night-fg outline-none"
+        className="bg-night flex-1 text-night-fg outline-none"
       >
         <div className="mx-auto max-w-[1280px] px-4 pb-16 pt-10 md:px-6 lg:px-8 lg:pb-24 lg:pt-12">
           <div className="mx-auto w-[min(100%,70rem,max(24rem,calc((100svh_-_20rem)*16/9)))]">
             <header className="text-center">
-              <h1 className="text-balance font-display-wide text-[clamp(2.5rem,5.5vw,4.75rem)] font-semibold leading-[0.95] text-night-fg">
+              <h1 className="text-balance font-editorial text-[clamp(2.5rem,5.5vw,4.75rem)] leading-[0.95] text-night-fg">
                 Meet ClassTrace.
               </h1>
               <p className="mx-auto mt-4 max-w-[56ch] text-balance text-[16px] leading-[1.6] text-night-fg-2 sm:text-[17px]">
