@@ -22,7 +22,7 @@ type ClassRosterManagerProps = {
 };
 
 const UTILITY_SUMMARY_CLASS_NAME =
-  "flex min-h-11 cursor-pointer list-none items-center gap-2 py-2 font-display text-lg font-semibold text-fg outline-none transition-colors hover:text-fg-2 focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base [&::-webkit-details-marker]:hidden";
+  "flex min-h-11 cursor-pointer list-none items-center gap-2 py-2 font-display text-lg font-semibold text-fg outline-none transition-colors hover:text-fg-2 focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base [&::-webkit-details-marker]:hidden";
 
 export function ClassRosterManager({
   classGroupId,
@@ -97,7 +97,7 @@ export function ClassRosterManager({
             ))}
             <li>
               <details className="group/add">
-                <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium text-fg outline-none transition-colors hover:bg-well focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base sm:px-5 [&::-webkit-details-marker]:hidden">
+                <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium text-fg outline-none transition-colors hover:bg-well focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base sm:px-5 [&::-webkit-details-marker]:hidden">
                   <Plus className="size-4" aria-hidden="true" />
                   Add student
                 </summary>

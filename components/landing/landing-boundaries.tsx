@@ -8,6 +8,14 @@ const questions = [
     "ClassTrace is for teachers who need specific examples of student work over time. That includes special education teachers, interventionists and case managers preparing for progress meetings.",
   ],
   [
+    "Do I have to use tags?",
+    "No. Every observation you approve goes on the student’s timeline. When there’s something you want to follow, type # and a name of your own in the note. You can also add or change tags during review.",
+  ],
+  [
+    "Can one observation count toward two goals?",
+    "Yes. A note about starting work with a visual schedule could carry both #getting-started and #visual-schedule. You can find it under either tag. The observation stays on one student’s timeline.",
+  ],
+  [
     "Can I capture just a photo?",
     "Yes. Take a photo or choose one from your library. You can save one photo, a note or both after confirming the student and reviewing the draft.",
   ],
@@ -32,13 +40,13 @@ export function LandingBoundaries() {
         <div className="mx-auto max-w-[1280px] px-5 py-14 sm:px-8 lg:px-12 lg:py-20">
           <h2
             id="privacy-heading"
-            className="landing-title text-[2.625rem] leading-[1.05] lg:text-[3.375rem]"
+            className="font-editorial text-[2.625rem] leading-[1.05] lg:text-[3.375rem]"
           >
-            You decide what <em>goes on record.</em>
+            You decide what goes on record.
           </h2>
           <div className="mt-8 grid gap-7 border-t border-line-2 pt-7 md:grid-cols-3 lg:gap-14">
             <div>
-              <h3 className="font-display text-xl font-semibold lg:text-2xl">
+              <h3 className="font-editorial text-xl lg:text-2xl">
                 Your words stay yours
               </h3>
               <p className="mt-2 leading-relaxed text-fg-2">
@@ -48,7 +56,7 @@ export function LandingBoundaries() {
               </p>
             </div>
             <div>
-              <h3 className="font-display text-xl font-semibold lg:text-2xl">
+              <h3 className="font-editorial text-xl lg:text-2xl">
                 No generative AI
               </h3>
               <p className="mt-2 leading-relaxed text-fg-2">
@@ -58,7 +66,7 @@ export function LandingBoundaries() {
               </p>
             </div>
             <div>
-              <h3 className="font-display text-xl font-semibold lg:text-2xl">
+              <h3 className="font-editorial text-xl lg:text-2xl">
                 One teacher, one workspace
               </h3>
               <p className="mt-2 leading-relaxed text-fg-2">
@@ -78,7 +86,7 @@ export function LandingBoundaries() {
           <div>
             <h2
               id="questions-heading"
-              className="landing-title text-[2.625rem] leading-[1.05] lg:text-[3.375rem]"
+              className="font-editorial text-[2.625rem] leading-[1.05] lg:text-[3.375rem]"
             >
               Common questions
             </h2>

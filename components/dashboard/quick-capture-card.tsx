@@ -39,7 +39,7 @@ const captureTextLayerStyle = {
   margin: 0,
   padding: 0,
   border: 0,
-  fontFamily: "var(--font-grotesk), ui-sans-serif, system-ui, sans-serif",
+  fontFamily: "var(--ui-font)",
   fontSize: 18,
   fontWeight: 500,
   lineHeight: `${LINE_HEIGHT}px`,
@@ -339,7 +339,7 @@ export function QuickCaptureCard({
         What happened?
       </label>
 
-      <div className="rounded-xl bg-plate px-3 pt-4 focus-within:ring-2 focus-within:ring-live-bright sm:px-4">
+      <div className="rounded-xl bg-plate px-3 pt-4 focus-within:ring-2 focus-within:ring-well sm:px-4">
         <div
           className="quick-capture-mentions"
           onKeyDownCapture={handleShortcut}

@@ -323,7 +323,7 @@ export function StudentQuickJump({
                 setTriggerOpen(true);
               }
             }}
-            className="inline-flex h-10 items-center gap-1.5 rounded-md border border-line-2 px-3 text-[13px] font-semibold text-fg outline-none transition-colors hover:bg-plate aria-expanded:bg-plate focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base lg:h-8"
+            className="inline-flex h-10 items-center gap-1.5 rounded-md border border-line-2 px-3 text-[13px] font-semibold text-fg outline-none transition-colors hover:bg-plate aria-expanded:bg-plate focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base lg:h-8"
           >
             Switch student
             <ChevronDown

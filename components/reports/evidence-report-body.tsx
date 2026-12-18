@@ -5,6 +5,7 @@ import type { ReactElement } from "react";
 import { Check } from "lucide-react";
 import { EvidenceRecordContent } from "@/components/evidence/evidence-record-content";
 import { ValidatedStamp } from "@/components/evidence/validated-stamp";
+import { BrandLockup } from "@/components/layout/brand-lockup";
 import { Button } from "@/components/ui/button";
 import { formatEvidenceCalendarDate } from "@/lib/evidence/evidence-calendar-date";
 import {
@@ -74,28 +75,33 @@ export function EvidenceReportPageIdentity({
   // Chromium ignores overflow-wrap in page margins. Allow long names to wrap.
   const footer = label.replace(/\S{24}(?=\S)/gu, "$&\u200b");
   return (
-    <style>{`@media print {
+    <>
+      <div className="hidden pb-5 print:block">
+        <BrandLockup size="sm" />
+      </div>
+      <style>{`@media print {
   @page {
     margin: 0.5in 0.5in 0.65in;
     @bottom-left {
       content: ${cssString(footer)};
       font-size: 8pt;
-      color: #555555;
+      color: #325959;
       width: 42%;
     }
     @bottom-center {
       content: "ClassTrace";
       font-size: 8pt;
       font-weight: 600;
-      color: #555555;
+      color: #325959;
     }
     @bottom-right {
       content: "Page " counter(page) " of " counter(pages);
       font-size: 8pt;
-      color: #555555;
+      color: #325959;
     }
   }
 }`}</style>
+    </>
   );
 }
 

@@ -77,7 +77,7 @@ export function PhotoThumbnail({
         type="button"
         aria-label={`Expand ${alt}`}
         aria-haspopup="dialog"
-        className={`group relative block ${presentation === "work-sample" ? "w-fit max-w-full sm:max-w-60" : "size-24 sm:size-28"} shrink-0 overflow-hidden rounded-lg bg-well outline-none ring-1 ring-line focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base print:pointer-events-none print:h-auto print:max-h-[6.5in] print:w-auto print:max-w-full print:border-0 print:shadow-none ${className}`}
+        className={`group relative block ${presentation === "work-sample" ? "w-fit max-w-full sm:max-w-60" : "size-24 sm:size-28"} shrink-0 overflow-hidden rounded-lg bg-well outline-none ring-1 ring-line focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base print:pointer-events-none print:h-auto print:max-h-[6.5in] print:w-auto print:max-w-full print:border-0 print:shadow-none ${className}`}
         onClick={() => setExpanded(true)}
       >
         {/* Authenticated and local object URLs cannot use Next image optimization. */}
@@ -124,7 +124,7 @@ export function PhotoThumbnail({
                   ref={closeButtonRef}
                   type="button"
                   aria-label="Close expanded photo"
-                  className="absolute top-2 right-2 inline-flex size-11 items-center justify-center rounded-full bg-fg text-base shadow-lift outline-none hover:bg-[#3d3157] focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-black"
+                  className="absolute top-2 right-2 inline-flex size-11 items-center justify-center rounded-full bg-fg text-base shadow-lift outline-none hover:bg-fg-2 focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-black"
                   onClick={() => setExpanded(false)}
                 >
                   <X aria-hidden="true" className="size-5" />

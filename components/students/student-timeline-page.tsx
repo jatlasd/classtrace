@@ -138,7 +138,7 @@ function StudentProfileHeader({
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <Link
           href={routes.roster}
-          className="label rounded-full text-fg-2 underline decoration-line-2 underline-offset-4 outline-none transition-colors hover:text-fg hover:decoration-fg focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+          className="label rounded-full text-fg-2 underline decoration-line-2 underline-offset-4 outline-none transition-colors hover:text-fg hover:decoration-fg focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
         >
           Students
         </Link>
@@ -150,7 +150,7 @@ function StudentProfileHeader({
         ) : null}
       </div>
       <div className="mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-        <h1 className="min-w-0 break-words font-display text-[clamp(2.5rem,6vw,4rem)] font-semibold leading-[0.95] text-fg [overflow-wrap:anywhere]">
+        <h1 className="min-w-0 break-words font-editorial text-[clamp(2.5rem,6vw,4rem)] leading-[0.95] text-fg [overflow-wrap:anywhere]">
           {student.displayName}
         </h1>
         <Button asChild className="rounded-full">
@@ -247,7 +247,7 @@ function StudentEvidenceSummary({
                     disabled={isPending}
                     onClick={() => onTag(tag)}
                     aria-label={`Show ${count} ${count === 1 ? "observation" : "observations"} tagged ${tag}`}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-plate px-3 font-mono text-[13px] text-fg-2 outline-none transition-colors hover:border-line-2 hover:text-fg focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base disabled:opacity-50"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-plate px-3 font-mono text-[13px] text-fg-2 outline-none transition-colors hover:border-line-2 hover:text-fg focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base disabled:opacity-50"
                   >
                     #{tag}
                     <span className="tabular-nums text-fg-3">{count}</span>
@@ -498,7 +498,7 @@ export function StudentTimelinePage({
             aria-controls="student-timeline-filters"
             onClick={() => setFiltersOpen((open) => !open)}
             aria-label={hasAppliedFieldFilters ? "Filters, applied" : "Filters"}
-            className="flex h-11 items-center gap-2 rounded-full border border-line-2 px-3.5 text-sm font-semibold text-fg-2 outline-none transition-colors hover:bg-plate hover:text-fg aria-expanded:bg-plate aria-expanded:text-fg focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 lg:h-10"
+            className="flex h-11 items-center gap-2 rounded-full border border-line-2 px-3.5 text-sm font-semibold text-fg-2 outline-none transition-colors hover:bg-plate hover:text-fg aria-expanded:bg-plate aria-expanded:text-fg focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 lg:h-10"
           >
             <SlidersHorizontal aria-hidden="true" className="size-4" />
             <span aria-hidden="true" className="max-sm:hidden">Filters</span>
@@ -562,7 +562,7 @@ export function StudentTimelinePage({
             <h2
               id={EVIDENCE_HEADING_ID}
               tabIndex={-1}
-              className="font-display text-xl font-semibold text-fg outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+              className="font-display text-xl font-semibold text-fg outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
             >
               Evidence
             </h2>

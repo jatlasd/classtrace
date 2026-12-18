@@ -2,36 +2,26 @@
 name: ClassTrace
 description: A warm, sentence-first evidence trace for teacher-reviewed student observations.
 colors:
-  base: "#fffdf9"
+  base: "#fff9ec"
   plate: "#ffffff"
-  well: "#f6f2fb"
-  line: "rgb(43 33 64 / 0.10)"
-  line-strong: "rgb(43 33 64 / 0.24)"
-  ink: "#2b2140"
-  ink-muted: "#66597d"
-  ink-faint: "#756a86"
-  live: "#b85c00"
-  live-bright: "#ffb020"
-  live-ink: "#2b1800"
-  live-soft: "#fff1d3"
+  well: "#c5e7d8"
+  line: "rgb(7 63 64 / 0.14)"
+  line-strong: "rgb(7 63 64 / 0.30)"
+  ink: "#073f40"
+  ink-muted: "#325959"
+  ink-faint: "#406362"
+  live: "{colors.ink}"
+  live-bright: "#ff931e"
+  live-ink: "{colors.ink}"
+  live-soft: "color-mix(in srgb, #c5e7d8 55%, white)"
   danger: "#b4123f"
   danger-soft: "#ffe4ec"
 typography:
-  family: "Bricolage Grotesque, ui-sans-serif, system-ui, sans-serif"
-  display:
-    fontWeight: 600
-    opticalSize: 96
-    letterSpacing: "-0.03em"
-  display-wide:
-    fontWeight: 600
-    opticalSize: 96
-    width: 100
-    letterSpacing: "-0.045em"
-  display-narrow:
-    fontWeight: 600
-    opticalSize: 96
-    width: 80
-    letterSpacing: "-0.02em"
+  family: "Segoe UI, system-ui, sans-serif"
+  editorial:
+    family: "Georgia, Times New Roman, serif"
+    fontWeight: 400
+    letterSpacing: "-0.04em"
   body:
     fontSize: "0.9375rem"
     fontWeight: 400
@@ -59,7 +49,7 @@ components:
     backgroundColor: "{colors.plate}"
     borderColor: "{colors.line}"
     rounded: "{rounded.xl}"
-    shadow: "0 1px 2px rgb(43 33 64 / 0.04), 0 8px 24px -16px rgb(43 33 64 / 0.16)"
+    shadow: "0 1px 2px rgb(7 63 64 / 0.04), 0 8px 24px -16px rgb(7 63 64 / 0.16)"
   well:
     backgroundColor: "{colors.well}"
     borderColor: "{colors.line}"
@@ -74,101 +64,54 @@ components:
     textColor: "{colors.base}"
     rounded: "{rounded.md}"
   field:
-    backgroundColor: "{colors.well}"
+    backgroundColor: "{colors.plate}"
     borderColor: "{colors.line-strong}"
     rounded: "{rounded.md}"
     height: "2.75rem mobile / 2.5rem desktop"
   brand-mark:
     mainColor: "{colors.ink}"
-    traceColor: "{colors.live-bright}"
-    shape: "two overlapping circles"
+    artwork: "public/brand/mark.svg"
+    shape: "elephant with a bookmark cutout"
 ---
 
 # Design system: ClassTrace
 
 ## Source of truth
 
-The current implementation is the visual source of truth. Start with
-`app/globals.css`, the shared UI components, and the rendered route being
-changed. This document names the system already in use; it is not permission to
-reinterpret or restyle it.
+The ClassTrace identity guide defines the artwork, color and typography.
+Use the supplied files in `public/brand/`, the semantic tokens in
+`app/globals.css` and the shared components in `context/ui-registry.md`.
 
-## Creative north star: the warm evidence trace
+## Visual language
 
-ClassTrace feels like an active observation becoming a trustworthy record. It is
-warm, direct, and editorial rather than institutional. A teacher writes or asks
-one plain-language sentence; the interface then reveals only the structure
-needed to complete that thought.
-
-The visual story is “yellow means not yet; ink means saved.” Amber carries the
-live moment, provisional draft state, and actions that advance work. Deep
-aubergine ink carries durable identity, saved evidence, and the trace left
-behind. Warm ivory, white plates, and pale violet wells keep both states calm
-and legible.
-
-Key characteristics:
-
-- Fast capture and results-first exploration of saved evidence.
-- Bricolage Grotesque used expressively at display scale and plainly for work.
-- Warm ivory page ground, aubergine ink hierarchy, and focused amber state.
-- Rounded plates for active or contained work and wells for inset controls.
-- Day-grouped Feed rows and a line-and-node trace on student timelines.
-- A sticky top shell, desktop text navigation, and compact mobile menu navigation.
-- Explicit teacher review between a provisional capture and a saved record.
+The elephant stands for memory. Its bookmark gives a teacher a way back to a
+specific observation. Lead with what the student did, the support they needed
+and the teacher's own approved words. Keep capture quick, review explicit and
+saved evidence easy to find.
 
 ## Color and state
 
-Semantic tokens in `app/globals.css` are authoritative. Components use token
-roles rather than introducing a parallel palette.
+- Petrol (`--fg`, #073F40) carries the mark, primary text, rules and strong
+  surfaces. Use quieter petrol tones for supporting copy and metadata.
+- Paper (`--base`, #FFF9EC) and white (`--plate`) are reading surfaces.
+- Sea glass (`--well`, #C5E7D8) groups related details and selected options.
+  A lighter tint (`--live-soft`) supports mentions and changed fields.
+- Marigold (`--live-bright`, #FF931E) draws attention to one action or
+  outstanding item. Use petrol text on it. Keep secondary actions quiet.
+- Danger (`--danger`, `--danger-soft`) is reserved for errors and deletion.
 
-- **Base** (`--base`): warm ivory page ground.
-- **Plate** (`--plate`): white active or contained surface.
-- **Well** (`--well`): pale violet inset surface for fields, secondary controls,
-  expanded roster management, and supporting evidence.
-- **Line / Line 2** (`--line`, `--line-2`): quiet and stronger aubergine rules.
-- **Ink hierarchy** (`--fg`, `--fg-2`, `--fg-3`): primary, supporting, and faint
-  text or icon color.
-- **Live amber** (`--live`, `--live-bright`, `--live-fg`, `--live-soft`): dark
-  accessible amber copy, bright amber actions/nodes, dark on-amber ink, and a
-  pale provisional wash.
-- **Danger** (`--danger`, `--danger-soft`): destructive and invalid state only.
-
-### The live-to-saved rule
-
-Amber means live, provisional, changed, or awaiting teacher action. Ink means
-saved, validated, and part of the durable trace. Always pair color with explicit
-copy, shape, or position. Do not use amber as a generic decorative accent on a
-saved record.
-
-### The restrained-palette rule
-
-Do not add a competing accent family or rainbow tag colors. The system gets its
-range from the ink hierarchy, Base/Plate/Well surfaces, and the live/saved state
-contrast.
+Identify provisional work with explicit labels, counts and position. Keep the
+saved trace in petrol. Teacher approval is the boundary between the two.
 
 ## Typography
 
-Bricolage Grotesque is the application typeface. `app/layout.tsx`
-loads its optical-size and width axes as `--font-grotesk`; the sans, display, and
-current compact metadata aliases all resolve to it.
-
-- **Display** (`font-display`): optical size 96, normal width, `-0.03em`
-  tracking. Use for product headings, student names, and strong operational
-  identity.
-- **Wide display** (`font-display-wide`): optical size 96 with tighter
-  `-0.045em` tracking. Use for the overview page’s large statements.
-- **Narrow display** (`font-display-narrow`): width axis 80. Reserve for a
-  deliberately compressed display moment.
-- **Body**: normally 15–17px with approximately 1.5–1.6 leading. Evidence notes
-  are a primary reading target and may use 17px in the feed.
-- **Label** (`label`): 13px/18px, semibold, sentence case. Use for context,
-  metadata, field labels, and compact state.
-- **Compact technical text** (`font-mono` in current markup): still Bricolage,
-  used for handles, tags, dates, and small counters. It is not a license to load
-  a separate monospace face.
-
-The ink hierarchy and scale do most of the organizational work. Do not replace
-the current typeface with Inter or add a decorative handwritten face.
+- Use Georgia Regular for editorial headlines, page titles and report titles.
+  `font-editorial` uses −0.04em tracking.
+- Use Segoe UI or the system sans serif for controls, labels, names in lists,
+  evidence, body copy and compact metadata. `font-display` tightens the
+  tracking of operational headings. `font-mono` uses the same sans serif.
+- Body text is usually 15–17px with 1.5–1.6 leading. The `label` utility
+  sets 13px semibold text on an 18px line.
 
 ## Layout and responsive shell
 
@@ -210,7 +153,7 @@ The redesign uses three related layers:
 - **Plate:** white, 1px Line border, 16px radius, and a very light palette-tinted
   shadow. Use for provisional draft/review containers,
   filter editor, empty/setup surfaces, and class-management ledgers.
-- **Well:** pale violet, 1px Line border, 8px radius. Use inside plates or open
+- **Well:** sea glass, 1px Line border, 8px radius. Use inside plates or open
   pages for controls and secondary grouping.
 
 `shadow-lift` is stronger and reserved for overlays, suggestion menus, the
@@ -234,15 +177,12 @@ as random decoration.
 
 ## Brand lockup
 
-The shared `BrandLockup` pairs the Bricolage wordmark with an abstract trace
-mark: one large circle plus a smaller amber circle crossing its lower-right
-edge. On light surfaces the large circle is ink with a Base ring around the
-amber node. The inverse form changes the large circle to Base and rings the node
-with ink.
-
-There are no `CT` letters in the mark. Do not recreate the retired square tile.
-The mark remains decorative beside the visible `ClassTrace` wordmark, and a
-linked lockup retains an accessible name.
+Use `BrandLockup` for the supplied petrol signature. Its lettering is drawn
+as paths. Keep the signature at least 144px wide, leave half the elephant’s
+height clear on each side, and use the symbol alone on narrow screens. Use
+the paper reverse artwork on petrol, including in the overview video.
+The 16px and 32px icons use the heavier trunk and wider bookmark. Use the
+standard app artwork from 48px up.
 
 ## Core interactions
 
@@ -252,8 +192,8 @@ The Feed separates work in progress from the saved record. At desktop, the
 composer and pending drafts stay together beside Saved evidence. On phones,
 they come first and the saved day headings offer a shortcut back to capture.
 
-“What happened?” heads an ink panel with a white writing area, an amber focus
-ring and an amber Capture action. A teacher can type an `@handle` or insert it
+“What happened?” heads an ink panel with a white writing area, a sea glass focus
+ring and a marigold Capture action. A teacher can type an `@handle` or insert it
 from the roster before or after writing. The camera and library remain
 available without entering text. Capturing clears the field for the next
 observation and adds a temporary draft to the visible, bounded list.
@@ -279,14 +219,14 @@ the validated entry count once near the student name and date span.
 
 Explore opens on saved evidence. A single Ink bar gives direct access to
 Student, Date, Tags, Class, Evidence type, Topic, and Photo. On smaller screens,
-More reveals the last four in a second row. Amber marks the open category.
+More reveals the last four in a second row. Sea glass marks the open category.
 A dot marks each category with a selection.
 
 One editor opens at a time. A plain-language preview sits beside it on desktop
 and below it on mobile. Closing keeps unfinished changes. Undo changes restores
 the applied filters. Only Show results or Update results runs the draft.
 
-Evidence and By student each carry their full matching count. An amber rule
+Evidence and By student each carry their full matching count. A petrol rule
 marks the current view. Applied filters sit directly above the records and
 reopen their category. Align identity, note, and date for scanning on wide
 screens. On phones, put identity and date above the note. Expand a student's
@@ -298,7 +238,7 @@ question and the shared student report layout.
 Students opens with a large page statement and class sections. The overview
 uses a responsive two-/three-column grid of linked student Plates showing name,
 handle, saved-observation count, and when the student was last noted; a last
-note two or more weeks old is emphasized in dark amber as a gentle “not yet”
+note two or more weeks old is emphasized in semibold petrol as a gentle “not yet”
 cue. This is an identity-and-entry pattern, not an analytics card grid. New class
 and archive actions remain quiet and inline.
 
@@ -307,7 +247,7 @@ Manage expands a dashed Well beneath the row. Add student ends the same Plate;
 bulk paste and class settings use ruled disclosure rows below it.
 
 A student page is a focused 880px trace. The student's name is the dominant
-heading with an amber “Capture for …” action beside it, followed by count, date
+heading with a marigold “Capture for …” action beside it, followed by count, date
 span, and relative last-noted day, then outline Print report / Export CSV /
 Switch student actions. A ruled summary row may show the follow-up count and the
 most-used tags; each tag links to the timeline filtered by that tag. A single
@@ -315,39 +255,40 @@ search row with a Filters disclosure follows (type, student-specific tags, and
 teacher-local dates). Applied state lives in the URL, while unsubmitted filter
 edits stay local. Results remain grouped by month and connected with the trace
 motif, with compact pagination beside and below the trace when needed.
-The printable report opens with the included date span and dated follow-ups.
+The printable report opens with the signature, title, date span and dated follow-ups.
 Use ruled rows with dates beside the teacher’s notes, followed by compact
 category counts. Remove app chrome and interactive trace decoration.
 
 ### Landing page
 
 The home page pairs a classroom illustration with an observation about one
-student. Newsreader, loaded only on this route, gives the headlines an editorial
-voice. Bricolage remains the face for the brand, controls, body and product UI.
+student. Use the shared editorial headlines and system sans copy throughout
+the page, the overview, and the sample report.
 
 The Base opening leads to a click-to-play classroom story on Well. Keep
-Capture and Review visible together, then show the same student’s timeline on
-Ink. Explore and a sample report connect the observations to a meeting. Use
+Capture and Review visible together. Follow a teacher’s own tag through the
+same student’s interactive sample timeline on Ink, Explore and a printable
+report. Show how the teacher can follow one skill across different lessons. Use
 screenshots from the current application with fictional demo students.
 Explain teacher approval and privacy before the FAQ and Ink sign-in band.
 
 ## Shared controls and evidence content
 
-- Default shared buttons are Live Bright with Live Ink. `solid` is Ink on Base;
-  outline, secondary Well, ghost, destructive, and underlined link variants are
+- Default shared buttons are marigold with petrol text. `solid` is petrol with paper text.
+  Outline, secondary Well, ghost, destructive, and underlined link variants are
   visually subordinate or semantic alternatives.
 - Shared buttons are 44px high on mobile and 40px at desktop by default. The
   component radius is 8px; callers intentionally opt into full rounding for
   major calls to action and compact navigation/filter affordances.
-- Fields are Well with a stronger line, 8px radius, 44px mobile / 40px desktop
-  height, and a Live Bright border plus four-pixel Live Soft focus halo.
+- Fields are white with a stronger line, 8px radius, 44px mobile / 40px desktop
+  height, and a petrol border plus four-pixel Live Soft focus halo.
 - Every field has a persistent accessible label. Placeholder copy is only a
   hint. Invalid fields pair Danger styling with adjacent error text.
 - Evidence notes use primary ink and comfortable leading. Evidence type is the
   one neutral bordered detail pill, pairing a stable classification icon with
   its label; unknown historical strings use a neutral tag icon and retain their
   text. Tags and other structured details are compact text, not colorful chips.
-  Follow-up uses an amber semantic left rule.
+  Follow-up uses a marigold semantic left rule.
 - Photos are rounded Well-backed thumbnails or bounded uncropped work samples.
   Expansion opens an ink backdrop, traps focus at the close action, supports
   Escape/backdrop close, and returns focus to the thumbnail.
@@ -384,4 +325,4 @@ Explain teacher approval and privacy before the FAQ and Ink sign-in band.
 - No broad `transition-all`; animate only properties that communicate state.
 - No one-off button, field, evidence, brand, or confirmation language when the
   shared implementation already covers the need.
-- Do not turn amber into decoration or make a saved record look provisional.
+- Do not turn marigold into decoration or make a saved record look provisional.

@@ -1117,7 +1117,7 @@ export function EvidenceFeed({
         type="button"
         aria-label="Dismiss notification"
         onClick={() => setToast(null)}
-        className="flex size-8 shrink-0 items-center justify-center rounded-full text-fg-3 outline-none transition-colors hover:bg-well hover:text-fg focus-visible:ring-2 focus-visible:ring-live-bright"
+        className="flex size-8 shrink-0 items-center justify-center rounded-full text-fg-3 outline-none transition-colors hover:bg-well hover:text-fg focus-visible:ring-2 focus-visible:ring-fg"
       >
         <X aria-hidden="true" className="size-4" />
       </button>

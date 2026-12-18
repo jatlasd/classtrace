@@ -26,17 +26,17 @@ export function PublicInfoPage({
   lastUpdated,
 }: PublicInfoPageProps) {
   return (
-    <div className="relative flex min-h-dvh flex-col bg-well">
+    <div className="relative flex min-h-dvh flex-col bg-base">
       <a
         href="#main-content"
-        className="fixed left-4 top-3 z-[70] -translate-y-20 rounded-sm bg-fg px-3 py-2 text-sm font-semibold text-on-ink transition-transform focus:translate-y-0"
+        className="fixed left-4 top-3 z-[70] -translate-y-20 rounded-sm bg-fg px-3 py-2 text-sm font-semibold text-night-fg transition-transform focus:translate-y-0"
       >
         Skip to main content
       </a>
 
-      <header className="border-b border-line bg-well">
+      <header className="border-b border-line bg-base">
         <div className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-6 lg:px-8">
-          <Link href={routes.root}>
+          <Link href={routes.root} className="focus-ring flex min-h-11 min-w-11 items-center rounded-md">
             <BrandLockup size="md" />
           </Link>
           <nav aria-label="Public" className="flex items-center gap-4">
@@ -77,7 +77,7 @@ export function PublicInfoPage({
 
           <article className="min-w-0">
             <header className="border-b-2 border-fg pb-8">
-              <h1 className="font-display text-4xl font-semibold leading-[1.02] tracking-[-0.01em] text-fg sm:text-5xl">
+              <h1 className="font-editorial text-4xl leading-[1.02] tracking-[-0.01em] text-fg sm:text-5xl">
                 {title}
               </h1>
               <p className="mt-5 max-w-2xl font-display text-xl  leading-snug text-fg-2">
@@ -119,7 +119,7 @@ export function PublicInfoSection({
     >
       <h2
         id={id + "-heading"}
-        className="font-display text-3xl font-semibold leading-none tracking-[-0.01em] text-fg"
+        className="font-editorial text-3xl leading-none tracking-[-0.01em] text-fg"
       >
         {title}
       </h2>
@@ -139,7 +139,7 @@ export function PublicActionLink({ href, children }: PublicActionLinkProps) {
   return (
     <Link
       href={href}
-      className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-line-2 bg-plate px-4 py-2.5 text-sm font-semibold text-fg transition-colors hover:bg-well focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-well focus-visible:outline-none"
+      className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-line-2 bg-plate px-4 py-2.5 text-sm font-semibold text-fg transition-colors hover:bg-well focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-well focus-visible:outline-none"
     >
       {children}
       <ArrowRight className="size-4" aria-hidden="true" />

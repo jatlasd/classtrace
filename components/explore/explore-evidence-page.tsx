@@ -578,7 +578,7 @@ export function ExploreEvidencePage({
   return (
     <div className="mx-auto w-full max-w-[1100px] px-4 py-6 sm:px-6 lg:px-8 lg:py-10">
       <header className="mb-5 flex flex-wrap items-center justify-between gap-2 sm:mb-6">
-        <h1 className="font-display-wide text-[36px] font-semibold leading-tight sm:text-[46px]">
+        <h1 className="font-editorial text-[36px] leading-tight sm:text-[46px]">
           Explore
         </h1>
         <Button
@@ -632,7 +632,7 @@ export function ExploreEvidencePage({
               if (request)
                 runQuery(request.query, request.page, request.intent);
             }}
-            className="mt-2 min-h-11 rounded-full px-1 text-[13px] font-semibold underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2"
+            className="mt-2 min-h-11 rounded-full px-1 text-[13px] font-semibold underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2"
           >
             Retry
           </button>
@@ -656,7 +656,7 @@ export function ExploreEvidencePage({
               ? "Matching evidence"
               : "All evidence"}
         </h2>
-        <div className="flex flex-wrap items-center justify-between gap-x-4 border-b border-line-2 peer-focus-visible:rounded-md peer-focus-visible:ring-2 peer-focus-visible:ring-live-bright">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 border-b border-line-2 peer-focus-visible:rounded-md peer-focus-visible:ring-2 peer-focus-visible:ring-fg">
           <div
             role="group"
             aria-label="View evidence"
@@ -678,7 +678,7 @@ export function ExploreEvidencePage({
                         "view"
                       );
                   }}
-                  className="focus-ring -mb-px flex min-h-12 items-center gap-2 border-b-[3px] border-transparent py-2.5 text-[15px] font-semibold text-fg-2 hover:text-fg aria-pressed:border-live-bright aria-pressed:text-fg sm:text-[17px]"
+                  className="focus-ring -mb-px flex min-h-12 items-center gap-2 border-b-[3px] border-transparent py-2.5 text-[15px] font-semibold text-fg-2 hover:text-fg aria-pressed:border-fg aria-pressed:text-fg sm:text-[17px]"
                 >
                   <Icon aria-hidden className="hidden size-[18px] sm:block" />
                   {view === "evidence" ? "Evidence" : "By student"}

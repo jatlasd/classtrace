@@ -88,7 +88,7 @@ export function ExploreMultiSelect({
         {label}
       </label>
       <div
-        className="rounded-md border border-line-2 bg-well px-2.5 transition-[border-color,box-shadow] focus-within:border-live-bright focus-within:ring-4 focus-within:ring-live-soft"
+        className="rounded-md border border-line-2 bg-plate px-2.5 transition-[border-color,box-shadow] focus-within:border-fg focus-within:ring-4 focus-within:ring-live-soft"
       >
         {selected.length > 0 ? (
           <div className="my-1 flex flex-wrap gap-1" aria-label={`${label} selected`}>
@@ -104,7 +104,7 @@ export function ExploreMultiSelect({
                   type="button"
                   aria-label={`Remove ${option.label}`}
                   onClick={() => removeOption(option.id)}
-                  className="flex size-11 shrink-0 items-center justify-center rounded-full text-fg-2 outline-none transition-colors hover:text-fg focus-visible:ring-2 focus-visible:ring-live-bright lg:size-7"
+                  className="flex size-11 shrink-0 items-center justify-center rounded-full text-fg-2 outline-none transition-colors hover:text-fg focus-visible:ring-2 focus-visible:ring-fg lg:size-7"
                 >
                   <X aria-hidden="true" className="size-3" />
                 </button>

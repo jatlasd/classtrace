@@ -40,7 +40,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   return (
     <div className="mx-auto w-full max-w-[1100px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
       <header className="mb-8">
-        <h1 className="font-display text-[clamp(2.25rem,5vw,3.5rem)] font-semibold leading-[0.95] text-fg">
+        <h1 className="font-editorial text-[clamp(2.25rem,5vw,3.5rem)] leading-[0.95] text-fg">
           Settings
         </h1>
         <p className="mt-3 max-w-[52ch] text-[15px] leading-relaxed text-fg-2">

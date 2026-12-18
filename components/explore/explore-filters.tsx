@@ -51,7 +51,7 @@ export const DATE_RULE_LABELS: Record<ExploreDateCondition["rule"], string> = {
 type TagMatchMode = "all" | "any";
 type TagListKey = "includeAny" | "includeAll";
 const REVEAL_ACTION_CLASS =
-  "min-h-11 rounded-full px-1 text-[13px] font-semibold text-fg underline decoration-line-2 underline-offset-4 outline-none hover:decoration-fg focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 lg:min-h-8";
+  "min-h-11 rounded-full px-1 text-[13px] font-semibold text-fg underline decoration-line-2 underline-offset-4 outline-none hover:decoration-fg focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 lg:min-h-8";
 
 function initialTagMatchMode(query: ExploreEvidenceQuery): TagMatchMode {
   if (query.tags.includeAny.length > 0 && query.tags.includeAll.length === 0) {
@@ -275,7 +275,7 @@ function DateFilter({
           (rule) => (
             <label
               key={rule}
-              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-line px-2.5 py-1.5 text-sm font-medium hover:bg-well has-checked:border-fg has-checked:bg-well has-focus-visible:ring-2 has-focus-visible:ring-live-bright"
+              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-line px-2.5 py-1.5 text-sm font-medium hover:bg-well has-checked:border-fg has-checked:bg-well has-focus-visible:ring-2 has-focus-visible:ring-fg"
             >
               <input
                 type="radio"
@@ -415,7 +415,7 @@ export function ExploreFilters({
     </Button>
   );
   const filterButton =
-    "flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1 text-[13px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-live-bright lg:min-h-11 lg:flex-row lg:gap-2 lg:px-1 lg:text-sm lg:whitespace-nowrap";
+    "flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1 text-[13px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-current lg:min-h-11 lg:flex-row lg:gap-2 lg:px-1 lg:text-sm lg:whitespace-nowrap";
   function filterControl({ key, label, icon: Icon }: (typeof filters)[number]) {
     return (
       <button
@@ -444,7 +444,7 @@ export function ExploreFilters({
             : "") +
           (key === "type" ? " lg:grow-[1.55] " : "") +
           (active === key
-            ? "bg-live-bright text-live-fg"
+            ? "bg-well text-fg"
             : summary[key]
               ? "bg-white/15 text-live-soft hover:bg-white/20"
               : "hover:bg-white/10")
@@ -517,7 +517,7 @@ export function ExploreFilters({
                 <>
                   <span
                     aria-hidden
-                    className="absolute -right-2 -top-0.5 size-1.5 rounded-full bg-live-bright"
+                    className="absolute -right-2 -top-0.5 size-1.5 rounded-full bg-well"
                   />
                   <span className="sr-only"> filters selected</span>
                 </>

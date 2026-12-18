@@ -474,7 +474,7 @@ export function EvidenceCaptureCard({
                 id={sourceEditErrorId}
                 role="alert"
                 tabIndex={-1}
-                className="text-sm text-danger outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-plate"
+                className="text-sm text-danger outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-plate"
               >
                 {sourceEditError}
               </p>

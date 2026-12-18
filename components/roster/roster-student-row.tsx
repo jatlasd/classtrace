@@ -59,7 +59,7 @@ export function RosterStudentRow({
         <Link
           href={routes.student(student.id)}
           aria-label={`Open ${student.displayName} timeline`}
-          className="-m-1.5 flex min-w-0 flex-1 basis-56 items-center gap-3 rounded-sm p-1.5 outline-none transition-colors hover:bg-well focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+          className="-m-1.5 flex min-w-0 flex-1 basis-56 items-center gap-3 rounded-sm p-1.5 outline-none transition-colors hover:bg-well focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
         >
           <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-fg font-display text-[0.7rem] font-semibold text-base">
             {studentInitials(student.displayName)}
