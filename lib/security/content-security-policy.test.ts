@@ -75,6 +75,27 @@ describe("buildContentSecurityPolicy", () => {
     expect(policy.split("; ")).toContain(
       "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://instance.clerk.accounts.dev https://challenges.cloudflare.com https://*.protect.clerk.com",
     );
+    expect(policy).not.toContain("https://*.clerk.accounts.dev");
+  });
+
+  it("allows only Clerk development hosts for keyless development without a configured key", () => {
+    const directives = buildContentSecurityPolicy({ isDevelopment: true }).split("; ");
+
+    expect(directives).toContain(
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.clerk.accounts.dev https://challenges.cloudflare.com https://*.protect.clerk.com",
+    );
+    expect(directives).toContain(
+      "connect-src 'self' https://*.clerk.accounts.dev https://*.protect.clerk.com:* https://clerk-telemetry.com",
+    );
+  });
+
+  it.each([
+    { clerkPublishableKey: undefined, isDevelopment: false },
+    { clerkPublishableKey: "", isDevelopment: false },
+    { clerkPublishableKey: "pk_test_placeholder", isDevelopment: true },
+    { clerkPublishableKey, isDevelopment: false },
+  ])("never uses the keyless development fallback otherwise (%o)", (options) => {
+    expect(buildContentSecurityPolicy(options)).not.toContain("clerk.accounts.dev");
   });
 });
 
