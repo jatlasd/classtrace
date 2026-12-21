@@ -1,12 +1,6 @@
 // @vitest-environment jsdom
 
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -113,10 +107,9 @@ describe("OperatorConsole", () => {
 
   it("clears the selected account and confirmations after filtering", async () => {
     selectAccount();
+    fireEvent.click(screen.getByRole("button", { name: "Demo workspace" }));
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Replace with demo workspace" })
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Replace with demo workspace" }));
     fireEvent.change(screen.getByLabelText("Type stacy@example.com to confirm"), {
       target: { value: "stacy@example.com" },
     });
@@ -128,9 +121,7 @@ describe("OperatorConsole", () => {
 
     expect(mocks.list).toHaveBeenCalledWith({ query: "Stacy", offset: 0 });
     await waitFor(() => {
-      expect(
-        screen.queryByRole("heading", { name: "Stacy Teacher" })
-      ).toBeNull();
+      expect(screen.queryByRole("heading", { name: "Stacy Teacher" })).toBeNull();
     });
 
     const refreshedAccount = screen.getByRole("button", {
@@ -138,31 +129,21 @@ describe("OperatorConsole", () => {
     }) as HTMLButtonElement;
     await waitFor(() => expect(refreshedAccount.disabled).toBe(false));
     fireEvent.click(refreshedAccount);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Replace with demo workspace" })
-    );
-    expect(
-      (screen.getByLabelText(
-        "Type stacy@example.com to confirm"
-      ) as HTMLInputElement).value
-    ).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Demo workspace" }));
+    fireEvent.click(screen.getByRole("button", { name: "Replace with demo workspace" }));
+    expect((screen.getByLabelText("Type stacy@example.com to confirm") as HTMLInputElement).value).toBe("");
   });
 
   it("requires email re-entry before replacing a non-empty workspace", async () => {
     selectAccount();
+    fireEvent.click(screen.getByRole("button", { name: "Demo workspace" }));
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Replace with demo workspace" })
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Replace with demo workspace" }));
     expect(
-      screen.getByText(
-        "Existing classes, students, evidence, and photos in this workspace will be replaced."
-      )
+      screen.getByText("Existing classes, students, evidence, and photos in this workspace will be replaced.")
     ).toBeTruthy();
     expect(
-      screen.getByText(
-        "Demo dataset: 3 classes · 14 students · 81 evidence records · 12 photos"
-      )
+      screen.getByText("Demo dataset: 3 classes · 14 students · 81 evidence records · 12 photos")
     ).toBeTruthy();
 
     const confirmButton = screen.getByRole("button", {
@@ -198,31 +179,25 @@ describe("OperatorConsole", () => {
       },
     };
     selectAccount(emptyAccount);
+    fireEvent.click(screen.getByRole("button", { name: "Demo workspace" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Seed demo workspace" }));
 
-    expect(
-      screen.queryByLabelText("Type stacy@example.com to confirm")
-    ).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Seed demo workspace" })
-    ).toBeTruthy();
+    expect(screen.queryByLabelText("Type stacy@example.com to confirm")).toBeNull();
+    expect(screen.getByRole("button", { name: "Seed demo workspace" })).toBeTruthy();
     expect(mocks.seedDemo).not.toHaveBeenCalled();
   });
 
   it("keeps database and Clerk deletion separately confirmed", async () => {
     selectAccount();
 
+    fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
     expect(screen.getByText("Delete ClassTrace data first.")).toBeTruthy();
-    const workspaceConfirmation = screen.getByLabelText(
-      "Type stacy@example.com to confirm deletion"
-    );
+    const workspaceConfirmation = screen.getByLabelText("Type stacy@example.com to confirm deletion");
     fireEvent.change(workspaceConfirmation, {
       target: { value: "stacy@example.com" },
     });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Delete ClassTrace data" })
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete ClassTrace data" }));
 
     expect(await screen.findByText("No ClassTrace data remains.")).toBeTruthy();
     expect(mocks.deleteWorkspace).toHaveBeenCalledWith({
@@ -230,17 +205,13 @@ describe("OperatorConsole", () => {
       confirmationEmail: "stacy@example.com",
     });
 
-    const clerkConfirmation = screen.getByLabelText(
-      "Type stacy@example.com to confirm deletion"
-    );
+    const clerkConfirmation = screen.getByLabelText("Type stacy@example.com to confirm deletion");
     fireEvent.change(clerkConfirmation, {
       target: { value: "stacy@example.com" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Delete Clerk user" }));
 
-    expect(
-      await screen.findByText("Clerk user deleted. Select another account when ready.")
-    ).toBeTruthy();
+    expect(await screen.findByText("Clerk user deleted. Select another account when ready.")).toBeTruthy();
   });
 
   it("shows a safe directory failure as an accessible alert", () => {
@@ -253,8 +224,6 @@ describe("OperatorConsole", () => {
       />
     );
 
-    expect(screen.getByRole("alert").textContent).toBe(
-      "The account directory is not available. Try again."
-    );
+    expect(screen.getByRole("alert").textContent).toBe("The account directory is not available. Try again.");
   });
 });

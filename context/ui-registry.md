@@ -453,11 +453,14 @@ Files: `components/auth/access-page.tsx`,
   or page clears the selected account and every typed confirmation. The console
   is direct-URL-only and must not adopt dashboard ornament or merge database and
   identity deletion.
-- Separately authorized operators see District operations. The selector shows
+- Accounts and Districts share navigation. Desktop places the searchable
+  directory beside the selected record. Phones show one view at a time with
+  a return control. Account overview, demo tools and deletion are separate.
+- Separately authorized operators see Districts. The directory shows
   active, archived and terminated districts. Exact email lookup, invitations,
   named teacher rows, active and retained counts, review and audit history
   stay together. Transfer and end-access prompts explain ownership. Export,
-  deletion and lifecycle actions require separate typed confirmations.
+  deletion and lifecycle actions each open a focused review with a typed confirmation.
   Changing the selection clears the review and confirmations.
 - District teachers see their district in the app shell. Settings explains the
   current workspace, district-directed actions and what happens on departure.

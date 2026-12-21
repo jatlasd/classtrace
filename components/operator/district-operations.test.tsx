@@ -63,36 +63,57 @@ beforeEach(async () => {
   mocks.details.mockResolvedValue({ success: true, details });
   mocks.review.mockResolvedValue({ success: true, review, details });
   render(<DistrictOperations districts={[first, { ...first, id: "two", name: "Second" }]} />);
-  await act(async () => fill("District", "one"));
-  await screen.findByText("Review district data");
+  await act(async () => click("First Active"));
+  await screen.findByText("Teachers");
 });
 afterEach(cleanup);
 
 describe("district operations", () => {
+  it("keeps filtering local and opens only the selected task", async () => {
+    fill("Search districts", "second");
+    expect(screen.queryByRole("button", { name: "First Active" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Second Active" })).toBeTruthy();
+    fill("Find a teacher", "missing");
+    expect(screen.getByText("No matching teachers.")).toBeTruthy();
+    expect(mocks.review).not.toHaveBeenCalled();
+    click("Data & status");
+    await act(async () => fireEvent.click(screen.getByText("Archive district")));
+    expect(screen.queryByText("Download district ZIP")).toBeNull();
+    fill("Type ARCHIVE First", "ARCHIVE First");
+    click("Teachers");
+    click("Data & status");
+    expect(screen.queryByLabelText("Type ARCHIVE First")).toBeNull();
+    expect(mocks.lifecycle).not.toHaveBeenCalled();
+  });
+
   it("requires a review and separate exact phrases, clearing both when the target changes", async () => {
     expect(screen.queryByText("Download district ZIP")).toBeNull();
-    click("Review district data");
+    click("Data & status");
+    await act(async () => fireEvent.click(screen.getByText("Export district data")));
     await screen.findByText("Download district ZIP");
-    fill("Change district status or data", "DELETE_DATA");
     const download = screen.getByText("Download district ZIP");
-    const remove = screen.getByText("Permanently delete data");
     expect(download.hasAttribute("disabled")).toBe(true);
     fill("Type EXPORT First", "EXPORT First");
-    fill("Type DELETE First", "DELETE first");
     expect(download.hasAttribute("disabled")).toBe(false);
     expect(download.closest("form")?.method).toBe("post");
     expect(download.closest("form")?.getAttribute("action")).toBe("/operator/districts/export");
+    click("All operations");
+    await act(async () => fireEvent.click(screen.getByText("Permanently delete data")));
+    const remove = screen.getByText("Permanently delete data");
+    fill("Type DELETE First", "DELETE first");
     expect(remove.hasAttribute("disabled")).toBe(true);
-    fill("District", "two");
-    expect(screen.queryByText("Permanently delete data")).toBeNull();
+    await act(async () => click("Second Active"));
+    expect(screen.queryByLabelText("Type DELETE First")).toBeNull();
     expect(screen.queryByText("Download district ZIP")).toBeNull();
   });
 
   it("submits only the reviewed target, then requires another review even on failure", async () => {
     mocks.remove.mockResolvedValue({ success: false, error: "Review again." });
-    click("Review district data");
+    click("Data & status");
+    await act(async () => fireEvent.click(screen.getByText("Export district data")));
     await screen.findByText("Download district ZIP");
-    fill("Change district status or data", "DELETE_DATA");
+    click("All operations");
+    await act(async () => fireEvent.click(screen.getByText("Permanently delete data")));
     fill("Type DELETE First", "DELETE First");
     click("Permanently delete data");
     expect((await screen.findByRole("alert")).textContent).toBe("Review again.");
@@ -101,13 +122,16 @@ describe("district operations", () => {
       previewId: "review",
       confirmation: "DELETE First",
     });
-    expect(screen.queryByText("Permanently delete data")).toBeNull();
+    expect(screen.queryByLabelText("Type DELETE First")).toBeNull();
   });
 
   it("clears the review when explicitly changing membership", async () => {
     mocks.link.mockResolvedValue({ success: true });
-    click("Review district data");
+    click("Data & status");
+    await act(async () => fireEvent.click(screen.getByText("Export district data")));
     await screen.findByText("Download district ZIP");
+    click("Teachers");
+    fireEvent.click(screen.getByText("Stacy · stacy@example.test"));
     fireEvent.click(screen.getByText("End assignment"));
     fill("Type First to end access for Stacy · stacy@example.test", "First");
     click("End teacher access");
@@ -132,6 +156,7 @@ describe("district operations", () => {
     const email = "jeff@example.test";
     mocks.lookup.mockResolvedValue({ success: true, teacher: { email, account } });
     mocks.link.mockResolvedValue({ success: true });
+    click("Add teacher");
     fill("Teacher email", email);
     await act(async () => click("Find teacher"));
     expect(mocks.lookup).toHaveBeenCalledWith(email);
@@ -151,6 +176,7 @@ describe("district operations", () => {
 
   it("supports direct transfer from the source roster", async () => {
     mocks.link.mockResolvedValue({ success: true });
+    fireEvent.click(screen.getByText("Stacy · stacy@example.test"));
     fireEvent.click(screen.getByText("Transfer to another district"));
     fill("Destination for Stacy · stacy@example.test", "two");
     fill("Type Second", "Second");
@@ -169,6 +195,7 @@ describe("district operations", () => {
   it("offers an invitation for a new account and discards it on email change", async () => {
     const email = "new@example.test";
     mocks.lookup.mockResolvedValue({ success: true, teacher: { email, account: null } });
+    click("Add teacher");
     fill("Teacher email", email);
     await act(async () => click("Find teacher"));
     expect(mocks.lookup).toHaveBeenCalledWith(email);
@@ -198,9 +225,8 @@ describe("district operations", () => {
         ],
       },
     });
-    click("Review district data");
-    await screen.findByText("Download district ZIP");
-    fill("Change district status or data", "TERMINATE");
+    click("Data & status");
+    await act(async () => fireEvent.click(screen.getByText("Terminate district")));
     fill("Type TERMINATE First", "DELETE First");
     expect(screen.getByText("Terminate district").hasAttribute("disabled")).toBe(true);
     fill("Type TERMINATE First", "TERMINATE First");
@@ -212,7 +238,7 @@ describe("district operations", () => {
     );
     expect(screen.queryByText("Find teacher")).toBeNull();
     expect(screen.queryByText("Review district data")).toBeNull();
-    click("View activity");
+
     await screen.findByText("Termination · succeeded");
   });
 });

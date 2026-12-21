@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { Building2, ChevronRight, Plus, ArrowLeft, RefreshCw } from "lucide-react";
+import { EmptyRecord, RecordNavigation } from "./record-navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
 import {
   cancelInvitationAction,
   changeMembershipAction,
@@ -33,6 +35,10 @@ const entry = "field mt-2";
 const date = (value: Date) => new Date(value).toLocaleDateString();
 
 export function DistrictOperations({ districts }: { districts: Awaited<ReturnType<typeof listDistricts>> }) {
+  const [query, search] = useState("");
+  const [creating, create] = useState(false);
+  const [section, show] = useState("Teachers");
+  const [task, choose] = useState<DistrictMutation | "EXPORT">("EXPORT");
   const [id, select] = useState("");
   const [details, setDetails] = useState<Details>();
   const [review, setReview] = useState<DistrictReview>();
@@ -41,6 +47,11 @@ export function DistrictOperations({ districts }: { districts: Awaited<ReturnTyp
   const [message, setMessage] = useState("");
   const [pending, start] = useTransition();
   const [version, setVersion] = useState(0);
+
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (version || creating) title.current?.focus({ preventScroll: true });
+  }, [version, creating]);
 
   function run(task: () => Promise<void>) {
     setMessage("");
@@ -56,12 +67,19 @@ export function DistrictOperations({ districts }: { districts: Awaited<ReturnTyp
   }
 
   async function load(districtId: string) {
+    show("Teachers");
     setDetails(undefined);
     setHistory(undefined);
     if (!districtId) return;
     const result = await districtDetailsAction(districtId);
     if (!result.success) return setError(result.error);
     setDetails(result.details);
+    if (result.details.terminatedAt) {
+      show("Activity");
+      const log = await districtHistoryAction(districtId);
+      if (log.success) setHistory(log.history);
+      else setError(log.error);
+    }
     setVersion((current) => current + 1);
   }
 
@@ -79,206 +97,365 @@ export function DistrictOperations({ districts }: { districts: Awaited<ReturnTyp
     });
 
   const current = details && { id, name: details.name };
+  const visible = districts.filter((item) => item.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const hasRecords = details?.members.some((member) => Object.values(member._count).some(Boolean));
+  const active = details?.members.filter((member) => !member.closedAt).length ?? 0;
+  function open(next: string, creating = false) {
+    select(next);
+    create(creating);
+    run(() => load(next));
+    if (!next && !creating) requestAnimationFrame(() => document.getElementById("district-search")?.focus());
+  }
+  function activity(before?: string) {
+    run(async () => {
+      const result = await districtHistoryAction(id, before);
+      if (!result.success) return setError(result.error);
+      setHistory({
+        ...result.history,
+        entries: [...(before && history ? history.entries : []), ...result.history.entries],
+      });
+    });
+  }
+  function preview(action: DistrictMutation | "EXPORT") {
+    choose(action);
+    run(async () => {
+      const result = await reviewDistrictAction(id);
+      if (!result.success) return setError(result.error);
+      setDetails(result.details);
+      setReview(result.review);
+      setHistory(undefined);
+    });
+  }
   return (
     <fieldset
       disabled={pending}
-      className="min-w-0 space-y-5 text-sm leading-relaxed [overflow-wrap:anywhere]"
+      className="grid min-w-0 items-start gap-8 text-sm leading-relaxed [overflow-wrap:anywhere] lg:grid-cols-[minmax(300px,34%)_minmax(0,1fr)] lg:gap-12"
     >
-      <details className="border-y border-line py-1">
-        <summary className={summary}>Create district</summary>
-        <NameForm
-          label="New district name"
-          submit="Create district"
-          onSubmit={(name) =>
-            run(async () => {
-              const result = await createDistrictAction(name);
-              if (!result.success) return setError(result.error);
-              select(result.district.id);
-              await load(result.district.id);
-              setMessage("District created. Add teachers below.");
-            })
-          }
+      <section className={id || creating ? "hidden lg:block" : ""}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="font-editorial text-4xl">Districts</h1>
+          <Button variant="solid" onClick={() => open("", true)}>
+            <Plus aria-hidden />
+            New district
+          </Button>
+        </div>
+        <input
+          type="search"
+          className="field mt-5"
+          id="district-search"
+          aria-label="Search districts"
+          placeholder="Search districts"
+          value={query}
+          onChange={(e) => search(e.target.value)}
         />
-      </details>
-      <div className="flex items-end gap-2">
-        <label className="label min-w-0 flex-1">
-          District
-          <select
-            className={entry}
-            value={id}
-            onChange={(event) => {
-              const next = event.target.value;
-              select(next);
-              run(() => load(next));
-            }}
-          >
-            <option value="">Choose a district</option>
-            {districts.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-                {item.terminatedAt ? " · Terminated" : item.archivedAt ? " · Archived" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-        {id && (
-          <Button variant="outline" onClick={() => run(() => load(id))}>
-            Refresh
+        <ul className="mt-4 max-h-[62dvh] divide-y divide-line overflow-y-auto border-y border-line">
+          {visible.map((item) => (
+            <li key={item.id}>
+              <button
+                className="focus-ring flex w-full cursor-pointer items-center gap-3 px-3 py-4 text-left hover:bg-live-soft aria-pressed:bg-well"
+                aria-pressed={item.id === id}
+                aria-label={
+                  item.name +
+                  " " +
+                  (item.terminatedAt ? "Terminated" : item.archivedAt ? "Archived" : "Active")
+                }
+                onClick={() => open(item.id)}
+              >
+                <Building2 aria-hidden className="size-5 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <strong className="block text-[16px] text-fg">{item.name}</strong>
+                  <span className="text-xs text-fg-2">
+                    {item.terminatedAt ? "Terminated" : item.archivedAt ? "Archived" : "Active"}
+                  </span>
+                </span>
+                <ChevronRight className="size-4 shrink-0" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+        {!visible.length && (
+          <p className="py-4">
+            {districts.length
+              ? "No matching districts."
+              : "Create your first district to start adding teachers."}
+          </p>
+        )}
+      </section>
+      <div className="min-w-0 space-y-4">
+        {(id || creating) && (
+          <Button className="lg:hidden" variant="outline" onClick={() => open("")}>
+            <ArrowLeft aria-hidden />
+            All districts
           </Button>
         )}
-      </div>
-      {error && (
-        <p role="alert" className="text-danger">
-          {error}
+        {error && (
+          <p className="border-l-2 border-danger bg-danger-soft p-3 text-danger" role="alert">
+            {error}
+          </p>
+        )}
+        <p role="status" className="bg-well p-3 empty:hidden">
+          {pending ? "Loading…" : message}
         </p>
-      )}
-      <p role="status" className="empty:hidden">
-        {pending ? "Processing request…" : message}
-      </p>
-      {details && current && (
-        <section key={version} className="space-y-5">
-          <header>
-            <p className="label text-fg-2">
-              {details.terminatedAt ? "Terminated" : details.archivedAt ? "Archived" : "Active"}
-            </p>
-            <h2 className="mt-1 font-display text-2xl font-semibold">{details.name}</h2>
-            {!details.terminatedAt && (
-              <details>
-                <summary className={summary}>Rename district</summary>
-                <NameForm
-                  label="Updated name"
-                  submit="Save name"
-                  onSubmit={(name) =>
-                    apply(() => renameDistrictAction(id, details.name, name), "District renamed.")
-                  }
-                />
-              </details>
-            )}
-          </header>
-          {details.terminatedAt ? (
-            <p>
-              Terminated on {date(details.terminatedAt)}. All district workspaces were removed. Only district
-              identity and audit history remain.
-            </p>
-          ) : (
-            <>
-              {details.archivedAt ? (
-                <p>
-                  Archived on {date(details.archivedAt)}. Teachers no longer have access. Retained records are
-                  available for export or deletion.
+        {creating ? (
+          <section>
+            <h2 ref={title} tabIndex={-1} className="font-display text-2xl font-semibold outline-none">
+              Create district
+            </h2>
+            <NameForm
+              label="New district name"
+              submit="Create district"
+              onSubmit={(name) =>
+                run(async () => {
+                  const result = await createDistrictAction(name);
+                  if (!result.success) return setError(result.error);
+                  search("");
+                  create(false);
+                  select(result.district.id);
+                  await load(result.district.id);
+                  setMessage("District created. Choose Add teacher to get started.");
+                })
+              }
+            />
+            <Button variant="link" onClick={() => open("")}>
+              Cancel
+            </Button>
+          </section>
+        ) : !id ? (
+          <EmptyRecord title="Select a district">
+            Choose a district to manage teachers, review records or see recent activity.
+          </EmptyRecord>
+        ) : details && current ? (
+          <section key={version} className="space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 ref={title} tabIndex={-1} className="font-display text-3xl font-semibold outline-none">
+                  {details.name}
+                </h2>
+                <p className="mt-1 text-fg-2">
+                  {details.terminatedAt
+                    ? "Terminated"
+                    : details.archivedAt
+                      ? "Archived"
+                      : active + " active " + (active === 1 ? "teacher" : "teachers")}
+                  {!details.terminatedAt && (
+                    <>
+                      {" "}
+                      · {details.members.length - active} retained · {details.invitations.length} invited
+                    </>
+                  )}
                 </p>
-              ) : (
+              </div>
+              <Button variant="outline" size="icon" aria-label="Refresh district" onClick={() => open(id)}>
+                <RefreshCw aria-hidden />
+              </Button>
+            </div>
+            {details.terminatedAt && (
+              <p>
+                Terminated on {date(details.terminatedAt)}. Only district identity and audit history remain.
+              </p>
+            )}
+            <RecordNavigation
+              items={
+                details.terminatedAt ? ["Activity"] : ["Teachers", "Data & status", "Activity", "Settings"]
+              }
+              current={section === "Add teacher" ? "Teachers" : section}
+              onChange={(next) => {
+                show(next);
+                setReview(undefined);
+                setError("");
+                setMessage("");
+                if (next === "Activity") activity();
+              }}
+            />
+            {section === "Settings" && !details.terminatedAt && (
+              <NameForm
+                label="Updated district name"
+                submit="Rename district"
+                onSubmit={(name) =>
+                  apply(() => renameDistrictAction(id, details.name, name), "District renamed.")
+                }
+              />
+            )}
+            {section === "Add teacher" && !details.terminatedAt && !details.archivedAt && (
+              <div className="space-y-3">
+                <Button variant="link" onClick={() => show("Teachers")}>
+                  <ArrowLeft aria-hidden />
+                  Back to teachers
+                </Button>
                 <TeacherAssignment district={current} apply={apply} />
-              )}
-              {details.invitations.length > 0 && (
-                <section>
-                  <h3 className={heading}>Pending invitations</h3>
-                  <ul className="divide-y divide-line">
-                    {details.invitations.map((invite) => (
-                      <li key={invite.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                        <span>
-                          {invite.email} · Expires {date(invite.expiresAt)}
-                        </span>
-                        <Button
-                          variant="outline"
-                          onClick={() =>
-                            apply(() => cancelInvitationAction(id, invite.id), "Invitation canceled.")
-                          }
+              </div>
+            )}
+            {section === "Teachers" && !details.terminatedAt && (
+              <>
+                {details.archivedAt && (
+                  <p>Archived on {date(details.archivedAt)}. Teachers no longer have access.</p>
+                )}
+                {details.invitations.length > 0 && (
+                  <section>
+                    <h3 className={heading}>Pending invitations</h3>
+                    <ul className="divide-y divide-line">
+                      {details.invitations.map((invite) => (
+                        <li
+                          key={invite.id}
+                          className="flex flex-wrap items-center justify-between gap-2 py-2"
                         >
-                          Cancel invitation
-                        </Button>
+                          <span>
+                            {invite.email} · Expires {date(invite.expiresAt)}
+                          </span>
+                          <Button
+                            variant="outline"
+                            onClick={() =>
+                              apply(() => cancelInvitationAction(id, invite.id), "Invitation canceled.")
+                            }
+                          >
+                            Cancel invitation
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+                <MemberList
+                  onAdd={
+                    details.archivedAt
+                      ? undefined
+                      : () => {
+                          setMessage("");
+                          setError("");
+                          show("Add teacher");
+                        }
+                  }
+                  destinations={districts.filter(
+                    (item) => item.id !== id && !item.archivedAt && !item.terminatedAt
+                  )}
+                  district={current}
+                  members={details.members}
+                  apply={apply}
+                />
+              </>
+            )}
+            {section === "Data & status" &&
+              !details.terminatedAt &&
+              (review ? (
+                <>
+                  <Button variant="link" onClick={() => setReview(undefined)}>
+                    <ArrowLeft aria-hidden />
+                    All operations
+                  </Button>
+                  <ReviewedOperations key={review.previewId} review={review} action={task} apply={apply} />
+                  <details>
+                    <summary className={summary}>Included workspaces ({details.members.length})</summary>
+                    <ul>
+                      {details.members.map((member) => (
+                        <li className="border-t border-line py-2" key={member.id}>
+                          {member.label} · {member.closedAt ? "Retained" : "Active"} ·{" "}
+                          {member._count.rosterStudents} students
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                </>
+              ) : (
+                <section>
+                  <p className="mb-3 text-fg-2">
+                    Verify the district’s request and your authority. Each operation starts with a review of
+                    active and retained workspaces.
+                  </p>
+                  {!hasRecords && (
+                    <p className="mb-3 text-sm font-semibold">
+                      {details.members.length
+                        ? "There are no saved records to delete."
+                        : "There are no workspaces to export or records to delete."}
+                    </p>
+                  )}
+                  <ul className="divide-y divide-line">
+                    {(
+                      [
+                        "EXPORT",
+                        details.archivedAt ? "RESTORE" : "ARCHIVE",
+                        "DELETE_DATA",
+                        "TERMINATE",
+                      ] as const
+                    ).map((action) => (
+                      <li key={action}>
+                        <button
+                          disabled={
+                            (action === "EXPORT" && !details.members.length) ||
+                            (action === "DELETE_DATA" && !hasRecords)
+                          }
+                          className="focus-ring flex w-full cursor-pointer items-center justify-between gap-3 py-4 text-left hover:bg-live-soft disabled:cursor-default disabled:opacity-60"
+                          onClick={() => preview(action)}
+                        >
+                          <span>
+                            <strong
+                              className={
+                                action === "TERMINATE" || action === "DELETE_DATA" ? "text-danger" : ""
+                              }
+                            >
+                              {action === "EXPORT" ? "Export district data" : operations[action][1]}
+                            </strong>
+                            <span className="mt-1 block text-fg-2">
+                              {action === "EXPORT"
+                                ? "Download all saved records and photos in one ZIP."
+                                : operations[action][3]}
+                            </span>
+                          </span>
+                          <ChevronRight className="size-5 shrink-0" aria-hidden />
+                        </button>
                       </li>
                     ))}
                   </ul>
                 </section>
-              )}
-              <MemberList
-                destinations={districts.filter(
-                  (item) => item.id !== id && !item.archivedAt && !item.terminatedAt
-                )}
-                district={current}
-                members={details.members}
-                apply={apply}
-              />
-              <div className="space-y-3 border-t border-line pt-5">
-                <h3 className={heading}>Data and district status</h3>
-                <p>
-                  Review all active and retained workspaces before export, deletion or a change of status.
-                </p>
-                <Button
-                  variant="solid"
-                  onClick={() =>
-                    run(async () => {
-                      const result = await reviewDistrictAction(id);
-                      if (!result.success) return setError(result.error);
-                      setDetails(result.details);
-                      setReview(result.review);
-                      setHistory(undefined);
-                    })
-                  }
-                >
-                  Review district data
-                </Button>
-              </div>
-              {review && (
-                <ReviewedOperations
-                  key={review.previewId}
-                  review={review}
-                  archived={!!details.archivedAt}
-                  apply={apply}
-                />
-              )}
-            </>
-          )}
-          <section className="space-y-3 border-t border-line pt-5">
-            <h3 className={heading}>Audit history</h3>
-            <Button
-              variant="outline"
-              onClick={() =>
-                run(async () => {
-                  const result = await districtHistoryAction(id, history?.next);
-                  if (!result.success) return setError(result.error);
-                  setHistory({
-                    ...result.history,
-                    entries: [...(history?.next ? history.entries : []), ...result.history.entries],
-                  });
-                })
-              }
-            >
-              {history?.next ? "Show older activity" : history ? "Refresh activity" : "View activity"}
-            </Button>
-            {history && (
-              <ol className="divide-y divide-line">
-                {history.entries.map((row) => (
-                  <li key={row.id} className="space-y-1 py-3">
-                    <strong>
-                      {actionLabels[row.action]} · {row.outcome.toLowerCase()}
-                    </strong>
-                    <p>
-                      {new Date(row.createdAt).toLocaleString()} · {row.operator}
-                    </p>
-                    {row.districtName && row.districtName !== details.name && (
-                      <p>District at the time · {row.districtName}</p>
-                    )}
-                    {row.teacher && <p>Teacher · {row.teacher}</p>}
-                    {row.workspaceCount > 0 && (
-                      <p className="text-fg-2">
-                        {row.workspaceCount} workspace(s)
-                        {!row.teacher && (
-                          <>
-                            {" "}
-                            · <Counts counts={row} />
-                          </>
+              ))}
+            {section === "Activity" && (
+              <section>
+                {history && (
+                  <ol className="divide-y divide-line">
+                    {history.entries.map((row) => (
+                      <li key={row.id} className="space-y-1 py-3">
+                        <strong>
+                          {actionLabels[row.action]} · {row.outcome.toLowerCase()}
+                        </strong>
+                        <p>
+                          {new Date(row.createdAt).toLocaleString()} · {row.operator}
+                        </p>
+                        {row.districtName && row.districtName !== details.name && (
+                          <p>District at the time · {row.districtName}</p>
                         )}
-                      </p>
-                    )}
-                  </li>
-                ))}
-              </ol>
+                        {row.teacher && <p>Teacher · {row.teacher}</p>}
+                        {row.workspaceCount > 0 && (
+                          <p className="text-fg-2">
+                            {row.workspaceCount} {row.workspaceCount === 1 ? "workspace" : "workspaces"}
+                            {!row.teacher && (
+                              <>
+                                {" "}
+                                · <Counts counts={row} />
+                              </>
+                            )}
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+
+                {history?.next && (
+                  <Button variant="outline" onClick={() => activity(history.next)}>
+                    Show older activity
+                  </Button>
+                )}
+                {history && !history.entries.length && <p>No activity recorded.</p>}
+              </section>
             )}
           </section>
-        </section>
-      )}
+        ) : (
+          error && (
+            <Button variant="outline" onClick={() => open(id)}>
+              Retry
+            </Button>
+          )
+        )}
+      </div>
     </fieldset>
   );
 }
@@ -375,10 +552,7 @@ function TeacherAssignment({ district, apply }: { district: District; apply: App
   return (
     <section className="space-y-3">
       <h3 className={heading}>Add or transfer a teacher</h3>
-      <p>
-        Choose the destination district above. Use the teacher’s primary email to find their account or invite
-        a new teacher.
-      </p>
+      <p>Use a primary email to find an existing account or send an invitation to join {district.name}.</p>
       <form
         className="flex flex-wrap items-end gap-2"
         onSubmit={(event) => {
@@ -475,6 +649,7 @@ function TeacherAssignment({ district, apply }: { district: District; apply: App
 }
 
 function MemberList({
+  onAdd,
   district,
   members,
   apply,
@@ -483,56 +658,103 @@ function MemberList({
   district: District;
   destinations: District[];
   members: Details["members"];
+  onAdd?: () => void;
   apply: Apply;
 }) {
-  const active = members.filter((row) => !row.closedAt).length;
+  const [filter, setFilter] = useState("");
+  const [expanded, expand] = useState("");
+  const matching = members.filter((row) => row.label.toLowerCase().includes(filter.trim().toLowerCase()));
   return (
     <section className="space-y-2">
-      <h3 className={heading}>
-        Workspaces · {active} active · {members.length - active} retained
-      </h3>
-      {!members.length && <p>No district workspaces yet.</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        {members.length > 0 && (
+          <input
+            className="field min-w-0 flex-1 basis-40"
+            aria-label="Find a teacher"
+            type="search"
+            placeholder="Find a teacher"
+            value={filter}
+            onChange={(e) => {
+              setFilter(e.target.value);
+              expand("");
+            }}
+          />
+        )}
+        {onAdd && (
+          <Button variant="solid" onClick={onAdd}>
+            <Plus aria-hidden />
+            Add teacher
+          </Button>
+        )}
+      </div>
+      {!matching.length && (
+        <p className="py-4">{members.length ? "No matching teachers." : "No district workspaces yet."}</p>
+      )}
       <ul className="divide-y divide-line">
-        {members.map((member) => (
-          <li key={member.id} className="py-3">
-            <strong>{member.label}</strong>
-            <p>
-              {member.closedAt ? "Retained" : "Active"} · {date(member.createdAt)} –{" "}
-              {member.closedAt ? date(member.closedAt) : "present"}
-            </p>
-            <p className="text-fg-2">
-              {member._count.classGroups} classes · {member._count.rosterStudents} students ·{" "}
-              {member._count.evidenceRecords} evidence records · {member._count.evidencePhotos} photos
-            </p>
-            {!member.closedAt && member.email && destinations.length > 0 && (
-              <DirectTransfer district={district} destinations={destinations} member={member} apply={apply} />
-            )}
-            {!member.closedAt && (
-              <details>
-                <summary className={summary}>End assignment</summary>
-                <p className="mb-3">
-                  The teacher returns to an independent workspace. This district keeps all records.
-                </p>
-                <Confirmation
-                  phrase={district.name}
-                  subject={member.label}
-                  destructive
-                  submit="End teacher access"
-                  onSubmit={(confirmation) =>
-                    apply(
-                      () =>
-                        changeMembershipAction({
-                          source: district,
-                          destination: null,
-                          workspaceId: member.id,
-                          targetClerkUserId: member.targetClerkUserId,
-                          confirmation,
-                        }),
-                      "Assignment ended. Records retained."
-                    )
-                  }
+        {matching.map((member) => (
+          <li key={member.id}>
+            <button
+              aria-expanded={expanded === member.id}
+              className="focus-ring flex w-full cursor-pointer items-center justify-between gap-3 py-4 text-left hover:bg-live-soft"
+              onClick={() => expand(expanded === member.id ? "" : member.id)}
+            >
+              <span>
+                <strong className="block">{member.label}</strong>
+                <span className="text-fg-2">
+                  {member._count.classGroups} classes · {member._count.rosterStudents} students ·{" "}
+                  {member._count.evidenceRecords} evidence records · {member._count.evidencePhotos} photos
+                </span>
+              </span>
+              <span className="flex shrink-0 items-center gap-1 text-xs font-semibold">
+                {member.closedAt ? "Retained" : "Active"}
+                <ChevronRight
+                  aria-hidden
+                  className={expanded === member.id ? "size-4 rotate-90" : "size-4"}
                 />
-              </details>
+              </span>
+            </button>
+            {expanded === member.id && (
+              <div className="bg-live-soft p-4">
+                <p>
+                  Assigned {date(member.createdAt)}
+                  {member.closedAt && " · Ended " + date(member.closedAt)}
+                </p>
+                {!member.closedAt && member.email && destinations.length > 0 && (
+                  <DirectTransfer
+                    district={district}
+                    destinations={destinations}
+                    member={member}
+                    apply={apply}
+                  />
+                )}
+                {!member.closedAt && (
+                  <details>
+                    <summary className={summary}>End assignment</summary>
+                    <p className="mb-3">
+                      The teacher returns to an independent workspace. This district keeps all records.
+                    </p>
+                    <Confirmation
+                      phrase={district.name}
+                      subject={member.label}
+                      destructive
+                      submit="End teacher access"
+                      onSubmit={(confirmation) =>
+                        apply(
+                          () =>
+                            changeMembershipAction({
+                              source: district,
+                              destination: null,
+                              workspaceId: member.id,
+                              targetClerkUserId: member.targetClerkUserId,
+                              confirmation,
+                            }),
+                          "Assignment ended. Records retained."
+                        )
+                      }
+                    />
+                  </details>
+                )}
+              </div>
             )}
           </li>
         ))}
@@ -608,40 +830,43 @@ function Counts({ counts }: { counts: DistrictReview["counts"] }) {
   );
 }
 
+const operations = {
+  DELETE_DATA: [
+    "DELETE",
+    "Permanently delete data",
+    "Erase classes, students, evidence and photos in all listed workspaces. Teacher access, assignments and pending invitations continue.",
+    "Erase saved records and keep assignments in place.",
+  ],
+  ARCHIVE: [
+    "ARCHIVE",
+    "Archive district",
+    "End teacher access and cancel pending invitations. Teachers return to independent workspaces. District records remain available for export and deletion.",
+    "End access and keep the records. You can reopen the district later.",
+  ],
+  RESTORE: [
+    "RESTORE",
+    "Restore district",
+    "Allow new assignments again. Former teachers will not regain access to retained records.",
+    "Reopen the district for new assignments.",
+  ],
+  TERMINATE: [
+    "TERMINATE",
+    "Terminate district",
+    "End all assignments, cancel invitations and permanently erase all active and retained district workspaces, classes, students, evidence and photos. Current teachers return to independent workspaces. Only district identity and audit history remain.",
+    "End access and permanently erase all district workspaces.",
+  ],
+};
 function ReviewedOperations({
   review,
-  archived,
+  action,
   apply,
 }: {
   review: DistrictReview;
-  archived: boolean;
+  action: DistrictMutation | "EXPORT";
   apply: Apply;
 }) {
   const [exportText, setExportText] = useState("");
-  const [action, choose] = useState<DistrictMutation | "">("");
   const { counts, workspaceIds, name } = review;
-  const operations = {
-    DELETE_DATA: [
-      "DELETE",
-      "Permanently delete data",
-      "Erase classes, students, evidence and photos in all listed workspaces. Teacher access, assignments and pending invitations continue.",
-    ],
-    ARCHIVE: [
-      "ARCHIVE",
-      "Archive district",
-      "End teacher access and cancel pending invitations. Teachers return to independent workspaces. District records remain available for export and deletion.",
-    ],
-    RESTORE: [
-      "RESTORE",
-      "Restore district",
-      "Allow new assignments again. Former teachers will not regain access to retained records.",
-    ],
-    TERMINATE: [
-      "TERMINATE",
-      "Terminate district",
-      "End all assignments, cancel invitations and permanently erase all active and retained district workspaces, classes, students, evidence and photos. Current teachers return to independent workspaces. Only district identity and audit history remain.",
-    ],
-  };
   return (
     <div className="space-y-4">
       <p className="bg-well p-4">
@@ -654,7 +879,7 @@ function ReviewedOperations({
         <br />
         Includes archived classes and students. Review valid for 10 minutes or until data changes.
       </p>
-      {workspaceIds.length > 0 && (
+      {action === "EXPORT" && (
         <form method="post" action={routes.districtExport} className="space-y-3">
           <h3 className={heading}>Export district data</h3>
           <p>
@@ -679,27 +904,11 @@ function ReviewedOperations({
           </Button>
         </form>
       )}
-      <label className="label block border-t border-line pt-4">
-        Change district status or data
-        <select
-          className={entry}
-          value={action}
-          onChange={(event) => choose(event.target.value as DistrictMutation)}
-        >
-          <option value="">Choose an operation</option>
-          {archived ? (
-            <option value="RESTORE">Restore district</option>
-          ) : (
-            <option value="ARCHIVE">Archive district</option>
-          )}
-          {Object.values(counts).some(Boolean) && (
-            <option value="DELETE_DATA">Delete data and keep access</option>
-          )}
-          <option value="TERMINATE">Terminate and erase district</option>
-        </select>
-      </label>
-      {action && (
+      {action !== "EXPORT" && (
         <div className="space-y-3">
+          <h3 className={heading}>
+            {action === "DELETE_DATA" ? "Delete all saved records?" : operations[action][1] + "?"}
+          </h3>
           <p>{operations[action][2]} Teacher sign-ins and other workspaces are unaffected.</p>
           {(action === "DELETE_DATA" || action === "TERMINATE") && (
             <p className="font-semibold text-danger">This cannot be undone.</p>
