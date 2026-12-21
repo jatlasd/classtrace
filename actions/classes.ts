@@ -15,6 +15,7 @@ import { captureOperationalError } from "@/lib/monitoring/capture-operational-er
 import { routes } from "@/lib/routes";
 
 export type CreateClassGroupActionInput = {
+  expectedWorkspace: string;
   name: string;
 };
 
@@ -44,6 +45,9 @@ export async function createClassGroup(
 ): Promise<CreateClassGroupActionResult> {
   try {
     const workspace = await getCurrentWorkspace();
+    if (input.expectedWorkspace !== workspace.workspaceId) {
+      return { success: false, error: "Your workspace changed. Reload before creating a class." };
+    }
     const result = await createClassGroupForWorkspace({
       workspaceId: workspace.workspaceId,
       name: input.name,

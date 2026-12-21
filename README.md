@@ -73,6 +73,12 @@ Open [http://localhost:3000](http://localhost:3000).
 
 The default `onboarding@resend.dev` sender can deliver only to the email associated with the Resend account. The feedback form uses the teacher's contact email as `reply-to`; it never replaces the configured sender or recipient.
 
+District operations are disabled by default. After applying migrations, only
+Clerk IDs explicitly present in both operator allowlists in `.env.example`
+can use `/operator/districts`. Set `CLASSTRACE_APP_ORIGIN` to the trusted HTTPS
+site origin for new teacher invitation emails. See the [operator procedure](context/architecture.md#district-operations)
+before assigning teachers, exporting records or ending a district.
+
 ## Commands
 
 | Command | Purpose |

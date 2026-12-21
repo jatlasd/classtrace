@@ -1,6 +1,8 @@
 import "server-only";
 
-import { auth } from "@clerk/nextjs/server";
+import { activeWorkspaceSelect } from "@/lib/operator/district-membership";
+import { claimInvitation } from "@/lib/operator/district-teachers";
+import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { hasAcceptedCurrentBetaAgreement } from "@/lib/beta-agreement/beta-agreement";
 import { prisma } from "@/lib/db/prisma";
@@ -22,7 +24,10 @@ export type CurrentWorkspace = {
   teacherProfileId: string;
   workspaceId: string;
   workspaceCreatedAt: Date;
+  districtName?: string;
 };
+
+const MAX_PROVISIONING_ATTEMPTS = 3;
 
 type UniqueConstraintError = {
   code: "P2002";
@@ -52,18 +57,20 @@ async function provisionCurrentWorkspace(
     select: { id: true },
   });
 
-  const workspace = await prisma.workspace.upsert({
-    where: { teacherProfileId: teacherProfile.id },
-    update: {},
-    create: { teacherProfileId: teacherProfile.id },
-    select: { id: true, createdAt: true },
-  });
+  const workspace = await prisma.workspace.findFirst({
+    where: { teacherProfileId: teacherProfile.id, closedAt: null },
+    select: activeWorkspaceSelect,
+  }) ?? await claimInvitation(teacherProfile.id, clerkUserId, await currentUser())
+    ?? await prisma.workspace.create({
+      data: { teacherProfileId: teacherProfile.id }, select: activeWorkspaceSelect,
+    });
 
   return {
     clerkUserId,
     teacherProfileId: teacherProfile.id,
     workspaceId: workspace.id,
     workspaceCreatedAt: workspace.createdAt,
+    districtName: workspace.district?.name,
   };
 }
 
@@ -77,14 +84,16 @@ export async function getProvisionedCurrentWorkspace(): Promise<CurrentWorkspace
     );
   }
 
-  try {
-    return await provisionCurrentWorkspace(userId);
-  } catch (error) {
-    if (!isUniqueConstraintError(error)) {
-      throw error;
+  // Concurrent first-use requests can collide once on the teacher profile and
+  // once on the workspace; each collision means the other row is committed.
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await provisionCurrentWorkspace(userId);
+    } catch (error) {
+      if (!isUniqueConstraintError(error) || attempt === MAX_PROVISIONING_ATTEMPTS) {
+        throw error;
+      }
     }
-
-    return provisionCurrentWorkspace(userId);
   }
 }
 

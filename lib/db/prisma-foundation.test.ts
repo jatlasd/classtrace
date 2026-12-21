@@ -226,7 +226,24 @@ describe("Prisma database foundation", () => {
     expect(migration).not.toMatch(/UPDATE\s+"(RosterStudent|EvidenceRecord)"/i);
   });
   it("does not add out-of-scope V1 models", () => {
-    expect(schema).not.toMatch(/\b(model|enum)\s+(Organization|District|Admin|Membership|File|Attachment|Ai|AI|Embedding|Billing|Subscription|Sis|SIS)\b/);
+    expect(schema).not.toMatch(/\b(model|enum)\s+(Organization|Admin|Membership|File|Attachment|Ai|AI|Embedding|Billing|Subscription|Sis|SIS)\b/);
+  });
+
+  it("allows one optional district association and standalone governance audits only", () => {
+    expect(getPrismaModelFields("District")).toEqual([
+      "id String", "name String", "nameKey String", "createdAt DateTime", "archivedAt DateTime?",
+      "terminatedAt DateTime?", "revision Int", "workspaces Workspace[]", "invitations DistrictInvitation[]",
+    ]);
+    expect(getPrismaModelFields("Workspace")).toContain("districtId String?");
+    expect(getPrismaModelFields("DistrictActionAudit")).toEqual([
+      "id String", "operatorClerkUserId String", "districtId String", "districtName String?", "targetClerkUserId String?", "action DistrictAction",
+      "outcome OperatorAuditOutcome", "workspaceIds String[]", "scopeDigest String?",
+      "deletionPreviewId String?", "classGroupCount Int", "rosterStudentCount Int",
+      "evidenceRecordCount Int", "evidencePhotoCount Int", "createdAt DateTime", "completedAt DateTime?",
+    ]);
+    const migration = readFileSync(join(projectRoot, "prisma/migrations/20261221000000_district_governance/migration.sql"), "utf8");
+    expect(migration).toContain('REFERENCES "District"("id") ON DELETE RESTRICT');
+    expect(migration).not.toMatch(/UPDATE\s+"Workspace"|INSERT INTO|ALTER TABLE "DistrictActionAudit"/);
   });
 
   it("defines the approved standalone operator audit without student data", () => {

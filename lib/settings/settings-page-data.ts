@@ -66,6 +66,7 @@ export type SettingsPageData = {
   replyEmail: string;
   teacherDisplayName: string;
   workspaceName: string;
+  districtName?: string;
 };
 
 const settingsPageDatabase: SettingsPageDatabase = {
@@ -144,6 +145,7 @@ export async function getSettingsPageData(
     replyEmail: getReplyEmail(user),
     teacherDisplayName:
       normalizedText(teacherProfile?.displayName) || "Teacher",
+    districtName: workspace.districtName,
     workspaceName:
       normalizedText(personalWorkspace?.name) || "Personal workspace",
   };

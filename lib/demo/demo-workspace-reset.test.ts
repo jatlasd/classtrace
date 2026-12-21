@@ -35,7 +35,8 @@ function buildProfile(input?: {
   return {
     betaAgreementAcceptances:
       input?.accepted === false ? [] : [{ teacherProfileId: "teacher_target" }],
-    workspace: {
+    _count: { workspaces: 0 },
+    workspaces: [{
       id: input?.workspaceId ?? "workspace_target",
       _count: {
         classGroups: 0,
@@ -44,7 +45,7 @@ function buildProfile(input?: {
         evidencePhotos: 0,
         ...input?.existingCounts,
       },
-    },
+    }],
   };
 }
 

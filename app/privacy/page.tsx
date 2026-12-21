@@ -32,7 +32,7 @@ export default async function PrivacyPage() {
       title="Privacy, in plain language"
       description="ClassTrace is a small teacher-first beta. This page describes what the product handles today, what it deliberately does not collect, and where its privacy limits still are."
       sections={sections}
-      lastUpdated="October 7, 2026"
+      lastUpdated="December 21, 2026"
     >
       <PublicInfoSection id="short-version" title="The short version">
         <ul>
@@ -45,8 +45,12 @@ export default async function PrivacyPage() {
             details, and at most one photo.
           </li>
           <li>
-            Your workspace belongs to your account. No school, district, or
-            other teacher can see it.
+            Settings shows whether you work independently or in a district.
+            A district assignment starts in a separate workspace. District staff
+            cannot open it. A designated ClassTrace operator can export or delete
+            saved records at that district’s direction. When an assignment ends,
+            you lose access and the records stay with that district. They do not
+            move to your next workspace.
           </li>
           <li>
             No advertising, analytics, session replay, or generative AI.
@@ -77,7 +81,7 @@ export default async function PrivacyPage() {
             account information from Clerk, including your account identifier,
             name, email address, and sign-in session;
           </li>
-          <li>your teacher profile and personal workspace name;</li>
+          <li>your teacher profile, workspace name, district assignment and any pending invitation email and expiry date;</li>
           <li>
             classes and roster entries you create, including student display
             names, mention handles, and optional school-local IDs;
@@ -162,8 +166,13 @@ export default async function PrivacyPage() {
         title="Retention and deletion"
       >
         <p>
-          ClassTrace keeps saved workspace data until you permanently delete
-          individual records or request deletion of the account. Deleting an
+          You can permanently delete individual records or request account
+          deletion. District data deletion clears classes, students, evidence
+          and photos, including archived records and former assignments.
+          District termination also removes district workspaces and cancels
+          pending assignments. Teacher sign-ins and independent workspaces
+          remain separate. Active or retained district workspaces prevent
+          full account deletion until their disposition is resolved. Deleting an
           evidence record also deletes its photo. Archived data
           remains stored until it is permanently deleted. The beta does not yet
           publish a separate inactivity-based retention schedule.
@@ -173,8 +182,9 @@ export default async function PrivacyPage() {
           profile, workspace, classes, roster students, evidence records, and
           evidence photos,
           followed separately by the Clerk sign-in account. A narrow operator
-          audit can remain after deletion. It records account identifiers,
-          aggregate item counts, action outcome, and timestamps. It does not
+          audit can remain after deletion. It records account, workspace and
+          district identifiers and names, aggregate counts, review fingerprints, action
+          outcomes and timestamps. It does not
           record student names, evidence content, or raw notes. Copies may also remain in
           provider backups until those backups expire; the beta backup-retention
           process is still being finalized.

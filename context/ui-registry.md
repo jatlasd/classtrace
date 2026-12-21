@@ -424,6 +424,9 @@ Files: `app/app/settings/page.tsx`,
 - Attached error references appear in a read-only Well.
 - Account details and resources use ruled rows. Sign out explains temporary
   draft cleanup and reports failures.
+- Export workspace sits between Account and Resources. A native POST button
+  downloads the ZIP after a visible privacy warning. Preparation errors return
+  to this section with a retry message.
 
 ## Acknowledgement, recovery, and operator surfaces
 
@@ -450,6 +453,15 @@ Files: `components/auth/access-page.tsx`,
   or page clears the selected account and every typed confirmation. The console
   is direct-URL-only and must not adopt dashboard ornament or merge database and
   identity deletion.
+- Separately authorized operators see District operations. The selector shows
+  active, archived and terminated districts. Exact email lookup, invitations,
+  named teacher rows, active and retained counts, review and audit history
+  stay together. Transfer and end-access prompts explain ownership. Export,
+  deletion and lifecycle actions require separate typed confirmations.
+  Changing the selection clears the review and confirmations.
+- District teachers see their district in the app shell. Settings explains the
+  current workspace, district-directed actions and what happens on departure.
+  Independent teachers retain the ordinary shell and see their status in Settings.
 
 ## Public information pages
 

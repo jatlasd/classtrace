@@ -1,3 +1,6 @@
+// @vitest-environment jsdom
+
+import { fireEvent, render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
@@ -30,7 +33,7 @@ vi.mock("@/components/settings/settings-sign-out-action", () => ({
 
 import SettingsPage from "@/app/app/settings/page";
 
-describe("SettingsPage error reference", () => {
+describe("SettingsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getSettingsPageData.mockResolvedValue({
@@ -40,6 +43,15 @@ describe("SettingsPage error reference", () => {
       teacherDisplayName: "Stacy",
       workspaceName: "Stacy's workspace",
     });
+  });
+
+  it("explains which records belong to the current district and what happens on departure", async () => {
+    mocks.getSettingsPageData.mockResolvedValueOnce({ districtName: "First", workspaceName: "Personal workspace" });
+    const html = renderToStaticMarkup(await SettingsPage({ searchParams: Promise.resolve({}) }));
+    expect(html).toContain("First");
+    expect(html).toContain("records stay with the district");
+    expect(html).not.toContain("Personal workspace");
+    expect(renderToStaticMarkup(await SettingsPage({ searchParams: Promise.resolve({}) }))).toContain("excluded from district exports");
   });
 
   it("passes one valid reference to the feedback form", async () => {
@@ -82,5 +94,25 @@ describe("SettingsPage error reference", () => {
     expect(markup).toContain('href="/terms"');
     expect(markup).toContain('href="/support"');
     expect(markup).toContain('href="/data-deletion"');
+  });
+
+  it("submits a native download with no tenant input and provides an accessible retry", async () => {
+    const { unmount } = render(await SettingsPage({
+      searchParams: Promise.resolve({ exportError: "1" }),
+    }));
+    expect(screen.getByRole("link", { name: "Export" }).getAttribute("href")).toBe("#export");
+    expect(screen.getByRole("alert").textContent).toContain("try again");
+    const button = screen.getByRole("button", { name: "Download workspace ZIP" });
+    const description = document.getElementById(button.getAttribute("aria-describedby")!);
+    expect(description?.textContent).toContain("unencrypted");
+    const form = button.closest("form")!;
+    expect(form.method).toBe("post");
+    expect(form.getAttribute("action")).toBe("/app/settings/export");
+    expect([...new FormData(form)]).toEqual([]);
+    const submit = vi.fn((event: Event) => event.preventDefault());
+    form.addEventListener("submit", submit);
+    fireEvent.click(button);
+    expect(submit).toHaveBeenCalledOnce();
+    unmount();
   });
 });

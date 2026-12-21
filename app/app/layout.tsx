@@ -29,7 +29,7 @@ export default async function AppLayout({
 
   return (
     <ClassTraceClerkProvider>
-      <StudentQuickJumpProvider students={quickJumpStudents}>
+      <StudentQuickJumpProvider key={workspace.workspaceId} students={quickJumpStudents}>
         <div className="authenticated-app flex min-h-dvh flex-col bg-base">
           <a
             href="#main-content"
@@ -44,6 +44,11 @@ export default async function AppLayout({
               tabIndex={-1}
               className="min-w-0 flex-1 outline-none"
             >
+              {workspace.districtName && (
+                <p className="border-b border-line bg-well px-4 py-2 text-center text-sm [overflow-wrap:anywhere]">
+                  District workspace · <strong>{workspace.districtName}</strong>
+                </p>
+              )}
               {children}
             </main>
             <SiteFooter />

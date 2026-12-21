@@ -606,6 +606,7 @@ export function EvidenceFeed({
     reviewedPhoto?: PhotoDraft
   ): Promise<SaveValidatedEvidenceActionResult> {
     const formData = new FormData();
+    formData.set("expectedWorkspace", workspaceId);
     formData.set("evidence", JSON.stringify(saveInput));
     if (reviewedPhoto) {
       formData.set("photo", reviewedPhoto.blob);

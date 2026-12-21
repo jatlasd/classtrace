@@ -8,7 +8,7 @@ import { RosterFormMessage } from "@/components/roster/roster-form-message";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/lib/routes";
 
-export function ClassGroupForm() {
+export function ClassGroupForm({ workspaceId }: { workspaceId: string }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [error, setError] = useState("");
@@ -19,7 +19,7 @@ export function ClassGroupForm() {
     setError("");
 
     startTransition(async () => {
-      const result = await createClassGroup({ name });
+      const result = await createClassGroup({ name, expectedWorkspace: workspaceId });
 
       if (!result.success) {
         setError(result.error);

@@ -59,8 +59,8 @@ Clerk user
       → EvidenceRecord → optional EvidencePhoto
 ```
 
-- Server entry points derive the current Clerk user; they do not accept a user or workspace ID from the client.
-- Every protected read and mutation includes the current `workspaceId`.
+- Teacher entry points derive the active workspace from Clerk. Evidence saves and class creation also compare the originating workspace to reject stale forms. Client values never grant access.
+- Every teacher read and mutation includes the current `workspaceId`.
 - Student/class/evidence relations use composite same-workspace foreign keys where the relation crosses an ownership boundary.
 - Cross-workspace writes are rejected by both application checks and PostgreSQL constraints.
 - V1 has no global student identity and no cross-teacher sharing.
@@ -108,7 +108,7 @@ Clerk; it explains invitation-only access and links to the overview and sign-in.
 
 Before changing Clerk access mode, inventory the existing users and compare
 the configured `CLASSTRACE_OPERATOR_CLERK_USER_IDS` values to real Clerk user
-IDs. Issue pilot access from Clerk only after confirming the intended email,
+IDs. Confirm the intended email before issuing a Clerk invitation,
 and do not remove an existing user as a substitute for revoking future sign-up.
 
 ### Sanctioned operator exception
@@ -117,9 +117,9 @@ The private owner-only operator console is the sole sanctioned exception to
 the normal current-workspace resolution rule. After independently authorizing
 the current Clerk user against the configured operator allowlist, its
 server-only domain functions may list a bounded page of Clerk users, filter by
-name or email, and select one target account. The exception is limited to safe
+name or email, and select one target account. The account directory is limited to safe
 account metadata, aggregate class/student/evidence counts, guarded loading of
-the canonical fictional demo dataset into one existing acknowledged workspace,
+the canonical fictional demo dataset into one active acknowledged independent workspace,
 whole-account deletion, and destructive-action auditing. It does not expose
 evidence or roster content, allow impersonation, or create a reusable
 cross-workspace access layer. Demo loading uses deterministic per-Clerk-user
@@ -128,9 +128,70 @@ same serializable replacement transaction.
 
 Operator audit rows deliberately have no relation to a teacher profile or
 workspace, so they survive deletion without retaining student names, roster
-data, evidence content, or raw notes. This intentional schema model and its
-migration are asserted by the schema-shape test; the broader prohibition on
-admin, district, organization, and membership models remains in force.
+data, evidence content, or raw notes.
+
+### District operations
+
+Apply both district migrations. Set both `CLASSTRACE_OPERATOR_CLERK_USER_IDS`
+and `CLASSTRACE_DISTRICT_OPERATOR_CLERK_USER_IDS` to include the operator.
+An empty allowlist disables access. Every action, the page and the same-origin
+export POST independently authorize the Clerk session. Verify the requester’s
+authority and scope outside ClassTrace. Districts have no roles, shared roster,
+teacher sign-in privileges or dashboard.
+
+At `/operator/districts`, create a uniquely named district or select one.
+Rename preserves ownership and invalidates outstanding reviews. The migration
+preserves existing district links as recorded. Reconcile any prior manual
+moves before relying on district exports or purges. The application cannot
+reconstruct mixed historical ownership from an earlier link.
+
+- Find an existing teacher by verified primary email. Confirm the destination
+  name to assign an account even before first app use. Use a named roster row
+  to transfer or end an assignment. Reassignment closes the old workspace
+  and creates an empty one, even on a return to a former district. Each
+  district records its own assignment event. No rows or photos move.
+- For new users set `CLASSTRACE_APP_ORIGIN` to the trusted HTTPS origin for
+  Clerk’s sign-up redirect. Send the seven-day Clerk invitation from the same
+  form. First provisioning requires a matching unexpired server reservation,
+  Clerk-issued enrollment metadata and verified primary email. Existing
+  workspaces never change through invitation acceptance or domain matching.
+  Cancel pending or expired reservations in the district before reinviting.
+  Cancellation, archive and termination invalidate local enrollment first.
+  If Clerk revocation fails, check the remaining sign-up link in Clerk.
+- A profile has at most one active workspace and at most one independent
+  workspace. Ending access resumes the independent workspace or creates it.
+  Profiles, beta acceptances and Clerk sign-ins survive. Personal exports
+  require active ownership. Closed district workspaces are retained solely
+  for that district’s operations. Account administration cannot cascade over
+  active or retained district workspaces. Demo reset requires an independent
+  workspace. Open pages and device drafts are outside remote erasure.
+- Review active and retained teachers, pending invitations and record counts.
+  The ten-minute review binds the operator, district revision, workspace
+  membership and record versions. Changes or a failed mutation require a
+  fresh review. Each mutation consumes its review once. Export, deletion and
+  status changes require a durable STARTED audit before processing. Success
+  commits with database changes. Investigate unresolved STARTED events.
+  Audit history remains available after termination with actor, teacher
+  references where relevant, district name, counts, outcome and timestamps.
+  Audit records contain no student content, invitation emails or photos.
+- Type `EXPORT <name>` for an unencrypted ZIP. Save it in approved storage.
+  The manifest maps workspaces to numbered folders in the teacher export
+  format. District ownership replaces teacher beta eligibility for this
+  export. Membership is checked on workspace and photo reads, and scope is
+  checked before completion. Discard interrupted downloads. Success records
+  generation and cannot prove receipt.
+- Type `DELETE <name>` to erase all saved district classes, students,
+  evidence and photos including archived and retained records. Assignments,
+  workspace shells and invitations remain. New activity can create records.
+- Type `ARCHIVE <name>` to end access and cancel pending invitations while
+  retaining history for export or deletion. `RESTORE <name>` allows fresh
+  assignments. Former teachers never regain access to prior records.
+- Type `TERMINATE <name>` only after any authorized export. Permanently purge
+  active and retained records and workspaces, end current assignments and
+  cancel invitations in a serializable transaction. The district name stays
+  reserved with its audit history. Teachers who have already moved keep their
+  current workspace. Independent data, previous downloads and provider
+  backups are outside this purge.
 
 ## Main data models
 
@@ -138,7 +199,7 @@ admin, district, organization, and membership models remains in force.
 - `BetaAgreementAcceptance` stores immutable teacher acceptance history with
   one row per teacher and agreement version, including the accepted terms,
   privacy version, timestamp, and app release.
-- `Workspace` is the personal teacher ownership boundary.
+- `Workspace` is an immutable ownership boundary. Only a row with null `closedAt` serves teacher requests.
 - `ClassGroup` organizes roster setup.
 - `RosterStudent` is a teacher-owned student entry with a mention handle and one active class assignment during the limited beta.
 - `EvidenceRecord` stores an optional teacher-approved Evidence note plus reviewed structured fields. It never stores the raw capture.
@@ -158,7 +219,7 @@ composer React state
   → teacher-approved save input
   → ownership and input validation
   → durable EvidenceRecord
-  → feed / timeline / report / CSV
+  → feed / timeline / report / student CSV / workspace ZIP
 ```
 
 ### Temporary raw-note boundary
@@ -360,6 +421,30 @@ These limits protect resource usage and database hygiene; they are not substitut
 - Report date boundaries include the browser’s offset for each boundary so daylight-saving changes and non-UTC teachers are interpreted correctly.
 - CSV export uses only validated records for the requested owned student and
   labels each row with the class relation stored when that evidence was saved.
+
+### Workspace export
+
+Settings posts to `/app/settings/export` without an identifier. The route
+requires a same-origin request and resolves the current accepted workspace.
+`lib/export/workspace-export.ts` rechecks the teacher/workspace pair and
+current acceptance in a repeatable-read snapshot. It selects workspace and
+teacher display metadata, every class and roster entry (including archived
+ones), all saved evidence and photo metadata. Clerk identifiers, account
+agreement history, operator audit rows and temporary drafts are outside
+the workspace export.
+
+`workspaceFiles` emits one workspace's relative files independently of HTTP
+and ZIP packaging. Version 1 includes a README, a manifest with counts, the
+lossless `workspace.json` with relational IDs and UTC timestamps, spreadsheet
+views of classes, students and evidence, and numbered WebP files. Each photo
+path is relative to that workspace's folder. The evidence class is the one
+stored at validation. CSV formula protection leaves the JSON unchanged.
+
+The uncached attachment streams directly to the browser. Metadata is held in
+memory for one workspace. Immutable photo bytes are fetched by scoped ID in
+small batches after the transaction closes. A missing or mismatched photo
+aborts the stream before the ZIP directory is written. The server retains no
+archive. The downloaded ZIP is unencrypted.
 
 ## Failure handling
 

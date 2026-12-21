@@ -42,9 +42,11 @@ function run(args) {
 }
 
 run(["node_modules/prisma/build/index.js", "migrate", "reset", "--force"]);
-run([
-  "node_modules/vitest/vitest.mjs",
-  "run",
-  "--config",
-  "vitest.database.config.ts",
-]);
+// Query-plan assertions need a freshly migrated database before the
+// district suite inserts and deletes a large history.
+for (const suite of [
+  "lib/db/database-integrity.integration.test.ts",
+  "lib/operator/districts.integration.test.ts",
+]) {
+  run(["node_modules/vitest/vitest.mjs", "run", "--config", "vitest.database.config.ts", suite]);
+}

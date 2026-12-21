@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({ notFound: mocks.notFound }));
 vi.mock("@/lib/operator/operator-auth", () => ({
   requireOperator: mocks.requireOperator,
+  hasDistrictPermission: () => false,
 }));
 vi.mock("@/lib/operator/operator-accounts", () => ({
   listOperatorAccounts: mocks.listOperatorAccounts,

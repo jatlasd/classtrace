@@ -121,7 +121,8 @@ async function resolveWorkspace(
         take: 1,
         select: { teacherProfileId: true },
       },
-      workspace: {
+      workspaces: {
+        where: { closedAt: null, districtId: null }, take: 1,
         select: {
           id: true,
           _count: {
@@ -137,7 +138,7 @@ async function resolveWorkspace(
     },
   });
 
-  if (!profile?.workspace) {
+  if (!profile?.workspaces[0]) {
     if (mode.kind === "operator") {
       throw new OperatorDemoResetError(
         "TARGET_MISSING",
@@ -162,7 +163,7 @@ async function resolveWorkspace(
   }
 
   if (mode.kind === "operator") {
-    const counts = profile.workspace._count;
+    const counts = profile.workspaces[0]._count;
     const containsData =
       counts.classGroups > 0 ||
       counts.rosterStudents > 0 ||
@@ -176,7 +177,7 @@ async function resolveWorkspace(
     }
   }
 
-  return profile.workspace.id;
+  return profile.workspaces[0].id;
 }
 
 async function replaceWorkspaceInsideTransaction(

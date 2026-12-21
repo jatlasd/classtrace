@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { OperatorConsole } from "@/components/operator/operator-console";
 import { SiteFooter } from "@/components/layout/site-footer";
-import { requireOperator } from "@/lib/operator/operator-auth";
+import { hasDistrictPermission, requireOperator } from "@/lib/operator/operator-auth";
 import { listOperatorAccounts } from "@/lib/operator/operator-accounts";
 import { routes } from "@/lib/routes";
 
@@ -54,6 +54,11 @@ export default async function OperatorPage() {
           </p>
         </header>
 
+        {hasDistrictPermission(operator) && (
+          <Link href={routes.districts} className="focus-ring mb-5 inline-flex min-h-11 items-center font-semibold underline">
+            District operations
+          </Link>
+        )}
         <OperatorConsole initialDirectory={initialDirectory} />
       </main>
       <SiteFooter />

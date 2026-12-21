@@ -51,3 +51,17 @@ export async function requireOperator(
 
   return { clerkUserId: userId };
 }
+
+export function hasDistrictPermission(operator: OperatorSession): boolean {
+  return parseOperatorUserIds(
+    process.env.CLASSTRACE_DISTRICT_OPERATOR_CLERK_USER_IDS
+  ).has(operator.clerkUserId);
+}
+
+export async function requireDistrictOperator(): Promise<OperatorSession> {
+  const operator = await requireOperator();
+  if (!hasDistrictPermission(operator)) {
+    throw new OperatorAuthorizationError("NOT_AUTHORIZED");
+  }
+  return operator;
+}

@@ -33,13 +33,18 @@ describe("class group Server Actions", () => {
     mocks.getCurrentWorkspace.mockResolvedValue({ workspaceId: "workspace_1" });
   });
 
+  it("rejects an old class form after a transfer", async () => {
+    expect(await createClassGroup({ name: "Reading", expectedWorkspace: "old" })).toMatchObject({ success: false });
+    expect(mocks.createClassGroupForWorkspace).not.toHaveBeenCalled();
+  });
+
   it("creates a class in the authenticated workspace and revalidates roster", async () => {
     mocks.createClassGroupForWorkspace.mockResolvedValue({
       success: true,
       classGroup: { id: "class_1", name: "Reading" },
     });
 
-    const result = await createClassGroup({ name: "Reading" });
+    const result = await createClassGroup({ name: "Reading", expectedWorkspace: "workspace_1" });
 
     expect(result.success).toBe(true);
     expect(mocks.createClassGroupForWorkspace).toHaveBeenCalledWith({
@@ -96,7 +101,7 @@ describe("class group Server Actions", () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.getCurrentWorkspace.mockRejectedValue(new Error("database unavailable"));
 
-    await expect(createClassGroup({ name: "Reading" })).resolves.toEqual({
+    await expect(createClassGroup({ name: "Reading", expectedWorkspace: "workspace_1" })).resolves.toEqual({
       success: false,
       error: "Failed to save class.",
     });

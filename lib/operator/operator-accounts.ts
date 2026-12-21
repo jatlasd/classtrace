@@ -1,5 +1,6 @@
 import "server-only";
 
+import { hasDistrictPermission } from "./operator-auth";
 import { clerkClient } from "@clerk/nextjs/server";
 import { CURRENT_BETA_AGREEMENT } from "@/lib/beta-agreement/beta-agreement-versions";
 import { DEMO_DATASET } from "@/lib/demo/demo-data";
@@ -55,12 +56,14 @@ type DatabaseAccount = {
   displayName: string;
   createdAt: Date;
   betaAgreementAcceptances: Array<{ teacherProfileId: string }>;
-  workspace: {
+  _count: { workspaces: number };
+  workspaces: {
+    district: { name: string } | null;
     id: string;
     name: string;
     createdAt: Date;
     _count: WorkspaceCounts;
-  } | null;
+  }[];
 };
 
 export type OperatorAccountDatabase = {
@@ -94,6 +97,8 @@ export type OperatorAccount = {
     teacherCreatedAt: string;
     workspaceId: string | null;
     workspaceName: string | null;
+    districtName?: string | null;
+    hasDistrictHistory?: boolean;
     workspaceCreatedAt: string | null;
     hasCurrentBetaAcknowledgement: boolean;
     counts: WorkspaceCounts;
@@ -163,94 +168,45 @@ const operatorIdentityDirectory: OperatorIdentityDirectory = {
   },
 };
 
+const accountSelect = {
+  id: true, clerkUserId: true, displayName: true, createdAt: true,
+  betaAgreementAcceptances: {
+    where: { agreementVersion: CURRENT_BETA_AGREEMENT.agreementVersion },
+    select: { teacherProfileId: true },
+  },
+  _count: { select: { workspaces: { where: { districtId: { not: null } } } } },
+  workspaces: {
+    where: { closedAt: null }, take: 1,
+    select: {
+      id: true, name: true, createdAt: true,
+      district: { select: { name: true } },
+      _count: { select: { classGroups: true, rosterStudents: true, evidenceRecords: true } },
+    },
+  },
+} as const;
+
 const operatorAccountDatabase: OperatorAccountDatabase = {
   getAccountByClerkUserId: (clerkUserId) =>
-    prisma.teacherProfile.findUnique({
-      where: { clerkUserId },
-      select: {
-        id: true,
-        clerkUserId: true,
-        displayName: true,
-        createdAt: true,
-        betaAgreementAcceptances: {
-          where: {
-            agreementVersion: CURRENT_BETA_AGREEMENT.agreementVersion,
-          },
-          select: { teacherProfileId: true },
-        },
-        workspace: {
-          select: {
-            id: true,
-            name: true,
-            createdAt: true,
-            _count: {
-              select: {
-                classGroups: true,
-                rosterStudents: true,
-                evidenceRecords: true,
-              },
-            },
-          },
-        },
-      },
-    }),
+    prisma.teacherProfile.findUnique({ where: { clerkUserId }, select: accountSelect }),
   getAccountsByClerkUserIds: (clerkUserIds) =>
-    clerkUserIds.length === 0
-      ? Promise.resolve([])
-      : prisma.teacherProfile.findMany({
-          where: { clerkUserId: { in: clerkUserIds } },
-          select: {
-            id: true,
-            clerkUserId: true,
-            displayName: true,
-            createdAt: true,
-            betaAgreementAcceptances: {
-              where: {
-                agreementVersion: CURRENT_BETA_AGREEMENT.agreementVersion,
-              },
-              select: { teacherProfileId: true },
-            },
-            workspace: {
-              select: {
-                id: true,
-                name: true,
-                createdAt: true,
-                _count: {
-                  select: {
-                    classGroups: true,
-                    rosterStudents: true,
-                    evidenceRecords: true,
-                  },
-                },
-              },
-            },
-          },
-        }),
+    clerkUserIds.length === 0 ? Promise.resolve([]) : prisma.teacherProfile.findMany({
+      where: { clerkUserId: { in: clerkUserIds } }, select: accountSelect,
+    }),
   deleteWorkspaceDataWithAudit: (input) =>
     withSerializableTransactionRetry(() =>
       prisma.$transaction(
         async (transaction) => {
           const profile = await transaction.teacherProfile.findUnique({
             where: { clerkUserId: input.targetClerkUserId },
-            select: {
-              id: true,
-              workspace: {
-                select: {
-                  _count: {
-                    select: {
-                      classGroups: true,
-                      rosterStudents: true,
-                      evidenceRecords: true,
-                    },
-                  },
-                },
-              },
-            },
+            select: accountSelect,
           });
 
           if (!profile) return null;
+          if (profile._count.workspaces > 0) {
+            throw new Error("District workspace deletion requires district operations.");
+          }
 
-          const counts = profile.workspace?._count ?? {
+          const counts = profile.workspaces[0]?._count ?? {
             classGroups: 0,
             rosterStudents: 0,
             evidenceRecords: 0,
@@ -372,6 +328,7 @@ function buildOperatorAccount(
   preferredEmail?: string
 ): OperatorAccount | null {
   const email = preferredEmail ?? getDirectoryEmail(user);
+  const district = account?.workspaces[0]?.district;
   if (!email) return null;
 
   return {
@@ -389,12 +346,16 @@ function buildOperatorAccount(
           teacherProfileId: account.id,
           teacherDisplayName: account.displayName,
           teacherCreatedAt: account.createdAt.toISOString(),
-          workspaceId: account.workspace?.id ?? null,
-          workspaceName: account.workspace?.name ?? null,
-          workspaceCreatedAt: account.workspace?.createdAt.toISOString() ?? null,
+          workspaceId: account.workspaces[0]?.id ?? null,
+          districtName: district
+            ? hasDistrictPermission({ clerkUserId: operatorClerkUserId }) ? district.name : "District-managed"
+            : null,
+          hasDistrictHistory: account._count.workspaces > 0,
+          workspaceName: account.workspaces[0]?.name ?? null,
+          workspaceCreatedAt: account.workspaces[0]?.createdAt.toISOString() ?? null,
           hasCurrentBetaAcknowledgement:
             account.betaAgreementAcceptances.length === 1,
-          counts: account.workspace?._count ?? {
+          counts: account.workspaces[0]?._count ?? {
             classGroups: 0,
             rosterStudents: 0,
             evidenceRecords: 0,

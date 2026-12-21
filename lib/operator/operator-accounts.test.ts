@@ -51,7 +51,8 @@ function createDependencies() {
       displayName: "Stacy",
       createdAt: new Date("2026-06-02T12:00:00.000Z"),
       betaAgreementAcceptances: [{ teacherProfileId: "teacher_1" }],
-      workspace: {
+      _count: { workspaces: 0 },
+      workspaces: [{
         id: "workspace_1",
         name: "Personal workspace",
         createdAt: new Date("2026-06-02T12:05:00.000Z"),
@@ -60,7 +61,7 @@ function createDependencies() {
           rosterStudents: 12,
           evidenceRecords: 48,
         },
-      },
+      }],
     }),
     getAccountsByClerkUserIds: vi.fn().mockResolvedValue([
       {
@@ -69,7 +70,8 @@ function createDependencies() {
         displayName: "Stacy",
         createdAt: new Date("2026-06-02T12:00:00.000Z"),
         betaAgreementAcceptances: [{ teacherProfileId: "teacher_1" }],
-        workspace: {
+        _count: { workspaces: 0 },
+        workspaces: [{
           id: "workspace_1",
           name: "Personal workspace",
           createdAt: new Date("2026-06-02T12:05:00.000Z"),
@@ -78,7 +80,7 @@ function createDependencies() {
             rosterStudents: 12,
             evidenceRecords: 48,
           },
-        },
+        }],
       },
     ]),
     deleteWorkspaceDataWithAudit: vi.fn().mockResolvedValue({
@@ -94,6 +96,22 @@ function createDependencies() {
 }
 
 describe("operator account search", () => {
+  it("limits the district name to separately authorized operators", async () => {
+    const dependencies = createDependencies();
+    const teacher = (await dependencies.database.getAccountByClerkUserId("target_1"))!;
+    teacher.workspaces[0].district = { name: "First" };
+    teacher._count.workspaces = 1;
+    vi.stubEnv("CLASSTRACE_DISTRICT_OPERATOR_CLERK_USER_IDS", "owner");
+    try {
+      for (const [operatorClerkUserId, districtName] of [["ordinary", "District-managed"], ["owner", "First"]]) {
+        expect(await searchOperatorAccount({ operatorClerkUserId, email: "stacy@example.com" }, dependencies))
+          .toMatchObject({ account: { classTrace: { districtName, hasDistrictHistory: true } } });
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("requires one complete bounded email before querying Clerk", async () => {
     const dependencies = createDependencies();
 
@@ -137,6 +155,8 @@ describe("operator account search", () => {
           teacherDisplayName: "Stacy",
           teacherCreatedAt: "2026-06-02T12:00:00.000Z",
           workspaceId: "workspace_1",
+          districtName: null,
+          hasDistrictHistory: false,
           workspaceName: "Personal workspace",
           workspaceCreatedAt: "2026-06-02T12:05:00.000Z",
           hasCurrentBetaAcknowledgement: true,

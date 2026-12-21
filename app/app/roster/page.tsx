@@ -106,11 +106,13 @@ function ArchivedStudentRow({
 const STALE_OBSERVATION_DAYS = 14;
 
 function StudentsOverview({
+  workspaceId,
   activeClasses,
   activeStudents,
   evidenceActivity,
   hasArchive,
 }: {
+  workspaceId: string;
   activeClasses: ClassGroupDisplay[];
   activeStudents: RosterStudentDisplay[];
   evidenceActivity: Map<string, StudentEvidenceActivity>;
@@ -135,7 +137,7 @@ function StudentsOverview({
           students only during the beta.
         </p>
         <div className="mt-5 max-w-md">
-          <ClassGroupForm />
+          <ClassGroupForm workspaceId={workspaceId} />
           {archiveLink}
         </div>
       </section>
@@ -195,7 +197,7 @@ function StudentsOverview({
               New class
             </summary>
             <div className="max-w-sm pb-4">
-              <ClassGroupForm />
+              <ClassGroupForm workspaceId={workspaceId} />
             </div>
           </details>
           {archiveLink}
@@ -525,6 +527,7 @@ export default async function RosterPage({ searchParams }: RosterPageProps) {
             </section>
           ) : null}
           <StudentsOverview
+            workspaceId={workspace.workspaceId}
             activeClasses={activeClasses}
             activeStudents={activeStudents}
             evidenceActivity={evidenceActivity}

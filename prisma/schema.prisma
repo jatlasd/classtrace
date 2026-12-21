@@ -13,7 +13,7 @@ model TeacherProfile {
   displayName              String
   createdAt                DateTime                  @default(now())
   updatedAt                DateTime                  @updatedAt
-  workspace                Workspace?
+  workspaces               Workspace[]
   betaAgreementAcceptances BetaAgreementAcceptance[]
 }
 
@@ -29,9 +29,36 @@ model BetaAgreementAcceptance {
   @@id([teacherProfileId, agreementVersion])
 }
 
+model District {
+  id         String      @id @default(cuid())
+  name       String
+  nameKey    String      @unique
+  createdAt  DateTime    @default(now())
+  archivedAt DateTime?
+  terminatedAt DateTime?
+  revision Int @default(0)
+  workspaces Workspace[]
+  invitations DistrictInvitation[]
+}
+
+model DistrictInvitation {
+  id String @id @default(cuid())
+  districtId String
+  district District @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  email String @unique
+  clerkInvitationId String? @unique
+  operatorClerkUserId String
+  expiresAt DateTime
+
+  @@index([districtId])
+}
+
 model Workspace {
+  districtId       String?
+  district         District?        @relation(fields: [districtId], references: [id], onDelete: Restrict)
   id               String           @id @default(cuid())
-  teacherProfileId String           @unique
+  teacherProfileId String
+  closedAt         DateTime?
   name             String           @default("Personal workspace")
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
@@ -40,6 +67,9 @@ model Workspace {
   rosterStudents   RosterStudent[]
   evidenceRecords  EvidenceRecord[]
   evidencePhotos   EvidencePhoto[]
+
+  @@index([teacherProfileId])
+  @@index([districtId, id])
 }
 
 model ClassGroup {
@@ -153,4 +183,42 @@ model OperatorActionAudit {
 
   @@index([operatorClerkUserId, createdAt])
   @@index([targetClerkUserId, createdAt])
+}
+
+enum DistrictAction {
+  CREATE
+  LINK
+  UNLINK
+  PREVIEW
+  EXPORT
+  DELETE_DATA
+  RENAME
+  ARCHIVE
+  RESTORE
+  TERMINATE
+  INVITE
+  CANCEL_INVITE
+  ACCEPT_INVITE
+}
+
+model DistrictActionAudit {
+  id                  String               @id @default(cuid())
+  operatorClerkUserId String
+  districtId          String
+  districtName        String?
+  targetClerkUserId   String?
+  action              DistrictAction
+  outcome             OperatorAuditOutcome
+  workspaceIds        String[]
+  scopeDigest         String?
+  deletionPreviewId   String?              @unique
+  classGroupCount     Int                  @default(0)
+  rosterStudentCount  Int                  @default(0)
+  evidenceRecordCount Int                  @default(0)
+  evidencePhotoCount  Int                  @default(0)
+  createdAt           DateTime             @default(now())
+  completedAt         DateTime?
+
+  @@index([districtId, createdAt])
+  @@index([operatorClerkUserId, createdAt])
 }

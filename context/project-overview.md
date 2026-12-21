@@ -30,7 +30,7 @@ The strongest early users are special education teachers, case managers, interve
 
 ## Current behavior
 
-- A signed-in teacher receives one personal workspace.
+- A signed-in teacher has one active workspace. District assignments start empty. Independent workspaces resume on departure, and prior district records stay separate.
 - Before entering the teacher product, every teacher must complete the current
   six-step beta acknowledgement. Acceptance is stored by explicit agreement,
   terms, and privacy versions and is required again only when the agreement
@@ -61,7 +61,9 @@ The strongest early users are special education teachers, case managers, interve
   teacher-local dates, organized by month, evidence type, or topic, narrowed to
   teacher-selected entries, and printed with a deterministic count summary and
   follow-up list. A filtered report states its filters and match count.
-- One student’s evidence can be exported as CSV.
+- One student’s evidence can be exported as CSV. Settings also provides a
+  full workspace ZIP with classes, students, saved evidence and photos,
+  including archived classes and students.
 - Saved evidence supports intentional permanent deletion. Students and classes
   support archive paths, with restoration available from their archived views.
 - Settings includes a Help and Feedback form that sends a bounded support report
@@ -97,8 +99,9 @@ These states must not be collapsed. In particular, a captured raw note must not 
 | `/app/roster` | Class-first roster management |
 | `/app/students/[studentId]` | Student timeline and export |
 | `/app/students/[studentId]/report` | Printable filtered report |
-| `/app/settings` | Account/workspace details, Help and Feedback, and sign out |
+| `/app/settings` | Account/workspace details, workspace export, Help and Feedback, and sign out |
 | `/operator` | Direct-URL-only owner account directory, guarded demo seeding, and account administration |
+| `/operator/districts` | Separately authorized district lifecycle, teacher invitations and transfers, export, record deletion and audit history. Independent workspaces are excluded. |
 
 ## Explicit non-goals
 

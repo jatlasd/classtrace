@@ -71,6 +71,7 @@ const saveInput = {
 
 function saveFormData(): FormData {
   const formData = new FormData();
+  formData.set("expectedWorkspace", "workspace_1");
   formData.set("evidence", JSON.stringify(saveInput));
   return formData;
 }
@@ -79,6 +80,13 @@ describe("evidence Server Actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getCurrentWorkspace.mockResolvedValue(workspace);
+  });
+
+  it("rejects a draft submitted from a tab opened before reassignment", async () => {
+    const form = saveFormData();
+    form.set("expectedWorkspace", "old_workspace");
+    expect(await saveValidatedEvidence(form)).toMatchObject({ success: false, error: expect.stringMatching(/Reload/) });
+    expect(mocks.saveValidatedEvidenceForWorkspace).not.toHaveBeenCalled();
   });
 
   it("derives workspace ownership server-side and revalidates successful saves", async () => {
@@ -148,6 +156,7 @@ describe("evidence Server Actions", () => {
     "rejects a malformed %s collection instead of silently coercing it",
     async (field) => {
       const formData = new FormData();
+      formData.set("expectedWorkspace", "workspace_1");
       formData.set(
         "evidence",
         JSON.stringify({ ...saveInput, [field]: ["valid", 7] })
@@ -163,6 +172,7 @@ describe("evidence Server Actions", () => {
 
   it("rejects evidence without a reviewed date and timezone offset", async () => {
     const formData = new FormData();
+    formData.set("expectedWorkspace", "workspace_1");
     const input: Record<string, unknown> = { ...saveInput };
     delete input.evidenceDate;
     delete input.evidenceDateOffsetMinutes;

@@ -30,7 +30,7 @@ export default async function DataDeletionPage() {
       title="Request account deletion"
       description="You can ask ClassTrace to delete your teacher account and the personal workspace connected to it. Review the scope and export anything you need before sending the request."
       sections={sections}
-      lastUpdated="August 21, 2026"
+      lastUpdated="December 18, 2026"
     >
       <PublicNote>
         Account deletion is permanent. It removes the full workspace, not one
@@ -44,10 +44,11 @@ export default async function DataDeletionPage() {
       >
         <p>
           Export any student evidence you are authorized and required to keep.
-          ClassTrace provides a one-student CSV export and printable student
-          report. Reports include validated photos; CSV exports contain only a
-          Yes/No photo indicator and no image bytes or links. Store exports only
-          in a location approved for that information.
+          In Settings, Export workspace downloads a ZIP with all classes,
+          students, saved evidence and photos, including archived classes and
+          students. For one student, you can print a report with photos or
+          export a CSV with a Yes/No photo indicator. Store exports only in a
+          location approved for that information.
         </p>
         <p>
           If you only need to remove one evidence record, student, or class, use
@@ -84,6 +85,12 @@ export default async function DataDeletionPage() {
       </PublicInfoSection>
 
       <PublicInfoSection id="what-is-deleted" title="What the operator deletes">
+        <p>
+          District records stay with their original district after you leave or
+          transfer. Active or retained district workspaces block full account
+          deletion. The operator must resolve these separately with the district.
+          Ending your assignment alone does not erase those records.
+        </p>
         <p>A completed full-account request removes:</p>
         <ul>
           <li>the ClassTrace teacher profile and personal workspace;</li>

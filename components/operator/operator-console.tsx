@@ -131,7 +131,7 @@ function DirectoryList({
                 </span>
                 <span className="block">
                   {account.classTrace?.workspaceId
-                    ? `Workspace · ${counts.classGroups} classes · ${counts.rosterStudents} students · ${counts.evidenceRecords} evidence`
+                    ? `${account.classTrace.districtName ?? "Independent"} · ${counts.classGroups} classes · ${counts.rosterStudents} students · ${counts.evidenceRecords} evidence`
                     : account.classTrace
                       ? "ClassTrace profile · no workspace"
                       : "No ClassTrace profile or workspace"}
@@ -490,7 +490,7 @@ export function OperatorConsole({
               {account.classTrace ? (
                 <>
                   <DetailRow label="Teacher profile ID" value={account.classTrace.teacherProfileId} />
-                  <DetailRow label="Workspace ID" value={account.classTrace.workspaceId ?? "Not created"} />
+                  <DetailRow label="District" value={account.classTrace.districtName ?? "Independent"} />
                   <DetailRow label="Workspace" value={account.classTrace.workspaceName ?? "Not created"} />
                   <DetailRow
                     label="Current beta acknowledgement"
@@ -520,7 +520,7 @@ export function OperatorConsole({
               </div>
             </div>
 
-            {!account.classTrace?.workspaceId ? (
+            {account.classTrace?.districtName ? <p className="mt-3 text-sm">Demo reset is unavailable in a district workspace.</p> : !account.classTrace?.workspaceId ? (
               <p className="mt-4 text-sm font-medium text-fg-2">
                 An existing ClassTrace profile and workspace are required.
               </p>
@@ -614,7 +614,7 @@ export function OperatorConsole({
                         Deletes the teacher profile, workspace, classes, students, and evidence. The Clerk user remains.
                       </p>
 
-                      {account.classTrace ? (
+                      {account.classTrace?.hasDistrictHistory ? <p className="mt-3 text-sm">District operations must handle active or retained district workspaces before account deletion.</p> : account.classTrace ? (
                         <form className="mt-4 space-y-3" onSubmit={handleWorkspaceDelete}>
                           <div>
                             <label htmlFor="workspace-delete-confirmation" className="label block text-fg-2">

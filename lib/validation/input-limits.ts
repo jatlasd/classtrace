@@ -1,5 +1,6 @@
 export const INPUT_LIMITS = {
   identifier: 128,
+  districtName: 120,
   clerkUserId: 125,
   errorReference: 96,
   accountEmail: 320,

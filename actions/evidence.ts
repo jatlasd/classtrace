@@ -153,6 +153,9 @@ export async function saveValidatedEvidence(
 ): Promise<SaveValidatedEvidenceActionResult> {
   try {
     const workspace = await getCurrentWorkspace();
+    if (formData.get("expectedWorkspace") !== workspace.workspaceId) {
+      return { success: false, error: "Your workspace changed. Reload before saving evidence." };
+    }
     const input = await evidenceInputFromFormData(formData);
     if (!input) {
       return { success: false, error: "Review the evidence and try again." };
