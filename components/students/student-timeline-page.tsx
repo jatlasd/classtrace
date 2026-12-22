@@ -5,6 +5,10 @@ import { useRouter } from "next/navigation";
 import { memo, useEffect, useMemo, useId, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { ArrowLeft, ChevronDown, PenLine, Printer, Search, SlidersHorizontal } from "lucide-react";
 import { queryStudentTimeline } from "@/actions/evidence";
+import {
+  EvidenceClassification,
+  EvidenceTypeMark,
+} from "@/components/evidence/evidence-classification";
 import { EvidenceRecordContent } from "@/components/evidence/evidence-record-content";
 import { EvidencePhoto } from "@/components/evidence/evidence-photo";
 import { RelativeDay } from "@/components/evidence/relative-day";
@@ -211,16 +215,27 @@ function StudentProfileHeader({
 
 const StudentTimelineEvidenceItem = memo(function StudentTimelineEvidenceItem({ record }: StudentTimelineEvidenceItemProps) {
   return (
-    <li className="trace-node pl-7">
-      <article className="grid min-w-0 gap-1 border-b border-line pb-5 sm:grid-cols-[4.5rem_minmax(0,1fr)] sm:gap-4">
-        <time dateTime={record.evidenceDate} className="pt-0.5 text-sm font-semibold text-fg-2">
+    <li className="relative pl-10">
+      <EvidenceTypeMark
+        label={record.evidenceType}
+        className="absolute left-0 top-0 shadow-[0_0_0_4px_var(--base)]"
+      />
+      <article className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 border-b border-line pb-5 sm:grid-cols-[4.5rem_minmax(0,1fr)] sm:gap-x-4">
+        <time dateTime={record.evidenceDate} className="pt-1 text-sm font-semibold text-fg-2">
           {formatTimelineDate(record.evidenceDate)}
         </time>
-        <div className="min-w-0 sm:flex sm:items-start sm:gap-4">
+        {record.evidenceType ? (
+          <EvidenceClassification
+            label={record.evidenceType}
+            showMark={false}
+          />
+        ) : null}
+        <div className="col-span-2 min-w-0 sm:col-span-1 sm:col-start-2 sm:flex sm:items-start sm:gap-4">
           <div className="min-w-0 flex-1 empty:hidden">
             <EvidenceRecordContent
               record={record}
               showStructuredSummary={false}
+              showEvidenceType={false}
               showPhoto={false}
               presentation="journal"
               textClassName="max-w-[64ch] whitespace-pre-wrap"
@@ -660,7 +675,7 @@ export function StudentTimelinePage({
                   <h3 className="sticky top-[calc(3.5rem+1px+env(safe-area-inset-top))] z-10 bg-base py-2 font-display text-lg font-semibold lg:top-[calc(4rem+1px)]">
                     {group.label}
                   </h3>
-                  <ol className="trace mt-2 space-y-5">
+                  <ol className="trace mt-2 space-y-5 [--trace-x:0.8125rem]">
                     {group.records.map((record) => (
                       <StudentTimelineEvidenceItem key={record.id} record={record} />
                     ))}

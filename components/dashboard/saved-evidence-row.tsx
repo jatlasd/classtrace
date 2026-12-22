@@ -4,6 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { deleteEvidence } from "@/actions/evidence";
+import {
+  EvidenceClassification,
+  EvidenceTypeMark,
+} from "@/components/evidence/evidence-classification";
 import { EvidenceRecordContent } from "@/components/evidence/evidence-record-content";
 import { EvidencePhoto } from "@/components/evidence/evidence-photo";
 import { Button } from "@/components/ui/button";
@@ -25,7 +29,6 @@ export function SavedEvidenceRow({
 }: SavedEvidenceRowProps) {
   const router = useRouter();
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
-  const initial = record.studentDisplayName.trim().slice(0, 1).toUpperCase();
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [isPending, startTransition] = useTransition();
@@ -58,22 +61,27 @@ export function SavedEvidenceRow({
       aria-label={`Saved evidence for ${record.studentDisplayName} on ${evidenceDate}`}
       className="group/row relative border-b border-line py-5 last:border-0 sm:pl-14"
     >
+      <EvidenceTypeMark
+        label={record.evidenceType}
+        size="lg"
+        className="absolute left-0 top-4"
+      />
       <div className="flex items-start justify-between gap-x-2">
         <div className="flex min-h-8 min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5 pl-11 sm:pl-0">
           <Link
             href={routes.student(record.rosterStudentId)}
             className="break-words font-display text-xl font-semibold leading-tight text-fg underline-offset-4 outline-none [overflow-wrap:anywhere] hover:underline focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
           >
-            <span
-              aria-hidden="true"
-              className="absolute left-0 top-4 flex size-9 items-center justify-center rounded-full bg-well text-lg font-semibold text-fg-2 ring-1 ring-inset ring-line sm:size-10"
-            >
-              {initial}
-            </span>
             {record.studentDisplayName}
           </Link>
+          {record.evidenceType ? (
+            <EvidenceClassification
+              label={record.evidenceType}
+              showMark={false}
+            />
+          ) : null}
           {record.classGroupName ? (
-            <span className="label text-fg-3 [overflow-wrap:anywhere]">
+            <span className="text-[13px] text-fg-3 [overflow-wrap:anywhere]">
               {record.classGroupName}
             </span>
           ) : null}
@@ -103,6 +111,7 @@ export function SavedEvidenceRow({
             record={contentRecord}
             presentation="journal"
             showStructuredSummary={false}
+            showEvidenceType={false}
             textClassName="max-w-[64ch] whitespace-pre-wrap"
           />
         </div>

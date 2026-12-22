@@ -14,6 +14,12 @@ colors:
   live-bright: "#ff931e"
   live-ink: "{colors.ink}"
   live-soft: "color-mix(in srgb, #c5e7d8 55%, white)"
+  behavior: "#74402a"
+  behavior-soft: "#e8bfa8"
+  support: "#55500a"
+  support-soft: "#e9e29a"
+  contact: "#173f70"
+  contact-soft: "#a9c8ea"
   danger: "#b4123f"
   danger-soft: "#ffe4ec"
 typography:
@@ -99,6 +105,28 @@ saved evidence easy to find.
 - Marigold (`--live-bright`, #FF931E) draws attention to one action or
   outstanding item. Use petrol text on it. Keep secondary actions quiet.
 - Danger (`--danger`, `--danger-soft`) is reserved for errors and deletion.
+- Clay (`--behavior`), olive (`--support`) and blue (`--contact`) identify
+  evidence type only. Do not use them for state, actions, tags or decoration.
+
+### Evidence type color
+
+A teacher should know what kind of evidence a record holds before reading it.
+Color marks a family of related types. The icon and visible label give the
+exact type, so color is never the only cue.
+
+| Family | Types | Mark |
+|---|---|---|
+| Classwork | Academic check-in | Petrol on sea glass |
+| Measured | Assessment observation, Progress monitoring | Paper on petrol |
+| Behavior | Behavior observation | Clay |
+| Support | Accommodation log | Olive |
+| Contact | Communication log | Blue |
+| Neutral | General observation, unknown historical types, no type | Outline |
+
+Keep General observation plain so specific types stand out around it. Behavior
+is a muted clay, distinct from Danger and marigold, because the record may be
+positive and is never an alert. Place type marks and labels on paper or white,
+never on sea glass. New types join an existing family before adding a color.
 
 Identify provisional work with explicit labels, counts and position. Keep the
 saved trace in petrol. Teacher approval is the boundary between the two.
@@ -206,10 +234,10 @@ trace. Review advances to the next draft or returns to the empty composer.
 
 ### Saved evidence trace
 
-The Feed groups saved records under sticky calendar-day headings. A linked
-student name and initial, class, approved note, compact details and optional
-work sample form one ruled row. The student timeline retains the line and
-nodes. Both surfaces omit repeated Validated badges. Printed reports mark
+The Feed groups saved records under sticky calendar-day headings. An evidence
+type mark, linked student name, type, class, approved note, compact details and
+optional work sample form one ruled row. The student timeline keeps the line
+and uses the type marks as its nodes. Both surfaces omit repeated Validated badges. Printed reports mark
 the validated entry count once near the student name and date span.
 
 ### Explore
@@ -246,7 +274,7 @@ A student page is a focused 880px trace. Students and Switch student sit above
 the name and marigold Capture action. Reports & export opens the date span and
 full-history print and CSV actions. The Ink search bar opens optional filters,
 including frequent tags. Applied values appear with the results.
-Search and filter state stays out of the URL. Month headings and ink nodes
+Search and filter state stays out of the URL. Month headings and type marks
 anchor the saved notes and work samples.
 
 The printable report opens with the signature, title, date span and dated follow-ups.
@@ -280,10 +308,11 @@ footer on the landing, overview and public information pages.
   height, and a petrol border plus four-pixel Live Soft focus halo.
 - Every field has a persistent accessible label. Placeholder copy is only a
   hint. Invalid fields pair Danger styling with adjacent error text.
-- Evidence notes use primary ink and comfortable leading. Evidence type is the
-  one neutral bordered detail pill, pairing a stable classification icon with
-  its label; unknown historical strings use a neutral tag icon and retain their
-  text. Tags and other structured details are compact text, not colorful chips.
+- Evidence notes use primary ink and comfortable leading. Evidence type
+  leads the record on screen: a round mark at a fixed left position and its
+  label before the note. Unknown historical strings use a neutral tag icon and
+  retain their text. Reports keep the type with the details below the note and
+  print it as text. Tags and other structured details are compact text, not colorful chips.
   Follow-up uses a marigold semantic left rule.
 - Photos are rounded Well-backed thumbnails or bounded uncropped work samples.
   Expansion opens an ink backdrop, traps focus at the close action, supports
@@ -311,7 +340,7 @@ footer on the landing, overview and public information pages.
   invented future-feature controls.
 - No gradient text, glass panels, downloaded textures, noise filters, arbitrary
   blobs, scrapbook styling, tape, sticky notes, doodles, or handwritten type.
-- No rainbow tags, competing accent palette, giant soft shadows, or stacks of
+- No rainbow tags, competing accent palette beyond the evidence type families, giant soft shadows, or stacks of
   nested floating cards.
 - No eyebrows: no small label, pill, or kicker above a heading. Put the context
   in the heading or the body text. Status badges that mark real state (such as

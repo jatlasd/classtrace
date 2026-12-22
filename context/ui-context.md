@@ -27,8 +27,10 @@ Priority order:
 - Reserve marigold for one point of attention with petrol text. Identify
   drafts, changed filters and saved records with words and shape as well.
 - Reserve Danger for invalid and destructive states.
-- Use a fine line and petrol nodes for the saved trace. The Feed uses ruled
-  day groups and student initials.
+- Use a fine line and evidence type marks for the saved trace. The Feed uses
+  ruled day groups with the same marks.
+- Color evidence types only by the families in `DESIGN.md`, always with the
+  icon and label.
 - Plates use a 16px radius and subtle shadow; Wells and ordinary controls use an
   8px radius. Full rounding is established for calls to action, navigation,
   filters, search, compact state, and circular identity marks.
@@ -75,8 +77,9 @@ Keep the logo link named in both layouts.
 - Successful approval produces a separate transient toast stating that the
   record was saved to the student's trace and linking directly to that trace.
 - Saved evidence appears in an open chronological trace rather than repeated
-  cards. Evidence text leads; identity, date, class, structured details, photo,
-  follow-up, and actions support scanning.
+  cards. Evidence type is recognizable before reading and the note is the
+  largest text; identity, date, class, structured details, photo, follow-up,
+  and actions support scanning.
 - Explore opens on saved records with a category bar and counted Evidence and
   By student views. Edit one category at a time, preview the combined search,
   and explicitly apply or undo changes. Applied filters stay with the results.
@@ -136,7 +139,7 @@ case-management platform, automation, or generated-document language.
   controls for features that do not exist.
 - No gradient text, glass panels, downloaded textures, noise filters, arbitrary
   blobs, scrapbook styling, handwritten type, doodles, tape, or sticky notes.
-- No rainbow tags, competing accent palette, giant soft shadows, or stacks of
+- No rainbow tags, competing accent palette beyond the evidence type families, giant soft shadows, or stacks of
   nested floating cards.
 - No eyebrow labels above headings, and no em dashes in product copy or page
   titles. Real state badges are fine.

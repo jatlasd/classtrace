@@ -22,6 +22,7 @@ import {
   runExploreReportQuery,
   runExploreSupportingEvidenceQuery,
 } from "@/actions/explore-evidence";
+import { EvidenceClassification } from "@/components/evidence/evidence-classification";
 import { EvidenceRecordContent } from "@/components/evidence/evidence-record-content";
 import { ExploreReportView } from "@/components/explore/explore-report-view";
 import { Button } from "@/components/ui/button";
@@ -298,9 +299,15 @@ function EvidenceResultRow({
                 Class at capture: {record.classGroupName}
               </p>
             )}
+            {record.evidenceType && (
+              <p className="mb-1.5">
+                <EvidenceClassification label={record.evidenceType} />
+              </p>
+            )}
             <EvidenceRecordContent
               record={record}
               showPhoto={false}
+              showEvidenceType={false}
               compact
               showStructuredSummary={false}
               textClassName="max-w-[68ch] text-[16px]! leading-[1.55]!"
@@ -836,7 +843,7 @@ export function ExploreEvidencePage({
                     {isExpanded ? (
                       <div
                         id={`supporting-evidence-${student.id}`}
-                        className="mb-4 rounded-xl bg-well/70 px-4 pb-2 pt-1"
+                        className="mb-4 rounded-xl border border-line bg-plate px-4 pb-2 pt-1"
                       >
                         {loading && !supportingState ? (
                           <p role="status" className="py-4 text-sm text-fg-2">

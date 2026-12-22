@@ -539,7 +539,7 @@ function InterpretationReviewPanelContent({
           )}
 
           {(filing || !embedded) && (
-            <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-well px-4 py-3">
+            <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-line bg-base px-4 py-3">
               <span className="label w-full text-fg-2">Filed as</span>
               {!embedded && studentValidation.status === "valid_one_student" ? (
                 <span className="font-display text-[0.9375rem] font-semibold text-fg">
