@@ -1,7 +1,8 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Download } from "lucide-react";
 import Link from "next/link";
 import { HelpFeedbackForm } from "@/components/settings/help-feedback-form";
 import { SettingsSignOutAction } from "@/components/settings/settings-sign-out-action";
+import { Button } from "@/components/ui/button";
 import { normalizeErrorReference } from "@/lib/errors/error-reference";
 import { routes } from "@/lib/routes";
 import { getSettingsPageData } from "@/lib/settings/settings-page-data";
@@ -11,6 +12,7 @@ export const metadata = { title: "Settings | ClassTrace" };
 type SettingsPageProps = {
   searchParams: Promise<{
     errorReference?: string | string[];
+    exportError?: string | string[];
   }>;
 };
 
@@ -32,6 +34,9 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         </a>
         <a className="focus-ring inline-flex min-h-11 items-center" href="#account">
           Account
+        </a>
+        <a className="focus-ring inline-flex min-h-11 items-center" href="#export">
+          Export
         </a>
         <a className="focus-ring inline-flex min-h-11 items-center" href="#resources">
           Resources
@@ -82,6 +87,32 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
               device.
             </p>
             <SettingsSignOutAction />
+          </section>
+
+          <section id="export" aria-labelledby="export-heading" className="scroll-mt-20">
+            <h2 id="export-heading" className="border-b-2 border-fg pb-3 font-display text-2xl font-semibold">
+              Export workspace
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-fg-2">
+              Download all classes, students and saved evidence, including archived
+              classes and students. The ZIP contains spreadsheets (CSV), JSON and
+              saved photos. Temporary drafts are excluded.
+            </p>
+            <p id="export-privacy" className="my-3 text-sm font-medium leading-relaxed">
+              This ZIP contains private student information and is unencrypted.
+              Save it only in an approved location.
+            </p>
+            {query.exportError === "1" && (
+              <p role="alert" className="mb-3 text-sm text-danger">
+                We couldn’t prepare your workspace export. Please try again.
+              </p>
+            )}
+            <form method="post" action={routes.workspaceExport}>
+              <Button type="submit" variant="outline" className="rounded-full" aria-describedby="export-privacy">
+                <Download aria-hidden />
+                Download workspace ZIP
+              </Button>
+            </form>
           </section>
 
           <section id="resources" className="scroll-mt-20">

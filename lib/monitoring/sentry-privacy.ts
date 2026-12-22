@@ -40,6 +40,7 @@ const SAFE_OPERATIONS = [
   "roster.import",
   "roster.restore",
   "roster.update",
+  "workspace.export",
 ] as const;
 const SAFE_TAG_KEYS = [
   "classtrace.boundary",
@@ -59,6 +60,7 @@ const SAFE_STATIC_ROUTE_TEMPLATES = new Set([
   "/app/feed",
   "/app/roster",
   "/app/settings",
+  "/app/settings/export",
   "/beta-acknowledgements",
   "/data-deletion",
   "/demo",

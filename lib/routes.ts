@@ -19,6 +19,7 @@ export const routes = {
   evidencePhoto: (evidenceId: string): string =>
     `/app/evidence/${evidenceId}/photo`,
   settings: "/app/settings",
+  workspaceExport: "/app/settings/export",
   operator: "/operator",
   signIn: "/sign-in",
   signUp: "/sign-up",

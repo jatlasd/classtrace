@@ -18,6 +18,7 @@ const sections = [
   { id: "short-version", label: "The short version" },
   { id: "what-we-handle", label: "What we handle" },
   { id: "drafts-and-evidence", label: "Drafts and saved evidence" },
+  { id: "workspace-export", label: "Workspace export" },
   { id: "service-providers", label: "Service providers" },
   { id: "retention-and-deletion", label: "Retention and deletion" },
   { id: "teacher-responsibilities", label: "Teacher responsibilities" },
@@ -32,7 +33,7 @@ export default async function PrivacyPage() {
       title="Privacy, in plain language"
       description="ClassTrace is a small teacher-first beta. This page describes what the product handles today, what it deliberately does not collect, and where its privacy limits still are."
       sections={sections}
-      lastUpdated="October 7, 2026"
+      lastUpdated="December 22, 2026"
     >
       <PublicInfoSection id="short-version" title="The short version">
         <ul>
@@ -121,6 +122,20 @@ export default async function PrivacyPage() {
           structured fields, and validated photo are then saved to your
           workspace. If local browser storage is unavailable, the current
           preview may not survive a refresh.
+        </p>
+      </PublicInfoSection>
+
+      <PublicInfoSection id="workspace-export" title="Exporting your workspace">
+        <p>
+          In Settings, you can download a ZIP of your own workspace. It includes
+          your classes, students, saved evidence, and photos, including archived
+          classes and students. It does not include temporary drafts or raw
+          capture text. ClassTrace does not keep a copy of the ZIP.
+        </p>
+        <p>
+          The ZIP is unencrypted and contains private student information. Once
+          you download it, you are responsible for storing it only in a location
+          approved for that information.
         </p>
       </PublicInfoSection>
 
