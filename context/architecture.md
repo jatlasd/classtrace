@@ -296,7 +296,7 @@ operator mailbox or add a second unauthenticated message endpoint.
 
 ## Concurrency and relational integrity
 
-Active class/student checks that protect a dependent write run inside `withSerializableTransaction`. Prisma `P2034` serialization conflicts are retried a maximum of three times; other failures are rethrown.
+Active class/student checks that protect a dependent write run inside `withSerializableTransactionRetry`. Serialization conflicts are attempted at most three times, whether Prisma reports them as `P2034` during a query or the database adapter raises `TransactionWriteConflict` at commit; other failures are rethrown.
 
 This protocol is used for class archive, student create/update/archive/restore, roster import, and evidence save where a preflight check alone could race with another mutation.
 
