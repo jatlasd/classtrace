@@ -37,7 +37,11 @@ export function buildContentSecurityPolicy({
   sentryDsn?: string;
   isDevelopment: boolean;
 }): string {
-  const clerkOrigin = clerkFrontendApiOrigin(clerkPublishableKey);
+  // Without a configured key, Clerk's development-only keyless mode creates a
+  // temporary instance whose key lives in a browser cookie, so pin its host family.
+  const clerkOrigin =
+    clerkFrontendApiOrigin(clerkPublishableKey) ??
+    (isDevelopment && !clerkPublishableKey ? "https://*.clerk.accounts.dev" : null);
   const sentryOrigin = parseSentryIngestOrigin(sentryDsn);
   const challengeOrigin = "https://challenges.cloudflare.com";
   const protectOrigin = "https://*.protect.clerk.com";

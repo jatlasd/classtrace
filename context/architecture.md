@@ -158,7 +158,7 @@ composer React state
   → teacher-approved save input
   → ownership and input validation
   → durable EvidenceRecord
-  → feed / timeline / report / CSV
+  → feed / timeline / report / student CSV / workspace ZIP
 ```
 
 ### Temporary raw-note boundary
@@ -360,6 +360,30 @@ These limits protect resource usage and database hygiene; they are not substitut
 - Report date boundaries include the browser’s offset for each boundary so daylight-saving changes and non-UTC teachers are interpreted correctly.
 - CSV export uses only validated records for the requested owned student and
   labels each row with the class relation stored when that evidence was saved.
+
+### Workspace export
+
+Settings posts to `/app/settings/export` without an identifier. The route
+requires a same-origin request and resolves the current accepted workspace.
+`lib/export/workspace-export.ts` rechecks the teacher/workspace pair and
+current acceptance in a repeatable-read snapshot. It selects workspace and
+teacher display metadata, every class and roster entry (including archived
+ones), all saved evidence and photo metadata. Clerk identifiers, account
+agreement history, operator audit rows and temporary drafts are outside
+the workspace export.
+
+`workspaceFiles` emits one workspace's relative files independently of HTTP
+and ZIP packaging. Version 1 includes a README, a manifest with counts, the
+lossless `workspace.json` with relational IDs and UTC timestamps, spreadsheet
+views of classes, students and evidence, and numbered WebP files. Each photo
+path is relative to that workspace's folder. The evidence class is the one
+stored at validation. CSV formula protection leaves the JSON unchanged.
+
+The uncached attachment streams directly to the browser. Metadata is held in
+memory for one workspace. Immutable photo bytes are fetched by scoped ID in
+small batches after the transaction closes. A missing or mismatched photo
+aborts the stream before the ZIP directory is written. The server retains no
+archive. The downloaded ZIP is unencrypted.
 
 ## Failure handling
 

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/db/prisma";
+import { buildCsvRow } from "@/lib/export/csv";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
@@ -152,20 +153,6 @@ function safeFilenamePart(value: string): string {
     .replace(/^-|-$/g, "");
 
   return normalized || "student";
-}
-
-export function escapeCsvCell(value: string): string {
-  const safeValue = /^\s*[=+\-@]/.test(value) ? `'${value}` : value;
-
-  if (!/[",\r\n]/.test(safeValue)) {
-    return safeValue;
-  }
-
-  return `"${safeValue.replaceAll('"', '""')}"`;
-}
-
-function buildCsvRow(values: string[]): string {
-  return values.map(escapeCsvCell).join(",");
 }
 
 function formatIsoDate(value: Date): string {

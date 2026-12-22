@@ -14,8 +14,8 @@ vi.mock("@/lib/db/prisma", () => ({
   },
 }));
 
+import { escapeCsvCell } from "@/lib/export/csv";
 import {
-  escapeCsvCell,
   exportStudentEvidenceForWorkspace,
   type ExportStudentEvidenceDatabase,
 } from "@/lib/evidence/export-student-evidence";

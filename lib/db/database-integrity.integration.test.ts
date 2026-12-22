@@ -5,6 +5,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { PrismaPg } from "@prisma/adapter-pg";
+import { CURRENT_BETA_AGREEMENT } from "@/lib/beta-agreement/beta-agreement-versions";
+import { readWorkspaceExport } from "@/lib/export/workspace-export";
+import { workspaceFiles } from "@/lib/export/workspace-files";
 import { PrismaClient } from "@/lib/generated/prisma/client";
 import { archiveClassGroupForWorkspace } from "@/lib/classes/class-groups";
 import { createRosterStudentForWorkspace } from "@/lib/students/roster-students";
@@ -460,5 +463,124 @@ describe("evidence archiving removal migration", () => {
       await transaction.$executeRawUnsafe(guard);
       await transaction.$executeRawUnsafe(dropColumn.trim());
     });
+  });
+});
+
+describe("workspace export", () => {
+  it("requires an accepted owner and includes only that workspace, across archives and class moves", async () => {
+    const { workspaceA, workspaceB, classB } = fixture;
+    const owner = { workspaceId: workspaceB.id, teacherProfileId: workspaceB.teacherProfileId };
+    expect(await readWorkspaceExport(owner, database)).toBeNull();
+    await database.betaAgreementAcceptance.createMany({
+      data: [workspaceA, workspaceB].map(({ teacherProfileId }) => ({
+        teacherProfileId,
+        ...CURRENT_BETA_AGREEMENT,
+        appRelease: "test",
+      })),
+    });
+    expect(await readWorkspaceExport({ ...owner, workspaceId: workspaceA.id }, database)).toBeNull();
+
+    const historical = await database.classGroup.create({
+      data: { workspaceId: workspaceB.id, name: "Art", nameKey: "art", archivedAt: new Date() },
+    });
+    const student = await database.rosterStudent.create({
+      data: {
+        workspaceId: workspaceB.id, classGroupId: classB.id, displayName: "Stacy",
+        mentionHandle: "stacy", schoolLocalId: "0012", archivedAt: new Date(),
+      },
+    });
+    const record = await database.evidenceRecord.create({
+      data: {
+        workspaceId: workspaceB.id, rosterStudentId: student.id, classGroupId: historical.id,
+        evidenceDate: new Date("2026-06-17T12:00:00Z"), validatedAt: new Date(),
+        evidenceNote: '  =1+2, "reviewed"\nExactly as approved.  ',
+        evidenceType: "Observation", topic: "Shapes", summary: "Identified shapes",
+        supportLevel: "Independent", context: "Small group", performance: "Accurate",
+        behavior: "Focused", communication: "Spoken", followUpNeeded: true,
+        followUpNotes: "Try again", tags: ["shapes", "math"],
+      },
+    });
+    const photoOnly = await database.evidenceRecord.create({
+      data: { workspaceId: workspaceB.id, rosterStudentId: student.id, validatedAt: new Date() },
+    });
+    const photo = await database.evidencePhoto.create({
+      data: {
+        id: "../private", workspaceId: workspaceB.id, evidenceRecordId: photoOnly.id,
+        contentType: "image/webp", byteSize: 3, width: 2, height: 1,
+        imageData: new Uint8Array([9, 8, 7]),
+      },
+    });
+    const otherRecord = await database.evidenceRecord.create({
+      data: {
+        workspaceId: workspaceA.id, rosterStudentId: fixture.studentA.id,
+        validatedAt: new Date(), evidenceNote: "Other workspace",
+      },
+    });
+    await database.evidencePhoto.create({
+      data: {
+        workspaceId: workspaceA.id, evidenceRecordId: otherRecord.id,
+        contentType: "image/webp", byteSize: 2, width: 1, height: 1,
+        imageData: new Uint8Array([1, 2]),
+      },
+    });
+
+    const snapshot = await readWorkspaceExport(owner, database);
+    if (!snapshot) throw new Error("Expected an export");
+    const files = new Map<string, Buffer>();
+    for await (const file of workspaceFiles(snapshot)) files.set(file.path, Buffer.from(file.data));
+    const json = JSON.parse(files.get("workspace.json")!.toString());
+    const teacherProfile = await database.teacherProfile.findUniqueOrThrow({
+      where: { id: owner.teacherProfileId },
+      select: { id: true, displayName: true, createdAt: true, updatedAt: true },
+    });
+    const { imageData, ...metadata } = photo;
+    expect(json).toEqual(JSON.parse(JSON.stringify({
+      ...workspaceB,
+      teacherProfile,
+      classGroups: [classB, historical].sort((a, b) => a.id.localeCompare(b.id)),
+      rosterStudents: [student],
+      evidenceRecords: [record, photoOnly].sort((a, b) => a.id.localeCompare(b.id)),
+      evidencePhotos: [{ ...metadata, path: "photos/000001.webp" }],
+    })));
+    expect(files.get("photos/000001.webp")).toEqual(Buffer.from(imageData));
+    expect(files.get("students.csv")?.toString()).toContain("0012," + classB.id + ",Math");
+    expect(files.get("evidence.csv")?.toString()).toContain(historical.id + ",Art");
+    expect(files.get("evidence.csv")?.toString()).toContain(`"'  =1+2, ""reviewed""`);
+    expect(files.get("evidence.csv")?.toString()).toContain("photos/000001.webp");
+    expect(Buffer.concat([...files.values()]).toString()).not.toContain(workspaceA.id);
+
+    await database.evidenceRecord.delete({ where: { id: photoOnly.id } });
+    await expect(snapshot.photoFiles().next()).rejects.toThrow("Stored photo unavailable");
+  });
+
+  it("exports active students without evidence and history beyond the printable report limit", async () => {
+    const teacher = await database.teacherProfile.create({
+      data: {
+        clerkUserId: "integration_export_history",
+        displayName: "Teacher",
+        betaAgreementAcceptances: { create: { ...CURRENT_BETA_AGREEMENT, appRelease: "test" } },
+      },
+    });
+    const workspace = await database.workspace.create({ data: { teacherProfileId: teacher.id } });
+    const workspaceId = workspace.id;
+    const group = await database.classGroup.create({
+      data: { workspaceId, name: "Reading", nameKey: "reading" },
+    });
+    const [student, empty] = await database.rosterStudent.createManyAndReturn({
+      data: ["Mary", "Stacy"].map((displayName) => ({
+        workspaceId, classGroupId: group.id, displayName, mentionHandle: displayName.toLowerCase(),
+      })),
+    });
+    await database.evidenceRecord.createMany({
+      data: Array.from({ length: 301 }, (_, i) => ({
+        workspaceId, rosterStudentId: student.id, classGroupId: group.id, validatedAt: new Date(),
+        evidenceNote: `Reviewed evidence ${i + 1}`,
+      })),
+    });
+
+    const snapshot = await readWorkspaceExport({ workspaceId, teacherProfileId: teacher.id }, database);
+    expect(snapshot?.workspace.rosterStudents).toContainEqual(empty);
+    expect(snapshot?.workspace.evidenceRecords).toHaveLength(301);
+    expect(new Set(snapshot?.workspace.evidenceRecords.map(({ id }) => id)).size).toBe(301);
   });
 });
