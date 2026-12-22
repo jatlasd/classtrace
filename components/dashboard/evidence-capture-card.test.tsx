@@ -62,8 +62,8 @@ function CaptureHarness({
   onPhotoRemove,
   onValidate,
 }: CaptureHarnessProps) {
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const [currentDraft, setCurrentDraft] = useState(captureDraft);
+  const [studentLabel, setStudentLabel] = useState("Student needed");
 
   return (
     <EvidenceCaptureCard
@@ -87,8 +87,6 @@ function CaptureHarness({
         return result;
       }}
       onDelete={onDelete}
-      detailsOpen={detailsOpen}
-      onDetailsOpenChange={setDetailsOpen}
       onSaved={vi.fn()}
       onCreateStudent={vi.fn()}
       photo={photo}
@@ -96,6 +94,10 @@ function CaptureHarness({
       photoRecoveryWarning={photoRecoveryWarning}
       onPhotoChange={onPhotoChange}
       onPhotoRemove={onPhotoRemove}
+      onReviewProjectionChange={({ resolvedStudent }) =>
+        setStudentLabel(resolvedStudent?.displayName ?? "Student needed")
+      }
+      reviewIdentity={{ studentLabel }}
     />
   );
 }
@@ -410,6 +412,6 @@ describe("EvidenceCaptureCard review flow", () => {
     fireEvent.click(saveButton);
 
     await vi.waitFor(() => expect(onValidate).toHaveBeenCalledOnce());
-    expect(onValidate.mock.calls[0][2]).toBe(replacementPhoto);
+    expect(onValidate.mock.calls[0][1]).toBe(replacementPhoto);
   });
 });

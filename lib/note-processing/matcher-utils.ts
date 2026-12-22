@@ -271,7 +271,7 @@ function findOccurrences(
   );
 }
 
-export function scoreLexicon(
+function scoreLexicon(
   analysis: NoteAnalysis,
   lexicon: CompiledLexicon,
   boosts: ScoreBoost[] = []
@@ -352,7 +352,7 @@ export function notApplicableResult(): MatchResult {
   return { value: "not_applicable", confidence: "high", sources: [] };
 }
 
-export function bestMatch(
+function bestMatch(
   scores: KeyScore[],
   keys: string[],
   fallbackKey?: string

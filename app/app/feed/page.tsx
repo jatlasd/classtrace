@@ -1,14 +1,11 @@
 import { redirect } from "next/navigation";
 import { EvidenceFeed } from "@/components/dashboard/evidence-feed";
 import { getCurrentAppWorkspace } from "@/lib/auth/get-current-workspace";
-import {
-  getClassRosterReadinessForWorkspace,
-  listActiveClassGroupsForWorkspace,
-} from "@/lib/classes/class-groups";
+import { listActiveClassGroupsForWorkspace } from "@/lib/classes/class-groups";
 import { getEvidenceFeedPageForWorkspace } from "@/lib/evidence/evidence-feed-records";
 import { listExistingEvidenceTagsForWorkspace } from "@/lib/evidence/explore-evidence";
 import { routes } from "@/lib/routes";
-import { listActiveRosterStudentsForWorkspace } from "@/lib/students/roster-students";
+import { getActiveRosterForWorkspace } from "@/lib/students/roster-students";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 type FeedPageProps = {
@@ -26,36 +23,32 @@ export default async function FeedPage({ searchParams }: FeedPageProps) {
   const resolvedSearchParams = searchParams ? await searchParams : {};
   const requestedStudentId = singleParam(resolvedSearchParams.student).trim();
   const [
-    classRosterReadiness,
     classGroups,
-    activeStudents,
+    { students: activeStudents, readyForCapture },
     evidencePage,
     tagSuggestions,
-  ] =
-    await Promise.all([
-      getClassRosterReadinessForWorkspace(workspace.workspaceId),
-      listActiveClassGroupsForWorkspace(workspace.workspaceId).then((groups) =>
-        groups.map((group) => ({ id: group.id, name: group.name }))
-      ),
-      listActiveRosterStudentsForWorkspace(workspace.workspaceId),
-      getEvidenceFeedPageForWorkspace(workspace.workspaceId, {
-        page: 1,
-        query: "",
-      }),
-      listExistingEvidenceTagsForWorkspace(workspace.workspaceId),
-    ]);
+  ] = await Promise.all([
+    listActiveClassGroupsForWorkspace(workspace.workspaceId).then((groups) =>
+      groups.map((group) => ({ id: group.id, name: group.name }))
+    ),
+    getActiveRosterForWorkspace(workspace.workspaceId),
+    getEvidenceFeedPageForWorkspace(workspace.workspaceId, {
+      page: 1,
+      query: "",
+    }),
+    listExistingEvidenceTagsForWorkspace(workspace.workspaceId),
+  ]);
 
-  const rosterStudents = activeStudents
-    .filter(
-      (student): student is typeof student & { classGroupName: string } =>
-        student.hasActiveClass && student.classGroupName !== null
-    )
-    .map((student) => ({
-      id: student.id,
-      displayName: student.displayName,
-      mentionHandle: student.mentionHandle,
-      classGroupName: student.classGroupName,
-    }));
+  if (!readyForCapture) redirect(routes.roster);
+
+  const rosterStudents = activeStudents.map(
+    ({ id, displayName, mentionHandle, classGroupName }) => ({
+      id,
+      displayName,
+      mentionHandle,
+      classGroupName,
+    })
+  );
   const initialCaptureStudent =
     requestedStudentId && requestedStudentId.length <= INPUT_LIMITS.identifier
       ? rosterStudents.find((student) => student.id === requestedStudentId)
@@ -64,10 +57,6 @@ export default async function FeedPage({ searchParams }: FeedPageProps) {
     requestedStudentId && !initialCaptureStudent
       ? "That student is not available for capture. Mention an active student instead."
       : undefined;
-
-  if (!classRosterReadiness.readyForClassFirstRoster) {
-    redirect(routes.roster);
-  }
 
   return (
     <EvidenceFeed

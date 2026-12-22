@@ -18,12 +18,11 @@ vi.mock("@/lib/auth/get-current-workspace", () => ({
   getCurrentAppWorkspace: async () => ({ workspaceId: "workspace" }),
 }));
 vi.mock("@/lib/classes/class-groups", () => ({
-  getClassRosterReadinessForWorkspace: async () => ({ readyForClassFirstRoster: false }),
   listActiveClassGroupsForWorkspace: mocks.groups,
   listArchivedClassGroupsForWorkspace: async () => [{ id: "math", name: "Math" }],
 }));
 vi.mock("@/lib/students/roster-students", () => ({
-  listActiveRosterStudentsForWorkspace: mocks.students,
+  getActiveRosterForWorkspace: async () => ({ students: await mocks.students(), readyForCapture: false }),
 }));
 vi.mock("@/lib/students/student-evidence-activity", () => ({
   listStudentEvidenceActivityForWorkspace: async () => new Map([
@@ -32,10 +31,9 @@ vi.mock("@/lib/students/student-evidence-activity", () => ({
 }));
 vi.mock("@/lib/students/archived-roster-students", () => ({
   listArchivedRosterStudentsForWorkspace: async () => [
-    { id: "student_nina", displayName: "Nina", mentionHandle: "nina", hasActiveClass: false },
+    { id: "student_nina", displayName: "Nina", mentionHandle: "nina", schoolLocalId: "N-1", hasActiveClass: false },
   ],
 }));
-vi.mock("@/lib/import/roster-import", () => ({}));
 
 afterEach(() => {
   cleanup();
@@ -54,6 +52,56 @@ describe("Students", () => {
     expect(screen.getByText("Last observation")).toBeTruthy();
     const row = screen.getByRole("link", { name: /Mary.*3 saved observations.*Last noted/ });
     expect(row.querySelector("time")?.dateTime).toBe("2026-06-15T12:00:00Z");
+  });
+
+  it("shows only the selected class but checks import conflicts across the entire roster", async () => {
+    mocks.groups.mockResolvedValue([
+      { id: "one", name: "Reading" },
+      { id: "two", name: "Writing" },
+    ]);
+    mocks.students.mockResolvedValueOnce([
+      {
+        id: "mary",
+        displayName: "Mary",
+        mentionHandle: "mary",
+        classGroupId: "one",
+        hasActiveClass: true,
+      },
+      {
+        id: "stacy",
+        displayName: "Stacy",
+        mentionHandle: "stacy",
+        classGroupId: "two",
+        hasActiveClass: true,
+      },
+    ]);
+    render(
+      await RosterPage({ searchParams: Promise.resolve({ classId: "one" }) })
+    );
+    expect(
+      screen.getByRole("link", { name: "Open Mary timeline" })
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("link", { name: "Open Stacy timeline" })
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Paste list" }));
+    const list = screen.getByLabelText("Roster list");
+    for (const value of ["Stacy", "Nina", "Iris, iris, N-1"]) {
+      fireEvent.change(list, { target: { value } });
+      fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+      expect(list.getAttribute("aria-invalid")).toBe("true");
+    }
+  });
+
+  it("keeps an unavailable class out of the management view", async () => {
+    mocks.groups.mockResolvedValue([{ id: "one", name: "Reading" }]);
+    render(
+      await RosterPage({ searchParams: Promise.resolve({ classId: "other" }) })
+    );
+    expect(screen.getByText("This class could not be opened.")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Add student form" })
+    ).toBeNull();
   });
 
   it("keeps the archive reachable when there are no active classes", async () => {

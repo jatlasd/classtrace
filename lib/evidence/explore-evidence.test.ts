@@ -27,6 +27,7 @@ import {
   resolveExploreDateRange,
   type ExploreEvidenceDatabase,
 } from "@/lib/evidence/explore-evidence";
+import { exploreDateContext } from "./explore-dates";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 const dateContext = {
@@ -375,6 +376,16 @@ describe("Explore Evidence query domain", () => {
     ).toEqual({
       gte: new Date("2026-06-01T04:00:00.000Z"),
       lt: new Date("2026-06-17T04:00:00.000Z"),
+    });
+  });
+
+  it("uses each local midnight's offset across a clock change", () => {
+    const now = new Date(2026, 2, 9, 12);
+    const condition = { rule: "last7" } as const;
+    const context = exploreDateContext(condition, now);
+    expect(resolveExploreDateRange(condition, context, now)).toEqual({
+      gte: new Date(2026, 2, 3),
+      lt: new Date(2026, 2, 10),
     });
   });
 

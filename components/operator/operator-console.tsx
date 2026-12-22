@@ -160,7 +160,10 @@ export function OperatorConsole({
   const [directory, setDirectory] = useState<OperatorDirectoryPage | null>(
     initialDirectory.success ? initialDirectory.directory : null
   );
-  const [account, setAccount] = useState<OperatorAccount | null>(null);
+  const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
+  const account = directory?.accounts.find(
+    (candidate) => candidate.clerkUserId === selectedAccountId
+  );
   const [seedConfirmationOpen, setSeedConfirmationOpen] = useState(false);
   const [seedConfirmation, setSeedConfirmation] = useState("");
   const [workspaceConfirmation, setWorkspaceConfirmation] = useState("");
@@ -206,6 +209,22 @@ export function OperatorConsole({
     );
   }
 
+  function removeDirectoryAccount(clerkUserId: string): void {
+    setSelectedAccountId(null);
+    clearConfirmationState();
+    setDirectory((current) =>
+      current
+        ? {
+            ...current,
+            accounts: current.accounts.filter(
+              (candidate) => candidate.clerkUserId !== clerkUserId
+            ),
+            totalCount: Math.max(0, current.totalCount - 1),
+          }
+        : current
+    );
+  }
+
   function clearConfirmationState(): void {
     setSeedConfirmationOpen(false);
     setSeedConfirmation("");
@@ -215,7 +234,7 @@ export function OperatorConsole({
 
   function loadDirectory(query: string, offset: number): void {
     setMessage(null);
-    setAccount(null);
+    setSelectedAccountId(null);
     clearConfirmationState();
     setOperation("directory");
     startTransition(async () => {
@@ -238,7 +257,7 @@ export function OperatorConsole({
   function handleSelect(nextAccount: OperatorAccount): void {
     setMessage(null);
     clearConfirmationState();
-    setAccount(nextAccount);
+    setSelectedAccountId(nextAccount.clerkUserId);
   }
 
   function handleSeedDemo(event: FormEvent<HTMLFormElement>): void {
@@ -258,7 +277,6 @@ export function OperatorConsole({
         return;
       }
 
-      setAccount(result.account);
       replaceDirectoryAccount(result.account);
       clearConfirmationState();
       setMessage({
@@ -286,9 +304,7 @@ export function OperatorConsole({
         return;
       }
 
-      const nextAccount = { ...account, classTrace: null };
-      setAccount(nextAccount);
-      replaceDirectoryAccount(nextAccount);
+      replaceDirectoryAccount({ ...account, classTrace: null });
       clearConfirmationState();
       setMessage({
         tone: "success",
@@ -311,19 +327,7 @@ export function OperatorConsole({
       });
       if (!result.success) {
         if (result.clerkUserDeleted) {
-          setDirectory((current) =>
-            current
-              ? {
-                  ...current,
-                  accounts: current.accounts.filter(
-                    (candidate) => candidate.clerkUserId !== account.clerkUserId
-                  ),
-                  totalCount: Math.max(0, current.totalCount - 1),
-                }
-              : current
-          );
-          setAccount(null);
-          setClerkConfirmation("");
+          removeDirectoryAccount(account.clerkUserId);
           setMessage({ tone: "warning", text: result.error });
         } else {
           setMessage({ tone: "error", text: result.error });
@@ -332,19 +336,7 @@ export function OperatorConsole({
         return;
       }
 
-      setDirectory((current) =>
-        current
-          ? {
-              ...current,
-              accounts: current.accounts.filter(
-                (candidate) => candidate.clerkUserId !== account.clerkUserId
-              ),
-              totalCount: Math.max(0, current.totalCount - 1),
-            }
-          : current
-      );
-      setAccount(null);
-      clearConfirmationState();
+      removeDirectoryAccount(account.clerkUserId);
       setMessage({
         tone: "success",
         text: "Clerk user deleted. Select another account when ready.",
@@ -387,7 +379,7 @@ export function OperatorConsole({
               value={filter}
               onChange={(event) => {
                 setFilter(event.target.value);
-                setAccount(null);
+                setSelectedAccountId(null);
                 clearConfirmationState();
               }}
               className="field mt-1.5"
@@ -406,7 +398,7 @@ export function OperatorConsole({
           <>
             <DirectoryList
               directory={directory}
-              selectedAccountId={account?.clerkUserId ?? null}
+              selectedAccountId={selectedAccountId}
               disabled={isPending}
               onSelect={handleSelect}
             />
@@ -685,7 +677,7 @@ export function OperatorConsole({
           </section>
           <Button type="button" variant="outline" className="rounded-full" disabled={isPending} onClick={() => {
             clearConfirmationState();
-            setAccount(null);
+            setSelectedAccountId(null);
             setMessage(null);
             document.getElementById("operator-account-filter")?.focus();
           }}>Back to directory</Button>

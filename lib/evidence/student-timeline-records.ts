@@ -4,6 +4,13 @@ import { prisma } from "@/lib/db/prisma";
 import { normalizeTag } from "@/lib/format-tag";
 import { Prisma } from "@/lib/generated/prisma/client";
 import {
+  presentText,
+  savedEvidenceSelect,
+  toSavedEvidenceRecord,
+  type SavedEvidenceRecord,
+  type SavedEvidenceFromDatabase,
+} from "@/lib/evidence/saved-evidence-record";
+import {
   normalizeStudentTimelineInput,
   studentTimelineDateRange,
   STUDENT_TIMELINE_PAGE_SIZE,
@@ -12,6 +19,7 @@ import {
 } from "@/lib/evidence/student-timeline-query";
 import { normalizeTopicOptions } from "@/lib/evidence/topic-options";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
+import { normalizeIdentifier } from "@/lib/validation/normalize-identifier";
 
 type StudentTimelineWhere = Prisma.EvidenceRecordWhereInput;
 
@@ -42,23 +50,6 @@ type TimelineStudentFromDatabase = {
   classGroup: { name: string } | null;
 };
 
-type TimelineEvidenceFromDatabase = {
-  id: string;
-  evidenceDate: Date;
-  evidenceNote: string | null;
-  summary: string | null;
-  evidenceType: string | null;
-  topic: string | null;
-  performance: string | null;
-  behavior: string | null;
-  tags: string[];
-  followUpNeeded: boolean;
-  followUpNotes: string | null;
-  validatedAt: Date;
-  createdAt: Date;
-  photo?: { id: string; width: number; height: number } | null;
-};
-
 type TimelineEvidenceAggregate = {
   _count: { _all: number };
   _min: { evidenceDate: Date | null };
@@ -77,7 +68,7 @@ export type StudentTimelineDatabase = {
     where: StudentTimelineWhere,
     skip: number,
     take: number
-  ): Promise<TimelineEvidenceFromDatabase[]>;
+  ): Promise<SavedEvidenceFromDatabase[]>;
   listStudentTags(
     workspaceId: string,
     studentId: string,
@@ -109,25 +100,6 @@ export type StudentTimelineStudentRecord = {
   schoolLocalId?: string;
 };
 
-export type StudentTimelineEvidenceRecord = {
-  id: string;
-  evidenceDate: string;
-  evidenceNote?: string;
-  summary?: string;
-  evidenceType?: string;
-  hasPhoto?: boolean;
-  photoWidth?: number;
-  photoHeight?: number;
-  topic?: string;
-  performance?: string;
-  behavior?: string;
-  tags: string[];
-  followUpNeeded: boolean;
-  followUpNotes?: string;
-  validatedAt: string;
-  createdAt: string;
-};
-
 export type StudentTimelineResult = {
   student: StudentTimelineStudentRecord;
   summary: {
@@ -138,7 +110,7 @@ export type StudentTimelineResult = {
     topTags: StudentTimelineTagCount[];
   };
   results: {
-    records: StudentTimelineEvidenceRecord[];
+    records: SavedEvidenceRecord[];
     totalMatches: number;
     page: number;
     hasNewer: boolean;
@@ -151,23 +123,6 @@ export type StudentEvidenceFilterOptions = {
   tags: string[];
   topics: string[];
 };
-
-const evidenceSelect = {
-  id: true,
-  evidenceDate: true,
-  evidenceNote: true,
-  summary: true,
-  evidenceType: true,
-  topic: true,
-  performance: true,
-  behavior: true,
-  tags: true,
-  followUpNeeded: true,
-  followUpNotes: true,
-  validatedAt: true,
-  createdAt: true,
-  photo: { select: { id: true, width: true, height: true } },
-} as const;
 
 export const studentEvidenceOptionQueries: Pick<
   StudentTimelineDatabase,
@@ -229,7 +184,7 @@ const studentTimelineDatabase: StudentTimelineDatabase = {
         { createdAt: "desc" },
         { id: "desc" },
       ],
-      select: evidenceSelect,
+      select: savedEvidenceSelect,
     }),
   ...studentEvidenceOptionQueries,
   countFollowUps: (where) =>
@@ -257,11 +212,6 @@ const studentTimelineDatabase: StudentTimelineDatabase = {
 };
 
 export const STUDENT_TIMELINE_TOP_TAG_LIMIT = 4;
-
-function optionalText(value: string | null): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed || undefined;
-}
 
 function substring(value: string) {
   return { contains: value, mode: "insensitive" as const };
@@ -315,56 +265,18 @@ export function buildStudentTimelineWhere(
   return where;
 }
 
-function toTimelineStudent(
+export function toTimelineStudent(
   student: TimelineStudentFromDatabase
 ): StudentTimelineStudentRecord {
-  const timelineStudent: StudentTimelineStudentRecord = {
+  return {
     id: student.id,
     displayName: student.displayName,
     mentionHandle: student.mentionHandle,
+    ...presentText({
+      classGroupName: student.classGroup?.name,
+      schoolLocalId: student.schoolLocalId,
+    }),
   };
-  const classGroupName = optionalText(student.classGroup?.name ?? null);
-  const schoolLocalId = optionalText(student.schoolLocalId);
-
-  if (classGroupName) timelineStudent.classGroupName = classGroupName;
-  if (schoolLocalId) timelineStudent.schoolLocalId = schoolLocalId;
-  return timelineStudent;
-}
-
-function toTimelineEvidence(
-  record: TimelineEvidenceFromDatabase
-): StudentTimelineEvidenceRecord {
-  const timelineRecord: StudentTimelineEvidenceRecord = {
-    id: record.id,
-    evidenceDate: record.evidenceDate.toISOString(),
-    hasPhoto: Boolean(record.photo),
-    tags: [...record.tags],
-    followUpNeeded: record.followUpNeeded,
-    validatedAt: record.validatedAt.toISOString(),
-    createdAt: record.createdAt.toISOString(),
-  };
-
-  if (record.photo) {
-    timelineRecord.photoWidth = record.photo.width;
-    timelineRecord.photoHeight = record.photo.height;
-  }
-
-  const optionalFields = {
-    evidenceNote: optionalText(record.evidenceNote),
-    summary: optionalText(record.summary),
-    evidenceType: optionalText(record.evidenceType),
-    topic: optionalText(record.topic),
-    performance: optionalText(record.performance),
-    behavior: optionalText(record.behavior),
-    followUpNotes: optionalText(record.followUpNotes),
-  };
-  Object.assign(
-    timelineRecord,
-    Object.fromEntries(
-      Object.entries(optionalFields).filter((entry) => entry[1] !== undefined)
-    )
-  );
-  return timelineRecord;
 }
 
 function normalizeStudentTags(tags: string[]): string[] {
@@ -401,18 +313,13 @@ export async function getStudentEvidenceFilterOptions(
   };
 }
 
-async function findTimelineStudent(
+export async function findTimelineStudent(
   workspaceId: string,
   studentId: string,
-  database: StudentTimelineDatabase
+  database: Pick<StudentTimelineDatabase, "rosterStudent">
 ) {
-  const normalizedStudentId = studentId.trim();
-  if (
-    !normalizedStudentId ||
-    normalizedStudentId.length > INPUT_LIMITS.identifier
-  ) {
-    return null;
-  }
+  const normalizedStudentId = normalizeIdentifier(studentId);
+  if (!normalizedStudentId) return null;
 
   return database.rosterStudent.findFirst({
     where: {
@@ -450,7 +357,7 @@ async function readTimelineResults(
   const page = filters.page <= Math.ceil(totalMatches / size) ? filters.page : 1;
   const records = firstPage ?? await database.listEvidence(where, (page - 1) * size, size);
   return {
-    records: records.map(toTimelineEvidence),
+    records: records.map(toSavedEvidenceRecord),
     totalMatches,
     page,
     hasNewer: page > 1,

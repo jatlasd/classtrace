@@ -5,6 +5,12 @@ import { normalizeTag } from "@/lib/format-tag";
 import { prisma } from "@/lib/db/prisma";
 import { withSerializableTransactionRetry } from "@/lib/db/serializable-transaction";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
+import {
+  dateKeyAtOffset,
+  isDateKey,
+  isTimezoneOffset,
+  startOfDateKey,
+} from "@/lib/evidence/date-key";
 import { getSavedEvidenceClassificationByLabel } from "@/lib/evidence/evidence-classifications";
 import {
   validateAndNormalizeEvidencePhoto,
@@ -101,12 +107,14 @@ export type SaveValidatedEvidenceInput = {
   photoBytes?: Uint8Array;
 };
 
+export type SaveValidatedEvidenceSuccess = {
+  success: true;
+  evidenceId: string;
+  isFirstWorkspaceEvidence: boolean;
+};
+
 export type SaveValidatedEvidenceResult =
-  | {
-      success: true;
-      evidenceId: string;
-      isFirstWorkspaceEvidence: boolean;
-    }
+  | SaveValidatedEvidenceSuccess
   | { success: false; error: string };
 
 type SaveValidatedEvidenceForWorkspaceArgs = {
@@ -237,17 +245,7 @@ function normalizeBoundedList(
   return { success: true, values: normalized };
 }
 
-const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
-const MIN_TIMEZONE_OFFSET_MINUTES = -14 * 60;
-const MAX_TIMEZONE_OFFSET_MINUTES = 14 * 60;
-
-function localDateKey(value: Date, offsetMinutes: number): string {
-  const local = new Date(value.getTime() - offsetMinutes * 60_000);
-  const year = local.getUTCFullYear();
-  const month = String(local.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(local.getUTCDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
+const LOCAL_NOON_MS = 12 * 60 * 60_000;
 
 function normalizeEvidenceDate(
   value: unknown,
@@ -257,34 +255,15 @@ function normalizeEvidenceDate(
 ): Date | null {
   if (
     typeof value !== "string" ||
-    !value ||
-    typeof offsetMinutes !== "number" ||
-    !Number.isInteger(offsetMinutes) ||
-    offsetMinutes < MIN_TIMEZONE_OFFSET_MINUTES ||
-    offsetMinutes > MAX_TIMEZONE_OFFSET_MINUTES
+    !isDateKey(value) ||
+    !isTimezoneOffset(offsetMinutes) ||
+    value < dateKeyAtOffset(workspaceCreatedAt, offsetMinutes) ||
+    value > dateKeyAtOffset(fallback, offsetMinutes)
   ) {
     return null;
   }
 
-  const match = DATE_ONLY_PATTERN.exec(value);
-  if (!match) return null;
-
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const localNoonUtc = Date.UTC(year, month - 1, day, 12);
-  const roundTrip = new Date(localNoonUtc);
-  if (
-    roundTrip.getUTCFullYear() !== year ||
-    roundTrip.getUTCMonth() !== month - 1 ||
-    roundTrip.getUTCDate() !== day ||
-    value < localDateKey(workspaceCreatedAt, offsetMinutes) ||
-    value > localDateKey(fallback, offsetMinutes)
-  ) {
-    return null;
-  }
-
-  return new Date(localNoonUtc + offsetMinutes * 60_000);
+  return new Date(startOfDateKey(value, offsetMinutes).getTime() + LOCAL_NOON_MS);
 }
 
 export async function saveValidatedEvidenceForWorkspace(

@@ -1,8 +1,6 @@
-import Link from "next/link";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { LoaderCircle, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { routes } from "@/lib/routes";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 export function EvidenceSearchControl({
@@ -80,22 +78,5 @@ export function FeedEmptyState({
       </p>
       {action ? <div className="mt-5">{action}</div> : null}
     </div>
-  );
-}
-
-export function RosterRequiredState() {
-  return (
-    <section className="plate p-6 sm:p-8">
-      <h2 className="font-display text-[2rem] font-semibold leading-none text-fg">
-        Add one student before capturing evidence
-      </h2>
-      <p className="mt-3 max-w-prose text-sm leading-relaxed text-fg-2">
-        Captures need one student from your roster. Start with a name and
-        handle, then come back here for your first student-specific capture.
-      </p>
-      <Button asChild className="mt-5 rounded-full">
-        <Link href={routes.roster}>Set up roster</Link>
-      </Button>
-    </section>
   );
 }

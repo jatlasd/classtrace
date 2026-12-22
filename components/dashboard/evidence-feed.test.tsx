@@ -76,6 +76,7 @@ const savedRecord = {
   evidenceType: "General observation",
   topic: "reading",
   performance: "independent",
+  hasPhoto: false,
   tags: ["reading"],
   followUpNeeded: false,
   validatedAt: "2026-09-11T12:00:00.000Z",
@@ -259,6 +260,8 @@ describe("EvidenceFeed capture review", () => {
     await capture("@Mary used a reading strategy independently #reading");
     await capture("@Mary explained the next step clearly #reading");
 
+    const stored = window.sessionStorage.getItem(SESSION_DRAFT_STORAGE_KEY);
+    expect(stored).toBeTruthy();
     const dialog = await openQueueFromToast();
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Edit note or details" })
@@ -293,6 +296,7 @@ describe("EvidenceFeed capture review", () => {
       );
     });
 
+    expect(window.sessionStorage.getItem(SESSION_DRAFT_STORAGE_KEY)).toBe(stored);
     fireEvent.click(queueRows(dialog)[1]);
     await waitFor(() =>
       expect(queueRows(dialog)[1].getAttribute("aria-expanded")).toBe("true")

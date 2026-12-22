@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import {
   StudentResolutionField,
   type CreateStudentFromReviewInput,
@@ -13,8 +13,11 @@ import { formatTagLabel } from "@/lib/format-tag";
 import {
   buildValidatedEvidenceSummary,
   displayToInterpretationFields,
+  reviewDraft,
+  type ApprovalBlocker,
   joinFollowUpNotes,
   joinOptionalList,
+  parseCommaSeparated,
   parseFollowUpNotes,
   parseTags,
   validateSingleStudentForInterpretation,
@@ -24,6 +27,11 @@ import {
   getSavedEvidenceClassificationByLabel,
   SAVED_EVIDENCE_CLASSIFICATION_LABELS,
 } from "@/lib/evidence/evidence-classifications";
+import type {
+  SaveValidatedEvidenceInput,
+  SaveValidatedEvidenceResult,
+  SaveValidatedEvidenceSuccess,
+} from "@/lib/evidence/save-validated-evidence";
 import type { DraftDisplay } from "@/lib/note-processing/draft-to-display";
 import type { CaptureRosterStudent } from "@/lib/students/resolve-capture-students";
 import { CalendarDays, Check, CheckCircle2, Pencil } from "lucide-react";
@@ -31,17 +39,14 @@ import { EvidenceClassification } from "@/components/evidence/evidence-classific
 
 type InterpretationReviewPanelProps = {
   display: DraftDisplay;
-  resetKey?: string;
   onConfirm: (
-    fields: InterpretationFields,
-    saveInput: ValidatedEvidenceSaveInput
-  ) => Promise<ValidatedEvidenceSaveResult>;
+    saveInput: SaveValidatedEvidenceInput
+  ) => Promise<SaveValidatedEvidenceResult>;
   detailsOpen: boolean;
   onDetailsOpenChange: (open: boolean) => void;
   onSaved?: (
-    result: ValidatedEvidenceSaveSuccess,
-    fields: InterpretationFields,
-    saveInput: ValidatedEvidenceSaveInput
+    result: SaveValidatedEvidenceSuccess,
+    student: CaptureRosterStudent
   ) => void;
   rosterStudents: CaptureRosterStudent[];
   classGroups: StudentResolutionClassOption[];
@@ -49,43 +54,19 @@ type InterpretationReviewPanelProps = {
     input: CreateStudentFromReviewInput
   ) => Promise<CreateStudentFromReviewResult>;
   onSavePendingChange?: (isPending: boolean) => void;
-  onResolvedStudentChange?: (student: CaptureRosterStudent | null) => void;
   onReviewProjectionChange?: (projection: DraftReviewProjection) => void;
   hasPhoto?: boolean;
   photoChangePending?: boolean;
   photoResolutionRequired?: boolean;
   capturedAt?: number;
-  workspaceCreatedAt?: string;
-  embedded?: boolean;
+  workspaceCreatedAt: string;
 };
 
 export type DraftReviewProjection = {
   note: string;
   filing: string;
   needsCorrection: boolean;
-};
-
-type ValidatedEvidenceSaveInput = {
-  rosterStudentId: string;
-  evidenceDate: string;
-  evidenceDateOffsetMinutes: number;
-  evidenceNote?: string;
-  summary?: string;
-  evidenceType?: string;
-  topic?: string;
-  performance?: string;
-  behavior?: string[];
-  tags: string[];
-  followUpNotes?: string[];
-};
-
-type ValidatedEvidenceSaveResult =
-  ValidatedEvidenceSaveSuccess | { success: false; error: string };
-
-type ValidatedEvidenceSaveSuccess = {
-  success: true;
-  evidenceId: string;
-  isFirstWorkspaceEvidence: boolean;
+  resolvedStudent?: CaptureRosterStudent;
 };
 
 type FormState = {
@@ -125,16 +106,6 @@ function displayToFormState(
   };
 }
 
-function parseOptionalList(value: string): string[] {
-  return value
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
-}
-
-type ApprovalBlocker =
-  "student" | "evidence_type" | "content" | "date" | "photo";
-
 function approvalBlockerMessage(blocker: ApprovalBlocker): string {
   switch (blocker) {
     case "student":
@@ -169,7 +140,7 @@ function formStateToFields(
   form: FormState,
   studentName: string
 ): InterpretationFields {
-  const behavior = parseOptionalList(form.behavior);
+  const behavior = parseCommaSeparated(form.behavior);
 
   return {
     students: [studentName],
@@ -180,18 +151,6 @@ function formStateToFields(
     tags: parseTags(form.tags),
     followUpNotes: parseFollowUpNotes(form.followUpNotes),
   };
-}
-
-function formatFiling(fields: InterpretationFields): string {
-  return [
-    fields.evidenceType,
-    fields.topic,
-    fields.performance,
-    ...(fields.behavior ?? []),
-    ...fields.tags.map(formatTagLabel),
-  ]
-    .filter(Boolean)
-    .join(" · ");
 }
 
 const fieldInputClass = "field";
@@ -215,21 +174,7 @@ function FieldRow({
   );
 }
 
-function draftDisplayKey(display: DraftDisplay): string {
-  return [
-    display.summaryLine,
-    display.cleanText,
-    display.evidenceType,
-    display.studentMentions
-      .map((mention) =>
-        mention.status === "resolved" ? mention.student.handle : mention.mention
-      )
-      .join(","),
-    display.tags.join(","),
-  ].join("|");
-}
-
-function InterpretationReviewPanelContent({
+export function InterpretationReviewPanel({
   display,
   onConfirm,
   detailsOpen,
@@ -239,14 +184,12 @@ function InterpretationReviewPanelContent({
   classGroups,
   onCreateStudent,
   onSavePendingChange,
-  onResolvedStudentChange,
   onReviewProjectionChange,
   hasPhoto = false,
   photoChangePending = false,
   photoResolutionRequired = false,
   capturedAt,
-  workspaceCreatedAt = "1970-01-01T00:00:00.000Z",
-  embedded = false,
+  workspaceCreatedAt,
 }: InterpretationReviewPanelProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
@@ -264,7 +207,6 @@ function InterpretationReviewPanelContent({
   const [form, setForm] = useState<FormState>(() =>
     displayToFormState(display, initialPhotoOnly, capturedAt)
   );
-  const photoOnly = hasPhoto && !form.evidenceNote.trim();
   const [validationError, setValidationError] = useState("");
   const validationErrorRef = useRef<HTMLParagraphElement | null>(null);
   const studentResolutionRef = useRef<HTMLDivElement | null>(null);
@@ -276,13 +218,10 @@ function InterpretationReviewPanelContent({
   const [savedEvidenceId, setSavedEvidenceId] = useState("");
   const parsedStudentValidation =
     validateSingleStudentForInterpretation(display);
-  const studentValidation = resolvedStudentOverride
-    ? {
-        status: "valid_one_student" as const,
-        studentId: resolvedStudentOverride.id,
-        studentName: resolvedStudentOverride.displayName,
-      }
-    : parsedStudentValidation;
+  const student = resolvedStudentOverride ??
+    (parsedStudentValidation.status === "valid_one_student"
+      ? parsedStudentValidation.student
+      : null);
   const unresolvedMention =
     parsedStudentValidation.status === "unresolved_student" &&
     parsedStudentValidation.studentNames.length === 1
@@ -297,73 +236,33 @@ function InterpretationReviewPanelContent({
   );
   const maximumEvidenceDate = localDateInputValue();
   const evidenceNote = form.evidenceNote.trim();
-  const preparedFields =
-    studentValidation.status === "valid_one_student"
-      ? formStateToFields(form, studentValidation.studentName)
-      : null;
-  const approvalBlocker: ApprovalBlocker | null =
-    studentValidation.status !== "valid_one_student"
-      ? "student"
-      : photoResolutionRequired
-        ? "photo"
-        : !evidenceNote && !hasPhoto
-          ? "content"
-          : !photoOnly &&
-              (!form.evidenceType.trim() || form.evidenceType === "Unclear")
-            ? "evidence_type"
-            : !form.evidenceDate ||
-                form.evidenceDate < minimumEvidenceDate ||
-                form.evidenceDate > maximumEvidenceDate
-              ? "date"
-              : null;
+  const fields = formStateToFields(form, student?.displayName ?? "");
+  const { blocker: approvalBlocker, filing, preview } = reviewDraft({
+    studentResolved: Boolean(student),
+    photoMissing: photoResolutionRequired,
+    hasPhoto,
+    evidenceNote,
+    fields,
+    dateValid:
+      form.evidenceDate >= minimumEvidenceDate &&
+      form.evidenceDate <= maximumEvidenceDate,
+  });
   const matchingStudent =
     approvalBlocker === "student" && needsStudentResolution;
   const showDetails = detailsOpen || approvalBlocker !== null;
-  const projectionFields = formStateToFields(
-    form,
-    studentValidation.status === "valid_one_student"
-      ? studentValidation.studentName
-      : ""
-  );
-  const reviewProjectionNote =
-    evidenceNote ||
-    (hasPhoto ? "Photo evidence without a note." : "Evidence note needed.");
-  const filing = formatFiling(projectionFields);
-  const reviewProjectionFiling = filing || (photoOnly ? "Photo evidence" : "");
-  const reviewProjectionNeedsCorrection = approvalBlocker !== null;
-  const reviewProjectionKey = [
-    reviewProjectionNote,
-    reviewProjectionFiling,
-    String(reviewProjectionNeedsCorrection),
-  ].join("\u0000");
-  const projectionCallbackRef = useRef(onReviewProjectionChange);
-  const previousProjectionKeyRef = useRef<string | null>(null);
+  const { note, filing: previewFiling, needsCorrection } = preview;
+  const publishReview = useEffectEvent((projection: DraftReviewProjection) => {
+    onReviewProjectionChange?.(projection);
+  });
 
   useEffect(() => {
-    projectionCallbackRef.current = onReviewProjectionChange;
-  }, [onReviewProjectionChange]);
-
-  useEffect(() => {
-    if (
-      !projectionCallbackRef.current ||
-      previousProjectionKeyRef.current === reviewProjectionKey
-    ) {
-      return;
-    }
-
-    previousProjectionKeyRef.current = reviewProjectionKey;
-    projectionCallbackRef.current({
-      note: reviewProjectionNote,
-      filing: reviewProjectionFiling,
-      needsCorrection: reviewProjectionNeedsCorrection,
+    publishReview({
+      note,
+      filing: previewFiling,
+      needsCorrection,
+      resolvedStudent: resolvedStudentOverride ?? undefined,
     });
-  }, [
-    onReviewProjectionChange,
-    reviewProjectionFiling,
-    reviewProjectionKey,
-    reviewProjectionNeedsCorrection,
-    reviewProjectionNote,
-  ]);
+  }, [note, previewFiling, needsCorrection, resolvedStudentOverride]);
 
   useEffect(() => {
     if (approvalBlocker && !detailsOpen) {
@@ -373,22 +272,6 @@ function InterpretationReviewPanelContent({
 
   function updateField<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }));
-  }
-
-  function studentValidationMessage(): string {
-    if (studentValidation.status === "valid_one_student") {
-      return "";
-    }
-
-    if (studentValidation.status === "no_student") {
-      return "Choose one roster student before validating this draft.";
-    }
-
-    if (studentValidation.status === "multiple_students") {
-      return "Choose one student for this evidence record.";
-    }
-
-    return "Resolve the student before saving validated evidence.";
   }
 
   function showValidationError(message: string): void {
@@ -407,14 +290,12 @@ function InterpretationReviewPanelContent({
     setResolvedStudentOverride(student);
     onDetailsOpenChange(false);
     panelRef.current?.focus();
-    onResolvedStudentChange?.(student);
     setStudentResolutionError("");
     setValidationError("");
   }
 
   function handleStudentResolutionReset(): void {
     setResolvedStudentOverride(null);
-    onResolvedStudentChange?.(null);
   }
 
   function handleStudentResolutionPendingChange(isPending: boolean): void {
@@ -423,20 +304,16 @@ function InterpretationReviewPanelContent({
   }
 
   async function handleConfirm() {
-    if (isBusy || photoChangePending || approvalBlocker || savedEvidenceId) {
+    if (
+      isBusy ||
+      photoChangePending ||
+      approvalBlocker ||
+      savedEvidenceId ||
+      !student
+    ) {
       return;
     }
 
-    if (studentValidation.status !== "valid_one_student") {
-      if (unresolvedMention) {
-        showStudentResolutionError(studentValidationMessage());
-      } else {
-        showValidationError(studentValidationMessage());
-      }
-      return;
-    }
-
-    const fields = formStateToFields(form, studentValidation.studentName);
     const hasStructuredFields = Boolean(
       fields.evidenceType.trim() ||
       fields.topic ||
@@ -449,19 +326,14 @@ function InterpretationReviewPanelContent({
       ? buildValidatedEvidenceSummary(fields)
       : undefined;
 
-    if (!photoOnly && !summary) {
-      showValidationError("Add a summary before saving evidence.");
-      return;
-    }
-
     setValidationError("");
     setStudentResolutionError("");
     setIsSaving(true);
     onSavePendingChange?.(true);
 
-    let result: ValidatedEvidenceSaveResult;
-    const saveInput: ValidatedEvidenceSaveInput = {
-      rosterStudentId: studentValidation.studentId,
+    let result: SaveValidatedEvidenceResult;
+    const saveInput: SaveValidatedEvidenceInput = {
+      rosterStudentId: student.id,
       evidenceDate: form.evidenceDate,
       evidenceDateOffsetMinutes: new Date().getTimezoneOffset(),
       evidenceNote: evidenceNote || undefined,
@@ -475,7 +347,7 @@ function InterpretationReviewPanelContent({
     };
 
     try {
-      result = await onConfirm(fields, saveInput);
+      result = await onConfirm(saveInput);
     } catch {
       result = { success: false, error: "Failed to save evidence." };
     } finally {
@@ -485,7 +357,7 @@ function InterpretationReviewPanelContent({
 
     if (result.success) {
       setSavedEvidenceId(result.evidenceId);
-      onSaved?.(result, fields, saveInput);
+      onSaved?.(result, student);
       return;
     }
 
@@ -497,9 +369,9 @@ function InterpretationReviewPanelContent({
       ref={panelRef}
       tabIndex={-1}
       aria-busy={isBusy || photoChangePending}
-      className={`outline-none focus-visible:ring-2 focus-visible:ring-live ${embedded ? "pt-1" : "mt-2 border-t border-line pt-5"}`}
+      className="pt-1 outline-none focus-visible:ring-2 focus-visible:ring-live"
     >
-      {approvalBlocker || showDetails ? (
+      {showDetails ? (
         <div className={matchingStudent ? "sr-only" : "mb-4"}>
           <h4
             className={`label ${approvalBlocker ? "text-danger" : "text-live"}`}
@@ -516,7 +388,7 @@ function InterpretationReviewPanelContent({
         <h4 className="sr-only">Prepared for approval</h4>
       )}
 
-      {!showDetails && preparedFields ? (
+      {!showDetails ? (
         <section aria-label="Prepared evidence record">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
             <span className="label text-fg-2">Evidence note</span>
@@ -538,49 +410,34 @@ function InterpretationReviewPanelContent({
             </p>
           )}
 
-          {(filing || !embedded) && (
+          {filing && (
             <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-well px-4 py-3">
               <span className="label w-full text-fg-2">Filed as</span>
-              {!embedded && studentValidation.status === "valid_one_student" ? (
-                <span className="font-display text-[0.9375rem] font-semibold text-fg">
-                  {studentValidation.studentName}
-                </span>
+              {fields.evidenceType ? (
+                <EvidenceClassification label={fields.evidenceType} />
               ) : null}
-              {photoOnly && !filing ? (
-                <span className="font-mono text-[0.8125rem] text-fg-2">
-                  Photo evidence
-                </span>
-              ) : (
-                <>
-                  {preparedFields.evidenceType ? (
-                    <EvidenceClassification
-                      label={preparedFields.evidenceType}
-                    />
-                  ) : null}
-                  {[
-                    preparedFields.topic,
-                    preparedFields.performance,
-                    ...(preparedFields.behavior ?? []),
-                    ...preparedFields.tags.map(formatTagLabel),
-                  ]
-                    .filter(Boolean)
-                    .map((detail, index) => (
-                      <span
-                        key={index}
-                        className="break-words font-mono text-[0.8125rem] text-fg-2 [overflow-wrap:anywhere]"
-                      >
-                        {detail}
-                      </span>
-                    ))}
-                </>
-              )}
+              {[
+                fields.topic,
+                fields.performance,
+                ...(fields.behavior ?? []),
+                ...fields.tags.map(formatTagLabel),
+              ]
+                .filter(Boolean)
+                .map((detail, index) => (
+                  <span
+                    key={index}
+                    className="break-words font-mono text-[0.8125rem] text-fg-2 [overflow-wrap:anywhere]"
+                  >
+                    {detail}
+                  </span>
+                ))}
             </div>
           )}
 
-          {preparedFields.followUpNotes.length > 0 ? (
+          {fields.followUpNotes.length > 0 ? (
             <p className="mt-3 border-l-2 border-live-bright pl-3 text-sm leading-relaxed text-fg-2">
               <span className="label mr-2 text-live">Follow up</span>
-              {preparedFields.followUpNotes.join(" · ")}
+              {fields.followUpNotes.join(" · ")}
             </p>
           ) : null}
         </section>
@@ -656,18 +513,7 @@ function InterpretationReviewPanelContent({
                 </>
               )}
             </div>
-          ) : embedded ? null : (
-            <div className="space-y-1 sm:col-span-2">
-              <p className="label text-fg-2">Student</p>
-              <p className="font-display text-[1.35rem] font-semibold leading-snug text-fg">
-                {studentValidation.status === "valid_one_student"
-                  ? studentValidation.studentName
-                  : studentValidation.status === "no_student"
-                    ? "No student"
-                    : studentValidation.studentNames.join(", ")}
-              </p>
-            </div>
-          )}
+          ) : null}
 
           {matchingStudent ? (
             evidenceNote && (
@@ -823,7 +669,7 @@ function InterpretationReviewPanelContent({
 
       <div
         className={`mt-6 flex flex-col gap-2 empty:mt-0 sm:flex-row-reverse sm:flex-wrap sm:items-center sm:justify-between ${
-          showDetails && !approvalBlocker && embedded
+          showDetails && !approvalBlocker
             ? "sticky bottom-0 border-t border-line bg-plate py-3"
             : ""
         }`}
@@ -873,16 +719,5 @@ function InterpretationReviewPanelContent({
         ) : null}
       </div>
     </div>
-  );
-}
-
-export function InterpretationReviewPanel(
-  props: InterpretationReviewPanelProps
-) {
-  return (
-    <InterpretationReviewPanelContent
-      key={props.resetKey ?? draftDisplayKey(props.display)}
-      {...props}
-    />
   );
 }

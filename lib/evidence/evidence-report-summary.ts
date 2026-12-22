@@ -1,26 +1,22 @@
 import { evidenceCalendarDayKey } from "@/lib/evidence/evidence-calendar-date";
 import { SAVED_EVIDENCE_CLASSIFICATION_LABELS } from "@/lib/evidence/evidence-classifications";
+import type {
+  SavedEvidenceRecord,
+  StudentSavedEvidenceRecord,
+} from "@/lib/evidence/saved-evidence-record";
 import { formatTagLabel, normalizeTag } from "@/lib/format-tag";
 
-export type ReportEvidenceRecord = {
-  id: string;
-  evidenceDate: string;
-  evidenceNote?: string;
-  summary?: string;
-  evidenceType?: string;
-  hasPhoto?: boolean;
-  photoWidth?: number;
-  photoHeight?: number;
-  topic?: string;
-  performance?: string;
-  behavior?: string;
-  tags: string[];
-  followUpNeeded: boolean;
-  followUpNotes?: string;
-  classGroupName?: string;
-  rosterStudentId?: string;
-  studentDisplayName?: string;
-};
+/** One student's report omits the student fields; an Explore report includes them. */
+export type ReportEvidenceRecord = Omit<
+  SavedEvidenceRecord,
+  "validatedAt" | "createdAt"
+> &
+  Partial<
+    Pick<
+      StudentSavedEvidenceRecord,
+      "classGroupName" | "rosterStudentId" | "studentDisplayName"
+    >
+  >;
 
 export type EvidenceReportGroupMode = "date" | "type" | "topic" | "student";
 

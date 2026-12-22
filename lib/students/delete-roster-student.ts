@@ -2,7 +2,7 @@ import "server-only";
 
 import { prisma } from "@/lib/db/prisma";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
-import { INPUT_LIMITS } from "@/lib/validation/input-limits";
+import { normalizeIdentifier } from "@/lib/validation/normalize-identifier";
 
 type RosterStudentFindFirstArgs = {
   where: {
@@ -64,12 +64,6 @@ const deleteRosterStudentDatabase: DeleteRosterStudentDatabase = {
   },
 };
 
-function normalizeStudentId(value: unknown): string {
-  if (typeof value !== "string") return "";
-  const normalized = value.trim();
-  return normalized.length <= INPUT_LIMITS.identifier ? normalized : "";
-}
-
 export async function deleteRosterStudentForWorkspace(
   {
     workspaceId,
@@ -80,7 +74,7 @@ export async function deleteRosterStudentForWorkspace(
   },
   database: DeleteRosterStudentDatabase = deleteRosterStudentDatabase
 ): Promise<DeleteRosterStudentResult> {
-  const studentId = normalizeStudentId(input.studentId);
+  const studentId = normalizeIdentifier(input.studentId);
 
   if (!studentId) {
     return {

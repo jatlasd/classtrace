@@ -29,6 +29,7 @@ const record = {
   evidenceNote: "Used a reading strategy after one prompt.",
   summary: "Mary - reading - Academic check-in",
   evidenceType: "Academic check-in",
+  hasPhoto: false,
   tags: ["reading"],
   followUpNeeded: false,
   validatedAt: "2026-06-16T14:05:00.000Z",

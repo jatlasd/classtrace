@@ -47,7 +47,6 @@ import {
   queryStudentReport,
   queryStudentTimeline,
   saveValidatedEvidence,
-  type QueryEvidenceFeedActionInput,
 } from "./evidence";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
@@ -282,7 +281,7 @@ describe("evidence Server Actions", () => {
       { query: "fractions", page: Infinity },
     ])("rejects malformed input %j before reading evidence", async (input) => {
       await expect(
-        queryEvidenceFeed(input as QueryEvidenceFeedActionInput)
+        queryEvidenceFeed(input as Parameters<typeof queryEvidenceFeed>[0])
       ).resolves.toEqual(safeFailure);
       expect(mocks.getEvidenceFeedPageForWorkspace).not.toHaveBeenCalled();
       expect(mocks.revalidatePath).not.toHaveBeenCalled();

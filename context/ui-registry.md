@@ -103,7 +103,7 @@ and divided rows for student lists and dense management.
 ## Buttons, fields, and state
 
 Files: `components/ui/button.tsx`, `components/ui/textarea.tsx`,
-`components/ui/badge.tsx`, `components/ui/confirmation-panel.tsx`
+`components/ui/confirmation-panel.tsx`
 
 ### Buttons
 
@@ -134,10 +134,8 @@ Visible labels use `.label text-fg-2`. Invalid fields add Danger and adjacent
 accessible error copy. Search may opt into full rounding. Multi-select values
 use Live Soft pills with named, keyboard-reachable removal controls.
 
-### Badges and confirmation
+### Confirmation
 
-Badges are full pills. `live` is marigold; `validated` is Ink on Base. Other
-variants use Line, Well, or supporting ink without introducing new colors.
 Inline confirmation uses a rounded panel with a semantic left rule: Well for
 ordinary confirmation, Danger Soft for destructive confirmation. Escape cancels
 and restores trigger focus. Student archive and deletion focus Cancel first.
@@ -187,6 +185,7 @@ Files: `components/dashboard/draft-review-queue.tsx`,
 Files: `components/dashboard/evidence-feed.tsx`,
 `components/dashboard/evidence-feed-header.tsx`,
 `components/dashboard/evidence-feed-controls.tsx`,
+`components/dashboard/saved-evidence-section.tsx`,
 `components/dashboard/saved-evidence-row.tsx`
 
 - At `lg` the Feed uses a 1240px two-column layout. The sticky composer and

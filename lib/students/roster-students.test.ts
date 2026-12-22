@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -8,7 +6,6 @@ vi.mock("@/lib/db/prisma", () => ({
     rosterStudent: {
       findMany: vi.fn(),
       findFirst: vi.fn(),
-      count: vi.fn(),
       create: vi.fn(),
     },
     classGroup: {
@@ -19,16 +16,11 @@ vi.mock("@/lib/db/prisma", () => ({
 
 import {
   createRosterStudentForWorkspace,
-  hasActiveRosterStudentsForWorkspace,
-  listActiveRosterStudentsForWorkspace,
+  updateRosterStudentForWorkspace,
+  getActiveRosterForWorkspace,
   type RosterStudentDatabase,
 } from "@/lib/students/roster-students";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
-
-const source = readFileSync(
-  join(process.cwd(), "lib", "students", "roster-students.ts"),
-  "utf8"
-);
 
 function buildRecord(overrides: {
   id: string;
@@ -77,7 +69,6 @@ describe("roster student database helpers", () => {
           return [buildRecord({ id: "student_1", workspaceId: "workspace_1", displayName: "Mary", mentionHandle: "mary" })];
         },
         findFirst: async () => null,
-        count: async () => 0,
         create: async () => buildRecord({ id: "unused", workspaceId: "workspace_1", displayName: "Unused", mentionHandle: "unused" }),
       },
       classGroup: {
@@ -85,7 +76,7 @@ describe("roster student database helpers", () => {
       },
     } satisfies RosterStudentDatabase;
 
-    const students = await listActiveRosterStudentsForWorkspace("workspace_1", database);
+    const { students, readyForCapture } = await getActiveRosterForWorkspace("workspace_1", database);
 
     expect(calls).toEqual([
       {
@@ -94,6 +85,7 @@ describe("roster student database helpers", () => {
         include: { classGroup: { select: { name: true, archivedAt: true } } },
       },
     ]);
+    expect(readyForCapture).toBe(false);
     expect(students).toEqual([
       {
         id: "student_1",
@@ -106,71 +98,6 @@ describe("roster student database helpers", () => {
         createdAt: new Date("2026-06-15T12:00:00.000Z"),
       },
     ]);
-  });
-
-  it("checks active roster presence with an active scoped count", async () => {
-    const calls: unknown[] = [];
-    const database = {
-      rosterStudent: {
-        updateMany: unusedRosterStudentUpdate,
-        findMany: async () => [],
-        findFirst: async () => null,
-        count: async (args) => {
-          calls.push(args);
-          return 1;
-        },
-        create: async () =>
-          buildRecord({
-            id: "unused",
-            workspaceId: "workspace_1",
-            displayName: "Unused",
-            mentionHandle: "unused",
-          }),
-      },
-      classGroup: {
-        findFirst: async () => null,
-      },
-    } satisfies RosterStudentDatabase;
-
-    const hasStudents = await hasActiveRosterStudentsForWorkspace(
-      "workspace_1",
-      database
-    );
-
-    expect(calls).toEqual([
-      {
-        where: { workspaceId: "workspace_1", archivedAt: null },
-      },
-    ]);
-    expect(hasStudents).toBe(true);
-  });
-
-  it("returns false when a workspace has no active roster students", async () => {
-    const database = {
-      rosterStudent: {
-        updateMany: unusedRosterStudentUpdate,
-        findMany: async () => [],
-        findFirst: async () => null,
-        count: async () => 0,
-        create: async () =>
-          buildRecord({
-            id: "unused",
-            workspaceId: "workspace_1",
-            displayName: "Unused",
-            mentionHandle: "unused",
-          }),
-      },
-      classGroup: {
-        findFirst: async () => buildClassGroup(),
-      },
-    } satisfies RosterStudentDatabase;
-
-    const hasStudents = await hasActiveRosterStudentsForWorkspace(
-      "workspace_1",
-      database
-    );
-
-    expect(hasStudents).toBe(false);
   });
 
   it("blocks duplicate handles inside the workspace before create", async () => {
@@ -186,7 +113,6 @@ describe("roster student database helpers", () => {
             displayName: "Jeremy",
             mentionHandle: "jeremy",
           }),
-        count: async () => 0,
         create: async () => {
           createCalled = true;
           return buildRecord({
@@ -226,7 +152,6 @@ describe("roster student database helpers", () => {
         updateMany: unusedRosterStudentUpdate,
         findMany: async () => [],
         findFirst: async () => null,
-        count: async () => 0,
         create: async (args) => {
           createCalls.push(args);
           return buildRecord({
@@ -288,7 +213,6 @@ describe("roster student database helpers", () => {
         updateMany: unusedRosterStudentUpdate,
         findMany: async () => [],
         findFirst: async () => null,
-        count: async () => 0,
         create: async () => {
           createCalled = true;
           return buildRecord({
@@ -345,10 +269,6 @@ describe("roster student database helpers", () => {
         findFirst: async () => {
           databaseCalled = true;
           return null;
-        },
-        count: async () => {
-          databaseCalled = true;
-          return 0;
         },
         create: async () => {
           databaseCalled = true;
@@ -414,7 +334,6 @@ describe("roster student database helpers", () => {
 
           return null;
         },
-        count: async () => 0,
         create: async () => {
           createCalled = true;
           return buildRecord({
@@ -469,7 +388,6 @@ describe("roster student database helpers", () => {
         updateMany: unusedRosterStudentUpdate,
         findMany: async () => [],
         findFirst: async () => null,
-        count: async () => 0,
         create: async () => {
           throw {
             code: "P2002",
@@ -499,8 +417,117 @@ describe("roster student database helpers", () => {
     });
   });
 
-  it("keeps server helpers separate from POC browser storage", () => {
-    expect(source).toContain("server-only");
-    expect(source).not.toMatch(/localStorage|window|poc-storage/);
+  it("requires a nonempty roster with every student in an active class", async () => {
+    const student = buildRecord({
+      id: "mary",
+      workspaceId: "workspace_1",
+      displayName: "Mary",
+      mentionHandle: "mary",
+      classGroupId: "reading",
+      classGroupName: "Reading",
+    });
+    const findMany = vi
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([student])
+      .mockResolvedValueOnce([
+        student,
+        {
+          ...student,
+          id: "stacy",
+          classGroup: { name: "Writing", archivedAt: new Date() },
+        },
+      ]);
+    const database = {
+      rosterStudent: {
+        findMany,
+        findFirst: vi.fn(),
+        create: vi.fn(),
+        updateMany: vi.fn(),
+      },
+      classGroup: { findFirst: vi.fn() },
+    };
+    for (const readyForCapture of [false, true, false]) {
+      await expect(
+        getActiveRosterForWorkspace("workspace_1", database)
+      ).resolves.toMatchObject({ readyForCapture });
+    }
   });
+});
+
+describe("updating a roster student", () => {
+  const input = {
+    studentId: "mary",
+    workspaceId: "workspace_1",
+    displayName: "Mary",
+    mentionHandle: "mary",
+    classGroupId: "reading",
+    schoolLocalId: "M-1",
+  };
+  const student = buildRecord({
+    ...input,
+    id: input.studentId,
+    classGroupName: "Reading",
+  });
+
+  function setup() {
+    return {
+      rosterStudent: {
+        findMany: vi.fn(),
+        findFirst: vi.fn().mockResolvedValue(student),
+        create: vi.fn(),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      classGroup: { findFirst: vi.fn().mockResolvedValue({ id: "reading" }) },
+    };
+  }
+
+  it("allows unchanged identifiers and scopes the update to the owned active student", async () => {
+    const database = setup();
+    const where = { id: "mary", workspaceId: "workspace_1", archivedAt: null };
+    await expect(
+      updateRosterStudentForWorkspace(input, database)
+    ).resolves.toMatchObject({ success: true });
+    expect(database.rosterStudent.findFirst).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ where })
+    );
+    expect(database.rosterStudent.updateMany).toHaveBeenCalledWith({
+      where,
+      data: {
+        displayName: "Mary",
+        mentionHandle: "mary",
+        classGroupId: "reading",
+        schoolLocalId: "M-1",
+      },
+    });
+    await updateRosterStudentForWorkspace(
+      { ...input, schoolLocalId: " " },
+      database
+    );
+    expect(database.rosterStudent.updateMany).toHaveBeenLastCalledWith({
+      where,
+      data: expect.objectContaining({ schoolLocalId: null }),
+    });
+  });
+
+  it.each(["handle", "school/local ID"])(
+    "rejects another student's %s",
+    async (field) => {
+      const database = setup();
+      database.rosterStudent.findFirst.mockResolvedValueOnce(student);
+      if (field === "school/local ID")
+        database.rosterStudent.findFirst.mockResolvedValueOnce(student);
+      database.rosterStudent.findFirst.mockResolvedValueOnce({
+        ...student,
+        id: "stacy",
+      });
+      const result = await updateRosterStudentForWorkspace(input, database);
+      expect(result).toMatchObject({
+        success: false,
+        error: expect.stringContaining(field),
+      });
+      expect(database.rosterStudent.updateMany).not.toHaveBeenCalled();
+    }
+  );
 });

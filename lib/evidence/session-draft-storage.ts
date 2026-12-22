@@ -1,5 +1,7 @@
+import { isObject } from "@/lib/validation/is-object";
+
 export const SESSION_DRAFT_STORAGE_KEY = "classtrace:session-drafts:v1";
-export const SESSION_DRAFTS_CHANGED_EVENT =
+const SESSION_DRAFTS_CHANGED_EVENT =
   "classtrace:session-drafts-changed";
 
 const SESSION_DRAFT_VERSION = 2;
@@ -48,10 +50,6 @@ export function subscribeToSessionDraftChanges(
 
   window.addEventListener(SESSION_DRAFTS_CHANGED_EVENT, listener);
   return () => window.removeEventListener(SESSION_DRAFTS_CHANGED_EVENT, listener);
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isBoundedIdentifier(value: unknown): value is string {

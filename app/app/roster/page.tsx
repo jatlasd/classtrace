@@ -14,18 +14,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { getCurrentAppWorkspace } from "@/lib/auth/get-current-workspace";
 import {
-  getClassRosterReadinessForWorkspace,
   listActiveClassGroupsForWorkspace,
-  listActiveRosterStudentsForClass,
   listArchivedClassGroupsForWorkspace,
   type ClassGroupDisplay,
-  type ClassRosterStudentDisplay,
 } from "@/lib/classes/class-groups";
 import {
   listArchivedRosterStudentsForWorkspace,
   type ArchivedRosterStudentDisplay,
 } from "@/lib/students/archived-roster-students";
-import { listExistingRosterImportStudentsForWorkspace } from "@/lib/import/roster-import";
 import { type ExistingRosterImportStudent } from "@/lib/import/parse-roster-import";
 import { routes } from "@/lib/routes";
 import {
@@ -33,7 +29,7 @@ import {
   type StudentEvidenceActivity,
 } from "@/lib/students/student-evidence-activity";
 import {
-  listActiveRosterStudentsForWorkspace,
+  getActiveRosterForWorkspace,
   type RosterStudentDisplay,
 } from "@/lib/students/roster-students";
 
@@ -351,7 +347,7 @@ function OpenClassView({
   canContinueToFeed,
 }: {
   classGroup: ClassGroupDisplay;
-  students: ClassRosterStudentDisplay[];
+  students: RosterStudentDisplay[];
   activeClasses: ActiveClassOption[];
   existingImportStudents: ExistingRosterImportStudent[];
   canContinueToFeed: boolean;
@@ -396,16 +392,14 @@ export default async function RosterPage({ searchParams }: RosterPageProps) {
   const [
     activeClasses,
     archivedClasses,
-    activeStudents,
+    { students: activeStudents, readyForCapture },
     archivedStudents,
-    classReadiness,
     evidenceActivity,
   ] = await Promise.all([
     listActiveClassGroupsForWorkspace(workspace.workspaceId),
     listArchivedClassGroupsForWorkspace(workspace.workspaceId),
-    listActiveRosterStudentsForWorkspace(workspace.workspaceId),
+    getActiveRosterForWorkspace(workspace.workspaceId),
     listArchivedRosterStudentsForWorkspace(workspace.workspaceId),
-    getClassRosterReadinessForWorkspace(workspace.workspaceId),
     overviewRequested
       ? listStudentEvidenceActivityForWorkspace(workspace.workspaceId)
       : Promise.resolve(new Map<string, StudentEvidenceActivity>()),
@@ -418,15 +412,6 @@ export default async function RosterPage({ searchParams }: RosterPageProps) {
     selectedClassId && !showArchive
       ? (activeClasses.find((classGroup) => classGroup.id === selectedClassId) ?? null)
       : null;
-  const [selectedClassStudents, existingImportStudents] = selectedClass
-    ? await Promise.all([
-        listActiveRosterStudentsForClass({
-          workspaceId: workspace.workspaceId,
-          classGroupId: selectedClass.id,
-        }),
-        listExistingRosterImportStudentsForWorkspace(workspace.workspaceId),
-      ])
-    : [null, []];
   const unassignedStudents = activeStudents.filter((student) => !student.hasActiveClass);
   const selectedClassMissing = Boolean(selectedClassId && !selectedClass);
   if (selectedClassMissing && !showArchive) {
@@ -438,7 +423,6 @@ export default async function RosterPage({ searchParams }: RosterPageProps) {
       />
     );
   }
-  const readyForCapture = classReadiness.readyForClassFirstRoster;
   const hasArchive = archivedClasses.length > 0 || archivedStudents.length > 0;
   const count = activeStudents.length;
 
@@ -499,9 +483,13 @@ export default async function RosterPage({ searchParams }: RosterPageProps) {
       ) : selectedClass ? (
         <OpenClassView
           classGroup={selectedClass}
-          students={selectedClassStudents ?? []}
+          students={activeStudents.filter(
+            (student) => student.hasActiveClass && student.classGroupId === selectedClass.id
+          )}
           activeClasses={activeClassOptions}
-          existingImportStudents={existingImportStudents}
+          existingImportStudents={[...activeStudents, ...archivedStudents].map(
+            ({ mentionHandle, schoolLocalId }) => ({ mentionHandle, schoolLocalId })
+          )}
           canContinueToFeed={readyForCapture}
         />
       ) : (

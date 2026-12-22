@@ -1,80 +1,12 @@
 import "server-only";
 
-import { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
-import { withSerializableTransactionRetry } from "@/lib/db/serializable-transaction";
+import {
+  ActiveClassChangedError,
+  writeWithActiveClass,
+} from "@/lib/students/active-class-transaction";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
-import { INPUT_LIMITS } from "@/lib/validation/input-limits";
-
-type RosterStudentFindFirstArgs = {
-  where: {
-    id: string;
-    workspaceId: string;
-    archivedAt: { not: null };
-  };
-  select: {
-    id: true;
-  };
-};
-
-type ClassGroupFindFirstArgs = {
-  where: {
-    id: string;
-    workspaceId: string;
-    archivedAt: null;
-  };
-  select: {
-    id: true;
-  };
-};
-
-type RosterStudentUpdateManyArgs = {
-  where: {
-    id: string;
-    workspaceId: string;
-    archivedAt: { not: null };
-  };
-  data: {
-    archivedAt: null;
-    classGroupId: string;
-  };
-};
-
-type RosterStudentForRestore = {
-  id: string;
-};
-
-type ClassGroupForRestore = {
-  id: string;
-};
-
-type UpdateManyResult = {
-  count: number;
-};
-
-type RestoreArchivedStudentArgs = {
-  workspaceId: string;
-  studentId: string;
-  classGroupId: string;
-};
-
-type RestoreArchivedStudentResult =
-  | { status: "restored"; studentId: string }
-  | { status: "class-unavailable" }
-  | { status: "student-unavailable" };
-
-export type RestoreRosterStudentDatabase = {
-  rosterStudent: {
-    findFirst(args: RosterStudentFindFirstArgs): Promise<RosterStudentForRestore | null>;
-    updateMany(args: RosterStudentUpdateManyArgs): Promise<UpdateManyResult>;
-  };
-  classGroup: {
-    findFirst(args: ClassGroupFindFirstArgs): Promise<ClassGroupForRestore | null>;
-  };
-  restoreArchivedStudent(
-    args: RestoreArchivedStudentArgs
-  ): Promise<RestoreArchivedStudentResult>;
-};
+import { normalizeIdentifier } from "@/lib/validation/normalize-identifier";
 
 export type RestoreRosterStudentInput = {
   studentId: string;
@@ -82,77 +14,26 @@ export type RestoreRosterStudentInput = {
 };
 
 export type RestoreRosterStudentResult =
-  | { success: true; studentId: string }
-  | { success: false; error: string };
+  { success: true; studentId: string } | { success: false; error: string };
 
-const restoreRosterStudentDatabase: RestoreRosterStudentDatabase = {
-  rosterStudent: {
-    findFirst: (args) => prisma.rosterStudent.findFirst(args),
-    updateMany: (args) => prisma.rosterStudent.updateMany(args),
-  },
-  classGroup: {
-    findFirst: (args) => prisma.classGroup.findFirst(args),
-  },
-  restoreArchivedStudent: ({ workspaceId, studentId, classGroupId }) =>
-    withSerializableTransactionRetry(() =>
-      prisma.$transaction(
-        async (transaction) => {
-          const classGroup = await transaction.classGroup.findFirst({
-            where: {
-              id: classGroupId,
-              workspaceId,
-              archivedAt: null,
-            },
-            select: {
-              id: true,
-            },
-          });
+const unavailableStudent = {
+  success: false,
+  error: "This archived student could not be found.",
+} as const;
+const unavailableClass = {
+  success: false,
+  error: "Choose an active class before restoring this student.",
+} as const;
 
-          if (!classGroup) {
-            return { status: "class-unavailable" };
-          }
-
-          const result = await transaction.rosterStudent.updateMany({
-            where: {
-              id: studentId,
-              workspaceId,
-              archivedAt: { not: null },
-            },
-            data: {
-              archivedAt: null,
-              classGroupId: classGroup.id,
-            },
-          });
-
-          if (result.count !== 1) {
-            return { status: "student-unavailable" };
-          }
-
-          return { status: "restored", studentId };
-        },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
-      )
-    ),
-};
-
-function normalizeId(value: unknown): string {
-  if (typeof value !== "string") return "";
-  const normalized = value.trim();
-  return normalized.length <= INPUT_LIMITS.identifier ? normalized : "";
-}
-
-export async function restoreRosterStudentForWorkspace(
-  {
-    workspaceId,
-    input,
-  }: {
-    workspaceId: string;
-    input: RestoreRosterStudentInput;
-  },
-  database: RestoreRosterStudentDatabase = restoreRosterStudentDatabase
-): Promise<RestoreRosterStudentResult> {
-  const studentId = normalizeId(input.studentId);
-  const classGroupId = normalizeId(input.classGroupId);
+export async function restoreRosterStudentForWorkspace({
+  workspaceId,
+  input,
+}: {
+  workspaceId: string;
+  input: RestoreRosterStudentInput;
+}): Promise<RestoreRosterStudentResult> {
+  const studentId = normalizeIdentifier(input.studentId);
+  const classGroupId = normalizeIdentifier(input.classGroupId);
 
   if (!studentId) {
     return {
@@ -161,75 +42,33 @@ export async function restoreRosterStudentForWorkspace(
     };
   }
 
-  if (!classGroupId) {
-    return {
-      success: false,
-      error: "Choose an active class before restoring this student.",
-    };
-  }
+  if (!classGroupId) return unavailableClass;
 
+  const archivedStudent = {
+    id: studentId,
+    workspaceId,
+    archivedAt: { not: null },
+  };
   try {
-    const student = await database.rosterStudent.findFirst({
-      where: {
-        id: studentId,
-        workspaceId,
-        archivedAt: { not: null },
-      },
-      select: {
-        id: true,
-      },
+    const student = await prisma.rosterStudent.findFirst({
+      where: archivedStudent,
+      select: { id: true },
     });
+    if (!student) return unavailableStudent;
 
-    if (!student) {
-      return {
-        success: false,
-        error: "This archived student could not be found.",
-      };
-    }
+    const result = await writeWithActiveClass(
+      { workspaceId, classGroupId },
+      (transaction) =>
+        transaction.rosterStudent.updateMany({
+          where: archivedStudent,
+          data: { archivedAt: null, classGroupId },
+        })
+    );
+    if (result.count !== 1) return unavailableStudent;
 
-    const classGroup = await database.classGroup.findFirst({
-      where: {
-        id: classGroupId,
-        workspaceId,
-        archivedAt: null,
-      },
-      select: {
-        id: true,
-      },
-    });
-
-    if (!classGroup) {
-      return {
-        success: false,
-        error: "Choose an active class before restoring this student.",
-      };
-    }
-
-    const result = await database.restoreArchivedStudent({
-      workspaceId,
-      studentId: student.id,
-      classGroupId: classGroup.id,
-    });
-
-    if (result.status === "class-unavailable") {
-      return {
-        success: false,
-        error: "Choose an active class before restoring this student.",
-      };
-    }
-
-    if (result.status === "student-unavailable") {
-      return {
-        success: false,
-        error: "This archived student could not be found.",
-      };
-    }
-
-    return {
-      success: true,
-      studentId: result.studentId,
-    };
+    return { success: true, studentId };
   } catch (error) {
+    if (error instanceof ActiveClassChangedError) return unavailableClass;
     captureOperationalError("roster.restore", error);
     return {
       success: false,
