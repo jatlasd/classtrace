@@ -12,10 +12,14 @@ import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import {
   ExploreFilters,
-  DATE_RULE_LABELS,
   type FilterTarget,
-  type FilterSummary,
 } from "@/components/explore/explore-filters";
+import {
+  dateValidationError,
+  describeExploreQuery,
+  formatEvidenceDate,
+} from "./explore-query-summary";
+import { exploreDateContext } from "@/lib/evidence/explore-dates";
 import { EvidencePhoto } from "@/components/evidence/evidence-photo";
 import {
   runExploreEvidenceQuery,
@@ -26,21 +30,19 @@ import { EvidenceRecordContent } from "@/components/evidence/evidence-record-con
 import { ExploreReportView } from "@/components/explore/explore-report-view";
 import { Button } from "@/components/ui/button";
 import type {
-  ExploreDateCondition,
-  ExploreDateExecutionContext,
   ExploreEvidenceOptions,
   ExploreEvidenceQuery,
-  ExploreEvidenceRecord,
   ExploreQueryResults,
   ExploreStudentGroup,
 } from "@/lib/evidence/explore-evidence-contract";
 import { DEFAULT_EXPLORE_QUERY } from "@/lib/evidence/explore-evidence-contract";
+import type { StudentSavedEvidenceRecord } from "@/lib/evidence/saved-evidence-record";
 import { routes } from "@/lib/routes";
 
 type QueryIntent = "filters" | "view" | "page";
 
 type SupportingState = {
-  records: ExploreEvidenceRecord[];
+  records: StudentSavedEvidenceRecord[];
   page: number;
   hasNewer: boolean;
   hasOlder: boolean;
@@ -55,168 +57,9 @@ type ExploreEvidencePageProps = {
 
 type ExploreReportState = {
   question: string;
-  records: ExploreEvidenceRecord[];
+  records: StudentSavedEvidenceRecord[];
   totalCount: number;
 };
-
-function joinAll(names: string[], joiner: string): string {
-  if (names.length <= 2) return names.join(` ${joiner} `);
-  return `${names.slice(0, -1).join(", ")}, ${joiner} ${names.at(-1)}`;
-}
-
-function describeQuestion(
-  query: ExploreEvidenceQuery,
-  options: ExploreEvidenceOptions
-): string {
-  const names = (ids: string[], choices: { id: string; label: string }[]) =>
-    ids.map((id) => choices.find((choice) => choice.id === id)?.label ?? id);
-  const tagParts = [
-    query.tags.includeAll.length
-      ? joinAll(names(query.tags.includeAll, options.tags), "and")
-      : null,
-    query.tags.includeAny.length
-      ? joinAll(names(query.tags.includeAny, options.tags), "or")
-      : null,
-  ].filter(Boolean);
-
-  return [
-    "Evidence for ",
-    query.studentIds.length
-      ? joinAll(names(query.studentIds, options.students), "or")
-      : "any student",
-    query.classIds.length
-      ? ` in ${joinAll(names(query.classIds, options.classes), "or")}`
-      : "",
-    query.evidenceTypes.length
-      ? ` as ${joinAll(query.evidenceTypes, "or")}`
-      : "",
-    query.topics.length ? ` about ${joinAll(query.topics, "or")}` : "",
-    tagParts.length ? ` tagged ${tagParts.join(" plus ")}` : "",
-    query.tags.exclude.length
-      ? ` but not ${joinAll(names(query.tags.exclude, options.tags), "or")}`
-      : "",
-    ` from ${describeDateSlot(query.date)}`,
-    query.photo === "with"
-      ? " with a photo"
-      : query.photo === "without"
-        ? " without a photo"
-        : "",
-    ".",
-  ].join("");
-}
-
-function describeDateSlot(date: ExploreDateCondition): string {
-  if (date.rule === "exact")
-    return dateFromKey(date.date)
-      ? formatEvidenceDate(`${date.date}T00:00:00`)
-      : "a date";
-  if (date.rule === "range") {
-    return dateFromKey(date.startDate) && dateFromKey(date.endDate)
-      ? `${formatEvidenceDate(`${date.startDate}T00:00:00`)} to ${formatEvidenceDate(`${date.endDate}T00:00:00`)}`
-      : "a date range";
-  }
-  if (date.rule === "last7") return "the last 7 days";
-  if (date.rule === "last30") return "the last 30 days";
-  if (date.rule === "thisMonth") return "this month";
-  return "all time";
-}
-
-function querySignature(query: ExploreEvidenceQuery): string {
-  return JSON.stringify(query);
-}
-
-function describeFilters(
-  query: ExploreEvidenceQuery,
-  options: ExploreEvidenceOptions
-): FilterSummary {
-  const labels: FilterSummary = {};
-  const names = (ids: string[], choices: { id: string; label: string }[]) =>
-    ids
-      .map((id) => choices.find((choice) => choice.id === id)?.label ?? id)
-      .join(", ");
-  if (query.studentIds.length)
-    labels.student = "Student: " + names(query.studentIds, options.students);
-  if (query.date.rule !== "all")
-    labels.date =
-      query.date.rule === "exact" || query.date.rule === "range"
-        ? describeDateSlot(query.date)
-        : DATE_RULE_LABELS[query.date.rule];
-  if (query.classIds.length)
-    labels.class =
-      "Class at capture: " + names(query.classIds, options.classes);
-  if (query.evidenceTypes.length)
-    labels.type = "Type: " + query.evidenceTypes.join(", ");
-  if (query.topics.length) labels.topic = "Topic: " + query.topics.join(", ");
-  const tags = [];
-  if (query.tags.includeAll.length)
-    tags.push(
-      "Tags" +
-        (query.tags.includeAll.length > 1 ? " (all)" : "") +
-        ": " +
-        names(query.tags.includeAll, options.tags)
-    );
-  if (query.tags.includeAny.length)
-    tags.push("Tags (any): " + names(query.tags.includeAny, options.tags));
-  if (query.tags.exclude.length)
-    tags.push("Without tags: " + names(query.tags.exclude, options.tags));
-  if (tags.length) labels.tags = tags.join(" · ");
-  if (query.photo !== "either")
-    labels.photo = query.photo === "with" ? "With a photo" : "Without a photo";
-  return labels;
-}
-
-function dateFromKey(value: string): Date | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const date = new Date(`${value}T00:00:00`);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-function shiftLocalDate(value: Date, days: number): Date {
-  return new Date(
-    value.getFullYear(),
-    value.getMonth(),
-    value.getDate() + days
-  );
-}
-
-function dateContextForQuery(
-  query: ExploreEvidenceQuery
-): ExploreDateExecutionContext {
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  let start = today;
-  let end = today;
-
-  if (query.date.rule === "exact") {
-    start = dateFromKey(query.date.date) ?? today;
-    end = start;
-  } else if (query.date.rule === "range") {
-    start = dateFromKey(query.date.startDate) ?? today;
-    end = dateFromKey(query.date.endDate) ?? today;
-  } else if (query.date.rule === "last7") {
-    start = shiftLocalDate(today, -6);
-  } else if (query.date.rule === "last30") {
-    start = shiftLocalDate(today, -29);
-  } else if (query.date.rule === "thisMonth") {
-    start = new Date(today.getFullYear(), today.getMonth(), 1);
-  }
-
-  return {
-    currentOffsetMinutes: now.getTimezoneOffset(),
-    startOffsetMinutes: start.getTimezoneOffset(),
-    endOffsetMinutes: shiftLocalDate(end, 1).getTimezoneOffset(),
-  };
-}
-
-function formatEvidenceDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Recently";
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(date);
-}
 
 function plural(
   value: number,
@@ -226,26 +69,11 @@ function plural(
   return value === 1 ? singular : pluralForm;
 }
 
-function dateValidationError(date: ExploreDateCondition): string | null {
-  if (date.rule === "exact" && !dateFromKey(date.date)) {
-    return "Choose the exact date before showing results.";
-  }
-  if (date.rule === "range") {
-    if (!dateFromKey(date.startDate) || !dateFromKey(date.endDate)) {
-      return "Choose both dates before showing results.";
-    }
-    if (date.startDate > date.endDate) {
-      return "The start date must be on or before the end date.";
-    }
-  }
-  return null;
-}
-
 function EvidenceResultRow({
   record,
   group,
 }: {
-  record: ExploreEvidenceRecord;
+  record: StudentSavedEvidenceRecord;
   group?: ExploreStudentGroup;
 }) {
   const showStudent = !group;
@@ -438,8 +266,12 @@ export function ExploreEvidencePage({
   const queryGeneration = useRef(0);
 
   const hasUnappliedChanges =
-    querySignature(draftQuery) !== querySignature(appliedQuery);
-  const appliedFilters = describeFilters(appliedQuery, options);
+    JSON.stringify(draftQuery) !== JSON.stringify(appliedQuery);
+  const draftSummary = describeExploreQuery(draftQuery, options);
+  const appliedSummary = hasUnappliedChanges
+    ? describeExploreQuery(appliedQuery, options)
+    : draftSummary;
+  const appliedFilters = appliedSummary.labels;
   const appliedKeys = Object.keys(appliedFilters) as FilterTarget[];
   const currentDateError = dateValidationError(draftQuery.date);
   const pending = isPending || isReportPending;
@@ -469,7 +301,7 @@ export function ExploreEvidencePage({
       const response = await runExploreEvidenceQuery({
         query,
         page,
-        dateContext: dateContextForQuery(query),
+        dateContext: exploreDateContext(query.date),
       });
       if (!response.success) {
         setQueryError(response.error);
@@ -500,7 +332,7 @@ export function ExploreEvidencePage({
         query: appliedQuery,
         studentId,
         page,
-        dateContext: dateContextForQuery(appliedQuery),
+        dateContext: exploreDateContext(appliedQuery.date),
       });
       if (generation !== queryGeneration.current) return;
       if (!response.success) {
@@ -534,7 +366,7 @@ export function ExploreEvidencePage({
     startReportTransition(async () => {
       const response = await runExploreReportQuery({
         query: appliedQuery,
-        dateContext: dateContextForQuery(appliedQuery),
+        dateContext: exploreDateContext(appliedQuery.date),
       });
       if (!response.success) {
         setReportError(response.error);
@@ -542,7 +374,7 @@ export function ExploreEvidencePage({
       }
 
       setReport({
-        question: describeQuestion(appliedQuery, options),
+        question: appliedSummary.question,
         records: response.records,
         totalCount: response.totalCount,
       });
@@ -605,8 +437,8 @@ export function ExploreEvidencePage({
         draft={draftQuery}
         onChange={edit}
         options={options}
-        summary={describeFilters(draftQuery, options)}
-        question={describeQuestion(draftQuery, options)}
+        summary={draftSummary.labels}
+        question={draftSummary.question}
         changed={hasUnappliedChanges}
         dateError={currentDateError}
         pending={pending}

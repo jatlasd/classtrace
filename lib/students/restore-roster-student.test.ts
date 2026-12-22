@@ -1,190 +1,85 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { restoreRosterStudentForWorkspace } from "./restore-roster-student";
+
+const mocks = vi.hoisted(() => ({
+  findStudent: vi.fn(),
+  findClass: vi.fn(),
+  restore: vi.fn(),
+}));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
-    $transaction: vi.fn(),
-    rosterStudent: {
-      findFirst: vi.fn(),
-      updateMany: vi.fn(),
-    },
-    classGroup: {
-      findFirst: vi.fn(),
-    },
+    rosterStudent: { findFirst: mocks.findStudent },
+    $transaction: (run: (transaction: unknown) => Promise<unknown>) =>
+      run({
+        classGroup: { findFirst: mocks.findClass },
+        rosterStudent: { updateMany: mocks.restore },
+      }),
   },
 }));
 
-import {
-  restoreRosterStudentForWorkspace,
-  type RestoreRosterStudentDatabase,
-} from "@/lib/students/restore-roster-student";
-
-function buildDatabase(options?: {
-  student?: { id: string } | null;
-  classGroup?: { id: string } | null;
-  restoreResult?: Awaited<
-    ReturnType<RestoreRosterStudentDatabase["restoreArchivedStudent"]>
-  >;
-}) {
-  const findFirstStudentCalls: unknown[] = [];
-  const findFirstClassCalls: unknown[] = [];
-  const updateManyCalls: unknown[] = [];
-  const restoreArchivedStudentCalls: unknown[] = [];
-  const student = options?.student === undefined ? { id: "student_mary" } : options.student;
-  const classGroup =
-    options?.classGroup === undefined ? { id: "class_reading" } : options.classGroup;
-
-  const database = {
-    rosterStudent: {
-      findFirst: async (args) => {
-        findFirstStudentCalls.push(args);
-        return student;
-      },
-      updateMany: async (args) => {
-        updateManyCalls.push(args);
-        return { count: student ? 1 : 0 };
-      },
-    },
-    classGroup: {
-      findFirst: async (args) => {
-        findFirstClassCalls.push(args);
-        return classGroup;
-      },
-    },
-    restoreArchivedStudent: async (args) => {
-      restoreArchivedStudentCalls.push(args);
-      return (
-        options?.restoreResult ?? {
-          status: "restored",
-          studentId: args.studentId,
-        }
-      );
-    },
-  } satisfies RestoreRosterStudentDatabase;
-
-  return {
-    database,
-    findFirstStudentCalls,
-    findFirstClassCalls,
-    updateManyCalls,
-    restoreArchivedStudentCalls,
-  };
-}
+const request = {
+  workspaceId: "workspace_1",
+  input: { studentId: " student_mary ", classGroupId: " class_reading " },
+};
 
 describe("restoreRosterStudentForWorkspace", () => {
-  it("restores one archived student into an active owned class", async () => {
-    const {
-      database,
-      findFirstStudentCalls,
-      findFirstClassCalls,
-      updateManyCalls,
-      restoreArchivedStudentCalls,
-    } = buildDatabase();
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.findStudent.mockResolvedValue({ id: "student_mary" });
+    mocks.findClass.mockResolvedValue({ id: "class_reading" });
+    mocks.restore.mockResolvedValue({ count: 1 });
+  });
 
-    const result = await restoreRosterStudentForWorkspace(
-      {
+  it("checks the active owned class in the transaction and scopes the write", async () => {
+    const result = await restoreRosterStudentForWorkspace(request);
+    const where = {
+      id: "student_mary",
+      workspaceId: "workspace_1",
+      archivedAt: { not: null },
+    };
+    expect(mocks.findStudent).toHaveBeenCalledWith({
+      where,
+      select: { id: true },
+    });
+    expect(mocks.findClass).toHaveBeenCalledWith({
+      where: {
+        id: "class_reading",
         workspaceId: "workspace_1",
-        input: { studentId: " student_mary ", classGroupId: " class_reading " },
+        archivedAt: null,
       },
-      database
-    );
-
-    expect(findFirstStudentCalls).toEqual([
-      {
-        where: {
-          id: "student_mary",
-          workspaceId: "workspace_1",
-          archivedAt: { not: null },
-        },
-        select: { id: true },
-      },
-    ]);
-    expect(findFirstClassCalls).toEqual([
-      {
-        where: {
-          id: "class_reading",
-          workspaceId: "workspace_1",
-          archivedAt: null,
-        },
-        select: { id: true },
-      },
-    ]);
-    expect(restoreArchivedStudentCalls).toEqual([
-      {
-        workspaceId: "workspace_1",
-        studentId: "student_mary",
-        classGroupId: "class_reading",
-      },
-    ]);
-    expect(updateManyCalls).toEqual([]);
+      select: { id: true },
+    });
+    expect(mocks.restore).toHaveBeenCalledWith({
+      where,
+      data: { classGroupId: "class_reading", archivedAt: null },
+    });
     expect(result).toEqual({ success: true, studentId: "student_mary" });
   });
 
-  it("requires an archived owned student", async () => {
-    const { database, restoreArchivedStudentCalls } = buildDatabase({ student: null });
-
-    const result = await restoreRosterStudentForWorkspace(
-      {
-        workspaceId: "workspace_1",
-        input: { studentId: "student_mary", classGroupId: "class_reading" },
-      },
-      database
-    );
-
-    expect(result).toEqual({
+  it("requires an archived owned student before looking up the class", async () => {
+    mocks.findStudent.mockResolvedValue(null);
+    expect(await restoreRosterStudentForWorkspace(request)).toEqual({
       success: false,
       error: "This archived student could not be found.",
     });
-    expect(restoreArchivedStudentCalls).toEqual([]);
+    expect(mocks.findClass).not.toHaveBeenCalled();
+    expect(mocks.restore).not.toHaveBeenCalled();
   });
 
-  it("requires an active owned class before restoring", async () => {
-    const { database, restoreArchivedStudentCalls } = buildDatabase({ classGroup: null });
-
-    const result = await restoreRosterStudentForWorkspace(
-      {
-        workspaceId: "workspace_1",
-        input: { studentId: "student_mary", classGroupId: "class_archived" },
-      },
-      database
-    );
-
-    expect(result).toEqual({
+  it("does not restore into a missing, archived, or foreign class", async () => {
+    mocks.findClass.mockResolvedValue(null);
+    expect(await restoreRosterStudentForWorkspace(request)).toEqual({
       success: false,
       error: "Choose an active class before restoring this student.",
     });
-    expect(restoreArchivedStudentCalls).toEqual([]);
-  });
-
-  it("rechecks active class availability inside the restore boundary", async () => {
-    const { database } = buildDatabase({ restoreResult: { status: "class-unavailable" } });
-
-    const result = await restoreRosterStudentForWorkspace(
-      {
-        workspaceId: "workspace_1",
-        input: { studentId: "student_mary", classGroupId: "class_reading" },
-      },
-      database
-    );
-
-    expect(result).toEqual({
-      success: false,
-      error: "Choose an active class before restoring this student.",
-    });
+    expect(mocks.restore).not.toHaveBeenCalled();
   });
 
   it("handles an archived student becoming unavailable during restore", async () => {
-    const { database } = buildDatabase({ restoreResult: { status: "student-unavailable" } });
-
-    const result = await restoreRosterStudentForWorkspace(
-      {
-        workspaceId: "workspace_1",
-        input: { studentId: "student_mary", classGroupId: "class_reading" },
-      },
-      database
-    );
-
-    expect(result).toEqual({
+    mocks.restore.mockResolvedValue({ count: 0 });
+    expect(await restoreRosterStudentForWorkspace(request)).toEqual({
       success: false,
       error: "This archived student could not be found.",
     });

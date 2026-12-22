@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { resolveCaptureStudents } from "@/lib/students/resolve-capture-students";
+import {
+  resolveCaptureStudents,
+  resolveStudentMentions,
+} from "@/lib/students/resolve-capture-students";
 
 const roster = [
   {
@@ -77,5 +80,25 @@ describe("resolveCaptureStudents", () => {
       status: "unresolved_student",
       unresolvedMentions: ["Stacy"],
     });
+  });
+});
+
+describe("resolveStudentMentions", () => {
+  it("resolves parsed mentions against the roster snapshot", () => {
+    expect(resolveStudentMentions(["@Mary"], roster)).toEqual([
+      { status: "resolved", student: roster[0] },
+    ]);
+  });
+
+  it("marks unknown mentions as unresolved", () => {
+    expect(resolveStudentMentions(["Unknown"], roster)).toEqual([
+      { status: "unresolved", mention: "Unknown" },
+    ]);
+  });
+
+  it("deduplicates repeated mentions of the same roster student", () => {
+    expect(resolveStudentMentions(["@Mary", "@mary"], roster)).toEqual([
+      { status: "resolved", student: roster[0] },
+    ]);
   });
 });

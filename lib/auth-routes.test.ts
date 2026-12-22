@@ -15,7 +15,6 @@ import {
   clerkAfterSignUpUrl,
   clerkSignInUrl,
   clerkSignUpUrl,
-  isProtectedAppPath,
   protectedRoutePatterns,
 } from "@/lib/auth-routes";
 import SignInPage from "@/app/sign-in/[[...sign-in]]/page";
@@ -25,21 +24,14 @@ describe("auth route boundaries", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-  it("protects the app route and all nested app routes", () => {
-    expect(isProtectedAppPath("/app")).toBe(true);
-    expect(isProtectedAppPath("/app/feed")).toBe(true);
-    expect(isProtectedAppPath("/app/students/jeremy")).toBe(true);
-  });
-
-  it("keeps the landing page and auth routes public", () => {
-    expect(isProtectedAppPath("/")).toBe(false);
-    expect(isProtectedAppPath("/privacy")).toBe(false);
-    expect(isProtectedAppPath("/terms")).toBe(false);
-    expect(isProtectedAppPath("/support")).toBe(false);
-    expect(isProtectedAppPath("/data-deletion")).toBe(false);
-    expect(isProtectedAppPath("/sign-in")).toBe(false);
-    expect(isProtectedAppPath("/sign-up")).toBe(false);
-    expect(isProtectedAppPath("/students/jeremy")).toBe(false);
+  it("protects only the app, acknowledgement, and operator routes", () => {
+    expect(protectedRoutePatterns).toEqual([
+      "/app",
+      "/app/(.*)",
+      "/beta-acknowledgements",
+      "/operator",
+      "/operator/(.*)",
+    ]);
   });
 
   it("defines Clerk redirect urls from the shared route map", () => {
@@ -47,16 +39,6 @@ describe("auth route boundaries", () => {
     expect(clerkSignUpUrl).toBe("/sign-up");
     expect(clerkAfterSignInUrl).toBe("/app");
     expect(clerkAfterSignUpUrl).toBe("/app");
-  });
-
-  it("protects the direct-url operator console through Clerk", () => {
-    expect(protectedRoutePatterns).toContain("/operator");
-    expect(protectedRoutePatterns).toContain("/operator/(.*)");
-  });
-
-  it("protects the acknowledgement flow without treating it as an app route", () => {
-    expect(protectedRoutePatterns).toContain("/beta-acknowledgements");
-    expect(isProtectedAppPath("/beta-acknowledgements")).toBe(false);
   });
 
   it("redirects signed-in users away from auth pages at runtime", async () => {

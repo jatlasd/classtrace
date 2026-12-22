@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { resolveCaptureDisplay } from "@/lib/evidence/capture-validation";
 import { buildNoteDraft } from "@/lib/note-processing/build-note-draft";
+import { draftToDisplay } from "@/lib/note-processing/draft-to-display";
 import { InterpretationReviewPanel } from "./interpretation-review-panel";
 
 const roster = [
@@ -18,15 +18,14 @@ const roster = [
 const classGroups = [{ id: "class_reading", name: "Reading" }];
 
 function buildDisplay() {
-  return resolveCaptureDisplay(
+  return draftToDisplay(
     buildNoteDraft("@Mary used a reading strategy independently #reading"),
-    undefined,
     roster
   );
 }
 
 function buildPhotoOnlyDisplay() {
-  return resolveCaptureDisplay(buildNoteDraft(""), undefined, roster);
+  return draftToDisplay(buildNoteDraft(""), roster);
 }
 
 type PanelHarnessProps = {
@@ -82,7 +81,6 @@ describe("InterpretationReviewPanel", () => {
     expect(
       screen.getByRole("heading", { name: "Prepared for approval" })
     ).toBeTruthy();
-    expect(screen.getByText("Mary")).toBeTruthy();
     expect(
       screen.getByText("used a reading strategy independently #reading")
     ).toBeTruthy();
@@ -234,8 +232,8 @@ describe("InterpretationReviewPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Approve and save" }));
 
     await waitFor(() => expect(onConfirm).toHaveBeenCalledOnce());
-    const [fields, saveInput] = onConfirm.mock.calls[0];
-    expect(fields.students).toEqual(["Mary"]);
+    const [saveInput] = onConfirm.mock.calls[0];
+    expect(saveInput.summary).toContain("Mary");
     expect(saveInput).toMatchObject({
       rosterStudentId: "student_mary",
       evidenceNote: "used a reading strategy independently #reading",
@@ -253,9 +251,8 @@ describe("InterpretationReviewPanel", () => {
       ...buildNoteDraft("@Mary used a reading strategy independently #reading"),
       needsTeacherValidation: true,
     };
-    const display = resolveCaptureDisplay(
+    const display = draftToDisplay(
       lowConfidenceDraft,
-      undefined,
       roster
     );
 
@@ -268,9 +265,8 @@ describe("InterpretationReviewPanel", () => {
   });
 
   it("opens correction for an unresolved student and withholds approval", () => {
-    const display = resolveCaptureDisplay(
+    const display = draftToDisplay(
       buildNoteDraft("@Stacy used a reading strategy #reading"),
-      undefined,
       roster
     );
 
@@ -317,7 +313,7 @@ describe("InterpretationReviewPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Approve and save" }));
 
     await waitFor(() => expect(onConfirm).toHaveBeenCalledOnce());
-    expect(onConfirm.mock.calls[0][1]).toMatchObject({
+    expect(onConfirm.mock.calls[0][0]).toMatchObject({
       rosterStudentId: "student_mary",
       evidenceNote: undefined,
       summary: undefined,

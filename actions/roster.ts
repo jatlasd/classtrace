@@ -17,7 +17,8 @@ import {
 } from "@/lib/students/restore-roster-student";
 import {
   createRosterStudentForWorkspace,
-  type RosterStudentDisplay,
+  type RosterStudentFields,
+  type SaveRosterStudentResult,
   updateRosterStudentForWorkspace,
 } from "@/lib/students/roster-students";
 import {
@@ -26,58 +27,11 @@ import {
 } from "@/lib/import/roster-import";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
 
-export type CreateRosterStudentActionInput = {
-  displayName: string;
-  mentionHandle: string;
-  classGroupId: string;
-  schoolLocalId?: string;
-};
-
-export type CreateRosterStudentActionResult =
-  | { success: true; student: RosterStudentDisplay }
-  | { success: false; error: string };
-
-export type UpdateRosterStudentActionInput = {
-  studentId: string;
-  displayName: string;
-  mentionHandle: string;
-  classGroupId: string;
-  schoolLocalId?: string;
-};
-
-export type UpdateRosterStudentActionResult =
-  | { success: true; student: RosterStudentDisplay }
-  | { success: false; error: string };
-
-export type ImportRosterStudentsActionInput = {
-  rosterText: string;
-  classGroupId: string;
-};
-
-export type ImportRosterStudentsActionResult = ImportRosterStudentsResult;
-
-export type ArchiveRosterStudentActionInput = {
-  studentId: string;
-};
-
-export type ArchiveRosterStudentActionResult = ArchiveRosterStudentResult;
-
-export type DeleteRosterStudentActionInput = {
-  studentId: string;
-};
-
-export type DeleteRosterStudentActionResult = DeleteRosterStudentResult;
-
-export type RestoreRosterStudentActionInput = {
-  studentId: string;
-  classGroupId: string;
-};
-
-export type RestoreRosterStudentActionResult = RestoreRosterStudentResult;
+type StudentIdInput = { studentId: string };
 
 export async function createRosterStudent(
-  input: CreateRosterStudentActionInput
-): Promise<CreateRosterStudentActionResult> {
+  input: RosterStudentFields
+): Promise<SaveRosterStudentResult> {
   try {
     const workspace = await getCurrentWorkspace();
     const result = await createRosterStudentForWorkspace({
@@ -101,8 +55,8 @@ export async function createRosterStudent(
 }
 
 export async function importRosterStudents(
-  input: ImportRosterStudentsActionInput
-): Promise<ImportRosterStudentsActionResult> {
+  input: { rosterText: string; classGroupId: string }
+): Promise<ImportRosterStudentsResult> {
   try {
     const workspace = await getCurrentWorkspace();
     const result = await importRosterStudentsForWorkspace({
@@ -135,8 +89,8 @@ export async function importRosterStudents(
 }
 
 export async function updateRosterStudent(
-  input: UpdateRosterStudentActionInput
-): Promise<UpdateRosterStudentActionResult> {
+  input: RosterStudentFields & StudentIdInput
+): Promise<SaveRosterStudentResult> {
   try {
     const workspace = await getCurrentWorkspace();
     const result = await updateRosterStudentForWorkspace({
@@ -162,8 +116,8 @@ export async function updateRosterStudent(
 }
 
 export async function archiveRosterStudent(
-  input: ArchiveRosterStudentActionInput
-): Promise<ArchiveRosterStudentActionResult> {
+  input: StudentIdInput
+): Promise<ArchiveRosterStudentResult> {
   try {
     const workspace = await getCurrentWorkspace();
     const result = await archiveRosterStudentForWorkspace({
@@ -185,8 +139,8 @@ export async function archiveRosterStudent(
 }
 
 export async function restoreRosterStudent(
-  input: RestoreRosterStudentActionInput
-): Promise<RestoreRosterStudentActionResult> {
+  input: StudentIdInput & { classGroupId: string }
+): Promise<RestoreRosterStudentResult> {
   try {
     const workspace = await getCurrentWorkspace();
     const result = await restoreRosterStudentForWorkspace({
@@ -206,9 +160,10 @@ export async function restoreRosterStudent(
     return { success: false, error: "Failed to restore student." };
   }
 }
+
 export async function deleteRosterStudent(
-  input: DeleteRosterStudentActionInput
-): Promise<DeleteRosterStudentActionResult> {
+  input: StudentIdInput
+): Promise<DeleteRosterStudentResult> {
   try {
     const workspace = await getCurrentWorkspace();
     const result = await deleteRosterStudentForWorkspace({

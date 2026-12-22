@@ -1,15 +1,4 @@
-type PrismaConflictError = {
-  code: "P2034";
-};
-
-function isPrismaConflictError(error: unknown): error is PrismaConflictError {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === "P2034"
-  );
-}
+import { isPrismaErrorCode } from "./prisma-error.ts";
 
 export async function withSerializableTransactionRetry<T>(
   execute: () => Promise<T>,
@@ -19,7 +8,7 @@ export async function withSerializableTransactionRetry<T>(
     try {
       return await execute();
     } catch (error) {
-      if (!isPrismaConflictError(error) || attempt === maxAttempts) {
+      if (!isPrismaErrorCode(error, "P2034") || attempt === maxAttempts) {
         throw error;
       }
     }

@@ -4,7 +4,6 @@ import { webcrypto } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearAllPhotoDrafts,
-  clearPhotoDraftSessionKey,
   loadPhotoDraft,
   normalizeEvidencePhoto,
   pruneExpiredPhotoDrafts,
@@ -229,7 +228,7 @@ describe("local photo draft storage", () => {
       Array.from(new Uint8Array(await restored!.blob.arrayBuffer()))
     ).toEqual([1, 2, 3]);
 
-    clearPhotoDraftSessionKey("workspace_1");
+    window.sessionStorage.clear();
     expect(await loadPhotoDraft("workspace_1", "draft_1", 1_000)).toBeNull();
   });
 
