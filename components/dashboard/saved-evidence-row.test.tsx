@@ -56,6 +56,24 @@ describe("SavedEvidenceRow management", () => {
     expect(screen.getByText("Academic check-in")).toBeTruthy();
   });
 
+  it("leads with the evidence type before the note and states it once", () => {
+    const { container } = render(
+      <SavedEvidenceRow
+        record={{ ...record, evidenceType: "Behavior observation" }}
+        evidenceTimeZone="America/New_York"
+      />
+    );
+
+    const type = screen.getByText("Behavior observation");
+    const note = screen.getByText(record.evidenceNote);
+    expect(
+      type.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      container.querySelectorAll('[data-evidence-type-mark="behavior"]')
+    ).toHaveLength(1);
+  });
+
   it("uses the teacher-local calendar date in its accessible name", () => {
     render(
       <SavedEvidenceRow

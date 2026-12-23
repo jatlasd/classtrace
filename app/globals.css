@@ -20,6 +20,12 @@
   --color-live-bright: var(--live-bright);
   --color-live-fg: var(--live-fg);
   --color-live-soft: var(--live-soft);
+  --color-behavior: var(--behavior);
+  --color-behavior-soft: var(--behavior-soft);
+  --color-support: var(--support);
+  --color-support-soft: var(--support-soft);
+  --color-contact: var(--contact);
+  --color-contact-soft: var(--contact-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-night: var(--fg);
@@ -72,6 +78,12 @@
   --live-soft: color-mix(in srgb, var(--well) 55%, white);
   --danger: #b4123f;
   --danger-soft: #ffe4ec;
+  --behavior: #74402a;
+  --behavior-soft: #e8bfa8;
+  --support: #55500a;
+  --support-soft: #e9e29a;
+  --contact: #173f70;
+  --contact-soft: #a9c8ea;
 
   --radius: 12px;
   --shadow-lift: 0 18px 40px rgb(7 63 64 / 0.14), 0 2px 6px rgb(7 63 64 / 0.08);
@@ -179,7 +191,7 @@
   .trace::before {
     content: "";
     position: absolute;
-    left: 0.4375rem;
+    left: var(--trace-x, 0.4375rem);
     top: 0.75rem;
     bottom: 0.75rem;
     width: 1px;
@@ -319,7 +331,7 @@
 
   .evidence-report-entry .evidence-follow-up,
   .evidence-report-entry button:not(:has(img)),
-  .evidence-report-entry .evidence-details svg {
+  .evidence-report-entry [data-evidence-type-mark] {
     display: none;
   }
 

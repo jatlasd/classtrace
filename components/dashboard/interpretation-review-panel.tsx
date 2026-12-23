@@ -411,7 +411,7 @@ export function InterpretationReviewPanel({
           )}
 
           {filing && (
-            <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-well px-4 py-3">
+            <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-line bg-base px-4 py-3">
               <span className="label w-full text-fg-2">Filed as</span>
               {fields.evidenceType ? (
                 <EvidenceClassification label={fields.evidenceType} />
