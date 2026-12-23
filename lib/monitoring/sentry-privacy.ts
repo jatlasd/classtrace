@@ -30,7 +30,6 @@ const SAFE_OPERATIONS = [
   "evidence.save",
   "feedback.submit",
   "operator.account-directory",
-  "operator.account-search",
   "operator.clerk-user-delete",
   "operator.demo-seed",
   "operator.workspace-delete",

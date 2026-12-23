@@ -87,6 +87,8 @@ describe("ClassRosterManager", () => {
             mentionHandle: "mary",
             schoolLocalId: null,
             classGroupId: "reading",
+            classGroupName: "Reading",
+            hasActiveClass: true,
             createdAt: new Date("2026-07-20T14:00:00.000Z"),
           },
         ]}

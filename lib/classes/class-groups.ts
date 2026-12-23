@@ -2,9 +2,11 @@ import "server-only";
 
 import { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import { isUniqueConstraintError } from "@/lib/db/prisma-error";
 import { withSerializableTransactionRetry } from "@/lib/db/serializable-transaction";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
+import { normalizeIdentifier } from "@/lib/validation/normalize-identifier";
 
 type SortOrder = "asc" | "desc";
 
@@ -16,15 +18,6 @@ type ClassGroupRecord = {
   createdAt: Date;
   updatedAt: Date;
   archivedAt: Date | null;
-};
-
-type RosterStudentRecord = {
-  id: string;
-  displayName: string;
-  mentionHandle: string;
-  schoolLocalId: string | null;
-  classGroupId: string | null;
-  createdAt: Date;
 };
 
 type ClassGroupListArgs = {
@@ -69,28 +62,7 @@ type RosterStudentCountArgs = {
   where: {
     workspaceId: string;
     archivedAt: null;
-    classGroupId?: string | null;
-    OR?: Array<
-      | { classGroupId: null }
-      | { classGroup: { archivedAt: { not: null } } }
-    >;
-  };
-};
-
-type RosterStudentFindManyArgs = {
-  where: {
-    workspaceId: string;
     classGroupId: string;
-    archivedAt: null;
-  };
-  orderBy: Array<{ displayName?: SortOrder; createdAt?: SortOrder }>;
-  select: {
-    id: true;
-    displayName: true;
-    mentionHandle: true;
-    schoolLocalId: true;
-    classGroupId: true;
-    createdAt: true;
   };
 };
 
@@ -107,7 +79,6 @@ export type ClassGroupsDatabase = {
   };
   rosterStudent: {
     count(args: RosterStudentCountArgs): Promise<number>;
-    findMany(args: RosterStudentFindManyArgs): Promise<RosterStudentRecord[]>;
   };
 };
 
@@ -116,21 +87,6 @@ export type ClassGroupDisplay = {
   name: string;
   createdAt: Date;
   archivedAt: Date | null;
-};
-
-export type ClassRosterStudentDisplay = {
-  id: string;
-  displayName: string;
-  mentionHandle: string;
-  schoolLocalId: string | null;
-  classGroupId: string;
-  createdAt: Date;
-};
-
-export type ClassRosterReadiness = {
-  activeStudentCount: number;
-  activeStudentsWithoutActiveClassCount: number;
-  readyForClassFirstRoster: boolean;
 };
 
 export type ClassGroupMutationResult =
@@ -181,23 +137,8 @@ const classGroupsDatabase: ClassGroupsDatabase = {
   },
   rosterStudent: {
     count: (args) => prisma.rosterStudent.count(args),
-    findMany: (args) => prisma.rosterStudent.findMany(args),
   },
 };
-
-type UniqueConstraintError = {
-  code: "P2002";
-  meta?: unknown;
-};
-
-function isUniqueConstraintError(error: unknown): error is UniqueConstraintError {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === "P2002"
-  );
-}
 
 function toClassGroupDisplay(record: ClassGroupRecord): ClassGroupDisplay {
   return {
@@ -205,19 +146,6 @@ function toClassGroupDisplay(record: ClassGroupRecord): ClassGroupDisplay {
     name: record.name,
     createdAt: record.createdAt,
     archivedAt: record.archivedAt,
-  };
-}
-
-function toClassRosterStudentDisplay(
-  record: RosterStudentRecord
-): ClassRosterStudentDisplay {
-  return {
-    id: record.id,
-    displayName: record.displayName,
-    mentionHandle: record.mentionHandle,
-    schoolLocalId: record.schoolLocalId,
-    classGroupId: record.classGroupId ?? "",
-    createdAt: record.createdAt,
   };
 }
 
@@ -246,15 +174,6 @@ export function normalizeClassName(
     name,
     nameKey: name.toLowerCase(),
   };
-}
-
-function normalizeId(value: unknown): string {
-  if (typeof value !== "string") {
-    return "";
-  }
-
-  const normalized = value.trim();
-  return normalized.length <= INPUT_LIMITS.identifier ? normalized : "";
 }
 
 async function findDuplicateClassName(
@@ -292,28 +211,6 @@ export async function listArchivedClassGroupsForWorkspace(
   });
 
   return classGroups.map(toClassGroupDisplay);
-}
-
-export async function getActiveClassGroupForWorkspace(
-  workspaceId: string,
-  classGroupId: string,
-  database: ClassGroupsDatabase = classGroupsDatabase
-): Promise<ClassGroupDisplay | null> {
-  const normalizedClassGroupId = normalizeId(classGroupId);
-
-  if (!normalizedClassGroupId) {
-    return null;
-  }
-
-  const classGroup = await database.classGroup.findFirst({
-    where: {
-      id: normalizedClassGroupId,
-      workspaceId,
-      archivedAt: null,
-    },
-  });
-
-  return classGroup ? toClassGroupDisplay(classGroup) : null;
 }
 
 export async function createClassGroupForWorkspace(
@@ -366,7 +263,7 @@ export async function renameClassGroupForWorkspace(
   input: { workspaceId: string; classGroupId: string; name: string },
   database: ClassGroupsDatabase = classGroupsDatabase
 ): Promise<ClassGroupMutationResult> {
-  const classGroupId = normalizeId(input.classGroupId);
+  const classGroupId = normalizeIdentifier(input.classGroupId);
 
   if (!classGroupId) {
     return { success: false, error: "Choose a class before renaming." };
@@ -452,7 +349,7 @@ export async function archiveClassGroupForWorkspace(
   input: { workspaceId: string; classGroupId: string; now?: Date },
   database: ClassGroupsDatabase = classGroupsDatabase
 ): Promise<ArchiveClassGroupResult> {
-  const classGroupId = normalizeId(input.classGroupId);
+  const classGroupId = normalizeIdentifier(input.classGroupId);
 
   if (!classGroupId) {
     return { success: false, error: "Choose a class before archiving." };
@@ -525,7 +422,7 @@ export async function restoreClassGroupForWorkspace(
   input: { workspaceId: string; classGroupId: string },
   database: ClassGroupsDatabase = classGroupsDatabase
 ): Promise<RestoreClassGroupResult> {
-  const classGroupId = normalizeId(input.classGroupId);
+  const classGroupId = normalizeIdentifier(input.classGroupId);
 
   if (!classGroupId) {
     return { success: false, error: "Choose a class before restoring." };
@@ -575,67 +472,4 @@ export async function restoreClassGroupForWorkspace(
     captureOperationalError("class.restore", error);
     return { success: false, error: "Failed to restore class." };
   }
-}
-
-export async function listActiveRosterStudentsForClass(
-  input: { workspaceId: string; classGroupId: string },
-  database: ClassGroupsDatabase = classGroupsDatabase
-): Promise<ClassRosterStudentDisplay[] | null> {
-  const classGroup = await getActiveClassGroupForWorkspace(
-    input.workspaceId,
-    input.classGroupId,
-    database
-  );
-
-  if (!classGroup) {
-    return null;
-  }
-
-  const students = await database.rosterStudent.findMany({
-    where: {
-      workspaceId: input.workspaceId,
-      classGroupId: classGroup.id,
-      archivedAt: null,
-    },
-    orderBy: [{ displayName: "asc" }, { createdAt: "asc" }],
-    select: {
-      id: true,
-      displayName: true,
-      mentionHandle: true,
-      schoolLocalId: true,
-      classGroupId: true,
-      createdAt: true,
-    },
-  });
-
-  return students.map(toClassRosterStudentDisplay);
-}
-
-export async function getClassRosterReadinessForWorkspace(
-  workspaceId: string,
-  database: ClassGroupsDatabase = classGroupsDatabase
-): Promise<ClassRosterReadiness> {
-  const activeStudentCount = await database.rosterStudent.count({
-    where: {
-      workspaceId,
-      archivedAt: null,
-    },
-  });
-  const activeStudentsWithoutActiveClassCount = await database.rosterStudent.count({
-    where: {
-      workspaceId,
-      archivedAt: null,
-      OR: [
-        { classGroupId: null },
-        { classGroup: { archivedAt: { not: null } } },
-      ],
-    },
-  });
-
-  return {
-    activeStudentCount,
-    activeStudentsWithoutActiveClassCount,
-    readyForClassFirstRoster:
-      activeStudentCount > 0 && activeStudentsWithoutActiveClassCount === 0,
-  };
 }

@@ -2,10 +2,7 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  EvidenceSearchControl,
-  RosterRequiredState,
-} from "@/components/dashboard/evidence-feed-controls";
+import { EvidenceSearchControl } from "@/components/dashboard/evidence-feed-controls";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 afterEach(cleanup);
@@ -38,16 +35,5 @@ describe("evidence feed controls", () => {
       "disabled",
       true
     );
-  });
-
-  it("gives a teacher a direct roster recovery path", () => {
-    render(<RosterRequiredState />);
-
-    expect(
-      screen.getByRole("heading", {
-        name: "Add one student before capturing evidence",
-      })
-    ).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Set up roster" })).toBeTruthy();
   });
 });

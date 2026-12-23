@@ -21,8 +21,8 @@ import {
 } from "@/components/students/student-evidence-filter-fields";
 import { StudentQuickJump } from "@/components/students/student-quick-jump";
 import { Button } from "@/components/ui/button";
+import type { SavedEvidenceRecord } from "@/lib/evidence/saved-evidence-record";
 import type {
-  StudentTimelineEvidenceRecord,
   StudentTimelineResult,
   StudentTimelineStudentRecord,
 } from "@/lib/evidence/student-timeline-records";
@@ -42,7 +42,7 @@ type StudentTimelinePageProps = {
 };
 
 type StudentTimelineEvidenceItemProps = {
-  record: StudentTimelineEvidenceRecord;
+  record: SavedEvidenceRecord;
 };
 
 type TimelineAction = "search" | "filters" | "tag" | "clear" | "page";
@@ -87,11 +87,11 @@ function describeSpan(summary: StudentTimelineResult["summary"]): string | null 
   return first === last ? first : `${first} – ${last}`;
 }
 
-function groupByMonth(records: StudentTimelineEvidenceRecord[]) {
+function groupByMonth(records: SavedEvidenceRecord[]) {
   const groups: {
     key: string;
     label: string;
-    records: StudentTimelineEvidenceRecord[];
+    records: SavedEvidenceRecord[];
   }[] = [];
 
   for (const record of records) {

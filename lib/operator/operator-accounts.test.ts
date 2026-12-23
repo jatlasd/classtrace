@@ -16,7 +16,6 @@ import {
   deleteOperatorWorkspaceData,
   listOperatorAccounts,
   seedOperatorDemoWorkspace,
-  searchOperatorAccount,
   type OperatorAccountDatabase,
   type OperatorIdentityDirectory,
 } from "@/lib/operator/operator-accounts";
@@ -40,7 +39,6 @@ beforeEach(() => {
 function createDependencies() {
   const directory: OperatorIdentityDirectory = {
     listUsers: vi.fn().mockResolvedValue({ data: [targetUser], totalCount: 1 }),
-    findUsersByEmail: vi.fn().mockResolvedValue([targetUser]),
     getUser: vi.fn().mockResolvedValue(targetUser),
     deleteUser: vi.fn().mockResolvedValue(undefined),
   };
@@ -93,108 +91,6 @@ function createDependencies() {
   return { directory, database };
 }
 
-describe("operator account search", () => {
-  it("requires one complete bounded email before querying Clerk", async () => {
-    const dependencies = createDependencies();
-
-    await expect(
-      searchOperatorAccount(
-        { operatorClerkUserId: "owner_1", email: "stacy" },
-        dependencies
-      )
-    ).resolves.toEqual({
-      success: false,
-      error: "Enter a complete email address.",
-    });
-    expect(dependencies.directory.findUsersByEmail).not.toHaveBeenCalled();
-  });
-
-  it("uses an exact case-insensitive match and returns safe metadata with counts", async () => {
-    const dependencies = createDependencies();
-
-    const result = await searchOperatorAccount(
-      { operatorClerkUserId: "owner_1", email: " STACY@EXAMPLE.COM " },
-      dependencies
-    );
-
-    expect(dependencies.directory.findUsersByEmail).toHaveBeenCalledWith(
-      "stacy@example.com"
-    );
-    expect(dependencies.database.getAccountByClerkUserId).toHaveBeenCalledWith(
-      "target_1"
-    );
-    expect(result).toEqual({
-      success: true,
-      account: {
-        clerkUserId: "target_1",
-        email: "stacy@example.com",
-        displayName: "Stacy Teacher",
-        clerkCreatedAt: "2026-06-01T12:00:00.000Z",
-        lastSignInAt: "2026-07-01T15:00:00.000Z",
-        isCurrentOperator: false,
-        classTrace: {
-          teacherProfileId: "teacher_1",
-          teacherDisplayName: "Stacy",
-          teacherCreatedAt: "2026-06-02T12:00:00.000Z",
-          workspaceId: "workspace_1",
-          workspaceName: "Personal workspace",
-          workspaceCreatedAt: "2026-06-02T12:05:00.000Z",
-          hasCurrentBetaAcknowledgement: true,
-          counts: {
-            classGroups: 2,
-            rosterStudents: 12,
-            evidenceRecords: 48,
-          },
-        },
-      },
-    });
-    expect(JSON.stringify(result)).not.toMatch(/evidenceNote|studentName|rawNote/);
-  });
-
-  it("does not select a non-exact directory result", async () => {
-    const dependencies = createDependencies();
-    vi.mocked(dependencies.directory.findUsersByEmail).mockResolvedValue([
-      {
-        ...targetUser,
-        emailAddresses: [
-          { id: "email_1", emailAddress: "stacy+other@example.com" },
-        ],
-      },
-    ]);
-
-    await expect(
-      searchOperatorAccount(
-        { operatorClerkUserId: "owner_1", email: "stacy@example.com" },
-        dependencies
-      )
-    ).resolves.toEqual({
-      success: false,
-      error: "No Clerk account matches that exact email address.",
-    });
-    expect(dependencies.database.getAccountByClerkUserId).not.toHaveBeenCalled();
-  });
-
-  it("reports unexpected directory or database failures", async () => {
-    const dependencies = createDependencies();
-    const error = new Error("provider details");
-    vi.mocked(dependencies.directory.findUsersByEmail).mockRejectedValue(error);
-
-    await expect(
-      searchOperatorAccount(
-        { operatorClerkUserId: "owner_1", email: "stacy@example.com" },
-        dependencies
-      )
-    ).resolves.toEqual({
-      success: false,
-      error: "Account search failed. Try again.",
-    });
-    expect(mocks.captureOperationalError).toHaveBeenCalledWith(
-      "operator.account-search",
-      error
-    );
-  });
-});
-
 describe("operator account directory", () => {
   it("lists a bounded page with safe aggregate metadata", async () => {
     const dependencies = createDependencies();
@@ -218,8 +114,20 @@ describe("operator account directory", () => {
         hasNextPage: false,
         accounts: [
           {
+            clerkUserId: "target_1",
             email: "stacy@example.com",
+            displayName: "Stacy Teacher",
+            clerkCreatedAt: "2026-06-01T12:00:00.000Z",
+            lastSignInAt: "2026-07-01T15:00:00.000Z",
+            isCurrentOperator: false,
             classTrace: {
+              teacherProfileId: "teacher_1",
+              teacherDisplayName: "Stacy",
+              teacherCreatedAt: "2026-06-02T12:00:00.000Z",
+              workspaceId: "workspace_1",
+              workspaceName: "Personal workspace",
+              workspaceCreatedAt: "2026-06-02T12:05:00.000Z",
+              hasCurrentBetaAcknowledgement: true,
               counts: {
                 classGroups: 2,
                 rosterStudents: 12,

@@ -12,12 +12,12 @@ import { EvidenceRecordContent } from "@/components/evidence/evidence-record-con
 import { EvidencePhoto } from "@/components/evidence/evidence-photo";
 import { Button } from "@/components/ui/button";
 import { formatEvidenceCalendarDate } from "@/lib/evidence/evidence-calendar-date";
-import type { EvidenceFeedRecord } from "@/lib/evidence/evidence-feed-records";
+import type { StudentSavedEvidenceRecord } from "@/lib/evidence/saved-evidence-record";
 import { routes } from "@/lib/routes";
 import { Trash2 } from "lucide-react";
 
 type SavedEvidenceRowProps = {
-  record: EvidenceFeedRecord;
+  record: StudentSavedEvidenceRecord;
   evidenceTimeZone: string;
   onDeleted?: (evidenceId: string) => void;
 };

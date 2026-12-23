@@ -1,14 +1,6 @@
-import { normalizeTag } from "@/lib/format-tag";
-import { draftToDisplay, type DraftDisplay } from "@/lib/note-processing/draft-to-display";
-import type { NoteDraft } from "@/lib/note-processing/types";
-import {
-  mentionDisplayLabel,
-  type StudentMentionRef,
-} from "@/lib/students/student-mention-display";
-import {
-  resolveStudentNamesFromRoster,
-} from "@/lib/students/roster-display-bridge";
+import { formatTagLabel, normalizeTag } from "@/lib/format-tag";
 import type { CaptureRosterStudent } from "@/lib/students/resolve-capture-students";
+import type { DraftDisplay } from "@/lib/note-processing/draft-to-display";
 
 export type InterpretationFields = {
   students: string[];
@@ -20,59 +12,11 @@ export type InterpretationFields = {
   followUpNotes: string[];
 };
 
-export type CaptureValidation =
-  | { status: "pending" }
-  | {
-      status: "validated";
-      fields: InterpretationFields;
-      evidenceNote?: string;
-      validatedAt?: number;
-      savedEvidenceId?: string;
-      savedAt?: number;
-    };
-
-export type ResolvedCaptureDisplay = DraftDisplay & {
-  validationStatus: "pending" | "validated";
-};
-
-export type InterpretationStudentValidation =
-  | { status: "valid_one_student"; studentId: string; studentName: string }
+type InterpretationStudentValidation =
+  | { status: "valid_one_student"; student: CaptureRosterStudent }
   | { status: "no_student" }
   | { status: "unresolved_student"; studentNames: string[] }
   | { status: "multiple_students"; studentNames: string[] };
-
-function buildSummaryLine(
-  display: Omit<DraftDisplay, "summaryLine">
-): string {
-  const parts: string[] = [];
-
-  if (display.studentMentions.length > 0) {
-    parts.push(display.studentMentions.map(mentionDisplayLabel).join(", "));
-  }
-
-  if (display.topic) {
-    parts.push(display.topic);
-  }
-
-  if (display.performance) {
-    parts.push(display.performance);
-  }
-
-  if (display.behavior && display.behavior.length > 0) {
-    parts.push(display.behavior.join(", "));
-  }
-
-  parts.push(display.evidenceType);
-
-  return parts.join(" · ");
-}
-
-function studentMentionsFromNames(
-  names: string[],
-  roster: CaptureRosterStudent[]
-): StudentMentionRef[] {
-  return resolveStudentNamesFromRoster(names, roster);
-}
 
 export function displayToInterpretationFields(
   display: DraftDisplay
@@ -110,20 +54,15 @@ export function validateSingleStudentForInterpretation(
       .filter((ref) => ref.status === "resolved")
       .map((ref) => [ref.student.id, ref.student])
   );
-  const resolvedMentions = [...resolvedStudents.values()];
-  const resolvedNames = resolvedMentions.map((student) => student.displayName);
-
-  if (resolvedNames.length !== 1) {
-    return { status: "multiple_students", studentNames: resolvedNames };
+  const students = [...resolvedStudents.values()];
+  if (students.length !== 1) {
+    return {
+      status: "multiple_students",
+      studentNames: students.map((student) => student.displayName),
+    };
   }
 
-  const student = resolvedMentions[0];
-
-  return {
-    status: "valid_one_student",
-    studentId: student.id,
-    studentName: student.displayName,
-  };
+  return { status: "valid_one_student", student: students[0] };
 }
 
 export function buildValidatedEvidenceSummary(
@@ -155,15 +94,73 @@ export function buildValidatedEvidenceSummary(
   return parts.join(" · ");
 }
 
+/** One-line "filed as" description shown while a draft is under review. */
+export function formatFiling(fields: InterpretationFields): string {
+  return [
+    fields.evidenceType,
+    fields.topic,
+    fields.performance,
+    ...(fields.behavior ?? []),
+    ...fields.tags.map(formatTagLabel),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export type ApprovalBlocker =
+  "student" | "evidence_type" | "content" | "date" | "photo";
+
+export function reviewDraft({
+  studentResolved,
+  photoMissing,
+  hasPhoto,
+  evidenceNote,
+  fields,
+  dateValid = true,
+}: {
+  studentResolved: boolean;
+  photoMissing: boolean;
+  hasPhoto: boolean;
+  evidenceNote: string;
+  fields: InterpretationFields | null;
+  dateValid?: boolean;
+}) {
+  const note = evidenceNote.trim();
+  const photoOnly = hasPhoto && !note;
+  let blocker: ApprovalBlocker | null = null;
+  if (!studentResolved) {
+    blocker = "student";
+  } else if (photoMissing) {
+    blocker = "photo";
+  } else if (!note && !hasPhoto) {
+    blocker = "content";
+  } else if (
+    !photoOnly &&
+    (!fields?.evidenceType.trim() || fields.evidenceType === "Unclear")
+  ) {
+    blocker = "evidence_type";
+  } else if (!dateValid) {
+    blocker = "date";
+  }
+
+  const filing = fields ? formatFiling(fields) : "";
+  return {
+    blocker,
+    filing,
+    preview: {
+      note: note ||
+        (hasPhoto ? "Photo evidence without a note." : "Evidence note needed."),
+      filing: filing || (photoOnly ? "Photo evidence" : ""),
+      needsCorrection: blocker !== null,
+    },
+  };
+}
+
 export function parseCommaSeparated(value: string): string[] {
   return value
     .split(",")
     .map((item) => item.trim())
     .filter(Boolean);
-}
-
-export function parseStudentNames(value: string): string[] {
-  return parseCommaSeparated(value).map((name) => name.replace(/^@/, ""));
 }
 
 export function parseTags(value: string): string[] {
@@ -183,43 +180,4 @@ export function joinOptionalList(values?: string[]): string {
 
 export function joinFollowUpNotes(notes: string[]): string {
   return notes.join("\n");
-}
-
-export function resolveCaptureDisplay(
-  draft: NoteDraft,
-  validation: CaptureValidation | undefined,
-  roster: CaptureRosterStudent[]
-): ResolvedCaptureDisplay {
-  const base = draftToDisplay(draft, roster);
-
-  if (validation?.status !== "validated") {
-    return {
-      ...base,
-      validationStatus: "pending",
-    };
-  }
-
-  const { fields } = validation;
-  const studentMentions = studentMentionsFromNames(fields.students, roster);
-  const hasUnresolved = studentMentions.some(
-    (mention) => mention.status === "unresolved"
-  );
-
-  const display: Omit<DraftDisplay, "summaryLine"> = {
-    studentMentions,
-    tags: fields.tags,
-    evidenceType: fields.evidenceType,
-    topic: fields.topic,
-    performance: fields.performance,
-    behavior: fields.behavior,
-    followUps: fields.followUpNotes,
-    needsReview: hasUnresolved,
-    cleanText: validation.evidenceNote ?? base.cleanText,
-  };
-
-  return {
-    ...display,
-    summaryLine: buildSummaryLine(display),
-    validationStatus: "validated",
-  };
 }

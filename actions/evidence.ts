@@ -28,6 +28,7 @@ import {
   type StudentReportRecordsResult,
 } from "@/lib/evidence/student-report-records";
 import {
+  isStudentTimelineFilters,
   normalizeStudentTimelineFilters,
   normalizeStudentTimelineInput,
   type StudentTimelineFilters,
@@ -39,22 +40,12 @@ import {
 } from "@/lib/evidence/student-timeline-records";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
 import { routes } from "@/lib/routes";
+import { isObject } from "@/lib/validation/is-object";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
-export type SaveValidatedEvidenceActionInput = SaveValidatedEvidenceInput;
-export type SaveValidatedEvidenceActionResult = SaveValidatedEvidenceResult;
-export type DeleteEvidenceActionInput = DeleteEvidenceInput;
-export type DeleteEvidenceActionResult = DeleteEvidenceResult;
-export type ExportStudentEvidenceActionInput = ExportStudentEvidenceInput;
-export type ExportStudentEvidenceActionResult = ExportStudentEvidenceResult;
-export type QueryEvidenceFeedActionInput = EvidenceFeedInput;
 export type QueryEvidenceFeedActionResult =
   | { success: true; feed: EvidenceFeedPage }
   | { success: false; error: string };
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function stringValue(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
@@ -150,7 +141,7 @@ async function evidenceInputFromFormData(
 
 export async function saveValidatedEvidence(
   formData: FormData
-): Promise<SaveValidatedEvidenceActionResult> {
+): Promise<SaveValidatedEvidenceResult> {
   try {
     const workspace = await getCurrentWorkspace();
     const input = await evidenceInputFromFormData(formData);
@@ -178,8 +169,8 @@ export async function saveValidatedEvidence(
 }
 
 export async function deleteEvidence(
-  input: DeleteEvidenceActionInput
-): Promise<DeleteEvidenceActionResult> {
+  input: DeleteEvidenceInput
+): Promise<DeleteEvidenceResult> {
   try {
     const workspace = await getCurrentWorkspace();
     const result = await deleteEvidenceForWorkspace({
@@ -202,8 +193,8 @@ export async function deleteEvidence(
 }
 
 export async function exportStudentEvidence(
-  input: ExportStudentEvidenceActionInput
-): Promise<ExportStudentEvidenceActionResult> {
+  input: ExportStudentEvidenceInput
+): Promise<ExportStudentEvidenceResult> {
   try {
     const workspace = await getCurrentWorkspace();
 
@@ -218,7 +209,7 @@ export async function exportStudentEvidence(
 }
 
 export async function queryEvidenceFeed(
-  input: QueryEvidenceFeedActionInput
+  input: EvidenceFeedInput
 ): Promise<QueryEvidenceFeedActionResult> {
   const failure = {
     success: false,
@@ -260,26 +251,10 @@ const studentNotFound = {
   error: "This student could not be found on your roster.",
 } as const;
 
-function hasOptionalFiniteNumber(value: unknown): boolean {
-  return value === undefined || (typeof value === "number" && Number.isFinite(value));
-}
-
 function validStudentId(value: unknown): value is string {
   return typeof value === "string" &&
     value.length <= INPUT_LIMITS.identifier &&
     value.trim().length > 0;
-}
-
-function validStudentFilters(value: unknown): value is StudentTimelineFilters {
-  return isObject(value) &&
-    typeof value.query === "string" &&
-    stringArray(value.tags) !== undefined &&
-    hasOptionalString(value.evidenceType) &&
-    hasOptionalString(value.topic) &&
-    hasOptionalString(value.from) &&
-    hasOptionalString(value.to) &&
-    hasOptionalFiniteNumber(value.fromOffsetMinutes) &&
-    hasOptionalFiniteNumber(value.toOffsetMinutes);
 }
 
 export async function queryStudentTimeline(
@@ -294,7 +269,7 @@ export async function queryStudentTimeline(
     if (
       !isObject(request) ||
       !validStudentId(request.studentId) ||
-      !validStudentFilters(request.input) ||
+      !isStudentTimelineFilters(request.input) ||
       typeof request.input.page !== "number" ||
       !Number.isFinite(request.input.page)
     ) {
@@ -333,7 +308,7 @@ export async function queryStudentReport(
     if (
       !isObject(request) ||
       !validStudentId(request.studentId) ||
-      !validStudentFilters(request.filters)
+      !isStudentTimelineFilters(request.filters)
     ) {
       return failure;
     }

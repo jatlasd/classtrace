@@ -4,7 +4,7 @@ import { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { withSerializableTransactionRetry } from "@/lib/db/serializable-transaction";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
-import { INPUT_LIMITS } from "@/lib/validation/input-limits";
+import { normalizeIdentifier } from "@/lib/validation/normalize-identifier";
 
 type RosterStudentFindFirstArgs = {
   where: {
@@ -64,12 +64,6 @@ const archiveRosterStudentDatabase: ArchiveRosterStudentDatabase = {
   },
 };
 
-function normalizeStudentId(value: unknown): string {
-  if (typeof value !== "string") return "";
-  const normalized = value.trim();
-  return normalized.length <= INPUT_LIMITS.identifier ? normalized : "";
-}
-
 export async function archiveRosterStudentForWorkspace(
   {
     workspaceId,
@@ -82,7 +76,7 @@ export async function archiveRosterStudentForWorkspace(
   },
   database: ArchiveRosterStudentDatabase = archiveRosterStudentDatabase
 ): Promise<ArchiveRosterStudentResult> {
-  const studentId = normalizeStudentId(input.studentId);
+  const studentId = normalizeIdentifier(input.studentId);
 
   if (!studentId) {
     return {

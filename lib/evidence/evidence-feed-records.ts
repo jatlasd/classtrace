@@ -1,35 +1,17 @@
 import "server-only";
 
 import { prisma } from "@/lib/db/prisma";
+import {
+  studentSavedEvidenceSelect,
+  toStudentSavedEvidenceRecord,
+  type StudentSavedEvidenceRecord,
+  type StudentSavedEvidenceFromDatabase,
+} from "@/lib/evidence/saved-evidence-record";
 import { normalizeTag } from "@/lib/format-tag";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 type EvidenceFeedWhere = Prisma.EvidenceRecordWhereInput;
-
-type EvidenceFeedRecordFromDatabase = {
-  id: string;
-  rosterStudentId: string;
-  evidenceDate: Date;
-  evidenceNote: string | null;
-  summary: string | null;
-  evidenceType: string | null;
-  topic: string | null;
-  performance: string | null;
-  behavior: string | null;
-  tags: string[];
-  followUpNeeded: boolean;
-  followUpNotes: string | null;
-  validatedAt: Date;
-  createdAt: Date;
-  rosterStudent: {
-    id: string;
-    displayName: string;
-    mentionHandle: string;
-  };
-  classGroup: { name: string } | null;
-  photo?: { id: string; width: number; height: number } | null;
-};
 
 export type EvidenceFeedDatabase = {
   countEvidence(where: EvidenceFeedWhere): Promise<number>;
@@ -37,30 +19,7 @@ export type EvidenceFeedDatabase = {
     where: EvidenceFeedWhere,
     skip: number,
     take: number
-  ): Promise<EvidenceFeedRecordFromDatabase[]>;
-};
-
-export type EvidenceFeedRecord = {
-  id: string;
-  rosterStudentId: string;
-  studentDisplayName: string;
-  studentMentionHandle: string;
-  classGroupName?: string;
-  evidenceDate: string;
-  evidenceNote?: string;
-  summary?: string;
-  evidenceType?: string;
-  hasPhoto?: boolean;
-  photoWidth?: number;
-  photoHeight?: number;
-  topic?: string;
-  performance?: string;
-  behavior?: string;
-  tags: string[];
-  followUpNeeded: boolean;
-  followUpNotes?: string;
-  validatedAt: string;
-  createdAt: string;
+  ): Promise<StudentSavedEvidenceFromDatabase[]>;
 };
 
 export type EvidenceFeedInput = {
@@ -69,7 +28,7 @@ export type EvidenceFeedInput = {
 };
 
 export type EvidenceFeedPage = {
-  records: EvidenceFeedRecord[];
+  records: StudentSavedEvidenceRecord[];
   page: number;
   totalMatches: number;
   hasNewer: boolean;
@@ -78,32 +37,6 @@ export type EvidenceFeedPage = {
 
 export const EVIDENCE_FEED_PAGE_SIZE = 20;
 export const MAX_EVIDENCE_FEED_PAGE = 10_000;
-
-const evidenceSelect = {
-  id: true,
-  rosterStudentId: true,
-  evidenceDate: true,
-  evidenceNote: true,
-  summary: true,
-  evidenceType: true,
-  topic: true,
-  performance: true,
-  behavior: true,
-  tags: true,
-  followUpNeeded: true,
-  followUpNotes: true,
-  validatedAt: true,
-  createdAt: true,
-  rosterStudent: {
-    select: {
-      id: true,
-      displayName: true,
-      mentionHandle: true,
-    },
-  },
-  classGroup: { select: { name: true } },
-  photo: { select: { id: true, width: true, height: true } },
-} as const;
 
 const evidenceFeedDatabase: EvidenceFeedDatabase = {
   countEvidence: (where) => prisma.evidenceRecord.count({ where }),
@@ -117,54 +50,9 @@ const evidenceFeedDatabase: EvidenceFeedDatabase = {
         { createdAt: "desc" },
         { id: "desc" },
       ],
-      select: evidenceSelect,
+      select: studentSavedEvidenceSelect,
     }),
 };
-
-function optionalText(value: string | null): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed || undefined;
-}
-
-function toFeedRecord(record: EvidenceFeedRecordFromDatabase): EvidenceFeedRecord {
-  const feedRecord: EvidenceFeedRecord = {
-    id: record.id,
-    rosterStudentId: record.rosterStudentId,
-    studentDisplayName: record.rosterStudent.displayName,
-    studentMentionHandle: record.rosterStudent.mentionHandle,
-    evidenceDate: record.evidenceDate.toISOString(),
-    hasPhoto: Boolean(record.photo),
-    tags: [...record.tags],
-    followUpNeeded: record.followUpNeeded,
-    validatedAt: record.validatedAt.toISOString(),
-    createdAt: record.createdAt.toISOString(),
-  };
-
-  if (record.photo) {
-    feedRecord.photoWidth = record.photo.width;
-    feedRecord.photoHeight = record.photo.height;
-  }
-
-  const classGroupName = optionalText(record.classGroup?.name ?? null);
-  const evidenceNote = optionalText(record.evidenceNote);
-  const topic = optionalText(record.topic);
-  const performance = optionalText(record.performance);
-  const behavior = optionalText(record.behavior);
-  const followUpNotes = optionalText(record.followUpNotes);
-  const summary = optionalText(record.summary);
-  const evidenceType = optionalText(record.evidenceType);
-
-  if (classGroupName) feedRecord.classGroupName = classGroupName;
-  if (evidenceNote) feedRecord.evidenceNote = evidenceNote;
-  if (summary) feedRecord.summary = summary;
-  if (evidenceType) feedRecord.evidenceType = evidenceType;
-  if (topic) feedRecord.topic = topic;
-  if (performance) feedRecord.performance = performance;
-  if (behavior) feedRecord.behavior = behavior;
-  if (followUpNotes) feedRecord.followUpNotes = followUpNotes;
-
-  return feedRecord;
-}
 
 function substring(value: string) {
   return { contains: value, mode: "insensitive" as const };
@@ -257,7 +145,7 @@ export async function getEvidenceFeedPageForWorkspace(
   );
 
   return {
-    records: records.map(toFeedRecord),
+    records: records.map(toStudentSavedEvidenceRecord),
     page,
     totalMatches,
     hasNewer: page > 1,

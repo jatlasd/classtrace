@@ -14,11 +14,12 @@ import type {
 import { Button } from "@/components/ui/button";
 import { ConfirmationPanel } from "@/components/ui/confirmation-panel";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  resolveCaptureDisplay,
-  type CaptureValidation,
-  type InterpretationFields,
-} from "@/lib/evidence/capture-validation";
+import type {
+  SaveValidatedEvidenceInput,
+  SaveValidatedEvidenceResult,
+  SaveValidatedEvidenceSuccess,
+} from "@/lib/evidence/save-validated-evidence";
+import { draftToDisplay } from "@/lib/note-processing/draft-to-display";
 import type { NoteDraft } from "@/lib/note-processing/types";
 import type { CaptureRosterStudent } from "@/lib/students/resolve-capture-students";
 import {
@@ -32,27 +33,20 @@ export type CaptureEditResult =
 
 type EvidenceCaptureCardProps = {
   draft: NoteDraft;
-  timestamp?: string;
   capturedAt?: number;
   workspaceCreatedAt: string;
-  validation?: CaptureValidation;
   rosterStudents: CaptureRosterStudent[];
   classGroups: StudentResolutionClassOption[];
   onValidate: (
-    fields: InterpretationFields,
-    saveInput: ValidatedEvidenceSaveInput,
+    saveInput: SaveValidatedEvidenceInput,
     reviewedPhoto?: PhotoDraft
-  ) => Promise<ValidatedEvidenceSaveResult>;
+  ) => Promise<SaveValidatedEvidenceResult>;
   onEdit?: (rawNote: string) => CaptureEditResult;
   onDelete?: () => void;
-  detailsOpen: boolean;
-  onDetailsOpenChange: (open: boolean) => void;
   onSaved: (
-    result: ValidatedEvidenceSaveSuccess,
-    fields: InterpretationFields,
-    saveInput: ValidatedEvidenceSaveInput
+    result: SaveValidatedEvidenceSuccess,
+    student: CaptureRosterStudent
   ) => void;
-  onResolvedStudentChange?: (student: CaptureRosterStudent | null) => void;
   onReviewProjectionChange?: (projection: DraftReviewProjection) => void;
   onCreateStudent: (
     input: CreateStudentFromReviewInput
@@ -62,47 +56,19 @@ type EvidenceCaptureCardProps = {
   photoRecoveryWarning?: string;
   onPhotoChange?: (photo: PhotoDraft) => Promise<void> | void;
   onPhotoRemove?: () => void;
-  reviewIdentity?: { studentLabel: string; studentContext?: string };
-};
-
-type ValidatedEvidenceSaveInput = {
-  rosterStudentId: string;
-  evidenceDate: string;
-  evidenceDateOffsetMinutes: number;
-  evidenceNote?: string;
-  summary?: string;
-  evidenceType?: string;
-  topic?: string;
-  performance?: string;
-  behavior?: string[];
-  tags: string[];
-  followUpNotes?: string[];
-};
-
-type ValidatedEvidenceSaveResult =
-  ValidatedEvidenceSaveSuccess | { success: false; error: string };
-
-type ValidatedEvidenceSaveSuccess = {
-  success: true;
-  evidenceId: string;
-  isFirstWorkspaceEvidence: boolean;
+  reviewIdentity: { studentLabel: string; studentContext?: string };
 };
 
 export function EvidenceCaptureCard({
   draft,
-  timestamp = "Just now",
   capturedAt,
   workspaceCreatedAt,
-  validation,
   rosterStudents,
   classGroups,
   onValidate,
   onEdit,
   onDelete,
-  detailsOpen,
-  onDetailsOpenChange,
   onSaved,
-  onResolvedStudentChange,
   onReviewProjectionChange,
   onCreateStudent,
   photo,
@@ -120,18 +86,13 @@ export function EvidenceCaptureCard({
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [editText, setEditText] = useState("");
   const [sourceEditError, setSourceEditError] = useState("");
-  const [detailsWereOpenBeforeEdit, setDetailsWereOpenBeforeEdit] =
-    useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const sourceEditErrorRef = useRef<HTMLParagraphElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const [photoError, setPhotoError] = useState("");
   const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
-  const reviewDisplay = resolveCaptureDisplay(
-    draft,
-    validation,
-    rosterStudents
-  );
+  const reviewDisplay = draftToDisplay(draft, rosterStudents);
   const showActions = Boolean(
     (onEdit && draft.parsed.rawNote.trim()) || onDelete
   );
@@ -162,9 +123,8 @@ export function EvidenceCaptureCard({
   }
 
   async function handleConfirm(
-    fields: InterpretationFields,
-    saveInput: ValidatedEvidenceSaveInput
-  ): Promise<ValidatedEvidenceSaveResult> {
+    saveInput: SaveValidatedEvidenceInput
+  ): Promise<SaveValidatedEvidenceResult> {
     if (isProcessingPhoto) {
       return {
         success: false,
@@ -178,9 +138,7 @@ export function EvidenceCaptureCard({
       };
     }
 
-    const result = await onValidate(fields, saveInput, photo);
-
-    return result;
+    return onValidate(saveInput, photo);
   }
 
   function handleStartEdit() {
@@ -190,9 +148,7 @@ export function EvidenceCaptureCard({
 
     setEditText(draft.parsed.rawNote);
     setSourceEditError("");
-    setDetailsWereOpenBeforeEdit(detailsOpen);
     setIsConfirmingDelete(false);
-    onDetailsOpenChange(false);
     setIsEditing(true);
   }
 
@@ -208,17 +164,13 @@ export function EvidenceCaptureCard({
     }
 
     setSourceEditError("");
-    if (trimmed !== draft.parsed.rawNote) {
-      onResolvedStudentChange?.(null);
-    }
     setIsEditing(false);
-    onDetailsOpenChange(true);
+    setDetailsOpen(true);
   }
 
   function handleCancelEdit() {
     setSourceEditError("");
     setIsEditing(false);
-    onDetailsOpenChange(detailsWereOpenBeforeEdit);
   }
 
   function handleRequestDraftDelete() {
@@ -240,33 +192,18 @@ export function EvidenceCaptureCard({
   }
 
   return (
-    <article
-      className={
-        reviewIdentity
-          ? "bg-plate"
-          : "plate overflow-hidden border-l-2 border-l-live-bright"
-      }
-    >
+    <article className="bg-plate">
       <div className="flex items-start justify-between gap-3 px-4 pt-5 sm:px-6 sm:pt-6">
-        {reviewIdentity ? (
-          <div className="min-w-0 [overflow-wrap:anywhere]">
-            <h3 className="font-display text-3xl font-semibold">
-              {reviewIdentity.studentLabel}
-            </h3>
-            {reviewIdentity.studentContext && (
-              <p className="mt-1 text-sm text-fg-2">
-                {reviewIdentity.studentContext}
-              </p>
-            )}
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="label text-live">Pending approval</span>
-            <span className="label text-fg-3">
-              {timestamp} · clears at midnight
-            </span>
-          </div>
-        )}
+        <div className="min-w-0 [overflow-wrap:anywhere]">
+          <h3 className="font-display text-3xl font-semibold">
+            {reviewIdentity.studentLabel}
+          </h3>
+          {reviewIdentity.studentContext && (
+            <p className="mt-1 text-sm text-fg-2">
+              {reviewIdentity.studentContext}
+            </p>
+          )}
+        </div>
 
         {showActions && !isEditing ? (
           <div className="-mr-2 -mt-1 flex shrink-0 flex-wrap items-center">
@@ -503,23 +440,21 @@ export function EvidenceCaptureCard({
         <div hidden={isEditing || isConfirmingDelete}>
           <InterpretationReviewPanel
             display={reviewDisplay}
-            resetKey={draft.parsed.rawNote}
+            key={draft.parsed.rawNote}
             onConfirm={handleConfirm}
             detailsOpen={detailsOpen}
-            onDetailsOpenChange={onDetailsOpenChange}
+            onDetailsOpenChange={setDetailsOpen}
             onSaved={onSaved}
             rosterStudents={rosterStudents}
             classGroups={classGroups}
             onCreateStudent={onCreateStudent}
             onSavePendingChange={setIsReviewSavePending}
             onReviewProjectionChange={onReviewProjectionChange}
-            onResolvedStudentChange={onResolvedStudentChange}
             hasPhoto={Boolean(photo)}
             photoChangePending={isProcessingPhoto}
             photoResolutionRequired={photoMissing && !photo}
             capturedAt={capturedAt}
             workspaceCreatedAt={workspaceCreatedAt}
-            embedded={Boolean(reviewIdentity)}
           />
         </div>
       </div>
