@@ -45,7 +45,7 @@ export function SceneAsk() {
       holdOut(() => {
         const box = report.current?.getBoundingClientRect();
         if (!box?.height || box.top < 0 || box.top + box.height * 0.7 > window.innerHeight) return null;
-        return { x: box.right - 10, y: box.top + box.height * 0.35 };
+        return { x: box.right + window.innerWidth * 0.05, y: box.top + box.height * 0.35 };
       }),
     [],
   );
@@ -119,7 +119,8 @@ export function SceneAsk() {
           <h3>Then bring it on paper.</h3>
           <p>
             Any answer prints as a report with dates and your own words. That
-            goes over better than “she’s doing better, I think.”
+            goes over better than a hunch. This sample was printed before you
+            got here, so it doesn’t change with your note.
           </p>
           <a href="/landing/getting-started.pdf" target="_blank" rel="noopener noreferrer" className="plain-link">
             View Nina’s sample report (PDF)

@@ -307,8 +307,9 @@ elephant and the landing type do not appear in the signed-in product.
 
 The visitor's note runs through the real filing rules in the browser. It is
 never sent or stored. Later scenes answer what the visitor did: a note that was
-not approved is missing from the elephant, the trace and the answer. Use
-fictional demo students.
+not approved is missing from the elephant, the trace and the answer. The page
+never says what the notes add up to, because the visitor may have written
+anything and the teacher decides. Use fictional demo students.
 
 Explain teacher approval and privacy before the FAQ. Signed-in teachers get a
 Dashboard link in the header and footer on the landing, overview and public

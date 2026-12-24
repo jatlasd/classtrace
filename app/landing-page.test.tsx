@@ -90,6 +90,29 @@ describe("public landing page", () => {
     expect(ask().getByRole("status").textContent).toBe("3 of 24 observations");
   });
 
+  it.each([
+    "@nina started the decimal problems on her own before I reached her desk",
+    "@nina asked for help",
+    "@nina would not start until I sat down with her",
+    "@nina lent Owen a pencil",
+  ])("leaves what Nina's trace means to the visitor after %j", async (note) => {
+    render(await Home());
+    write(note);
+    fireEvent.click(feed().getByRole("button", { name: "Approve and save" }));
+    const items = trace().getAllByRole("listitem");
+    expect(items.at(-1)!.textContent).toBe(
+      "Three weeks of Nina, in order, with your note at the end. No single day shows you that. What it adds up to is your call.",
+    );
+    expect(ask().getByText(/sample was printed before you got here/)).toBeTruthy();
+  });
+
+  it("does not call another student's draft Nina's", async () => {
+    render(await Home());
+    fireEvent.click(feed().getByRole("button", { name: /Mary’s paragraph/ }));
+    expect(trace().getByText(/^The newest note isn’t here/)).toBeTruthy();
+    expect(trace().queryByRole("button", { name: "Approve it now" })).toBeNull();
+  });
+
   it("follows one tag across lessons, then restores the whole trace", async () => {
     render(await Home());
     fireEvent.click(trace().getByRole("button", { name: "Approve it now" }));

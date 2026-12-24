@@ -651,6 +651,7 @@ textarea.composer-text {
 }
 .trace-end .trace-note p {
   margin: 0;
+  text-wrap: pretty;
   font-family: var(--heavy);
   font-size: clamp(1.5rem, 2.7vw, 2.5rem);
   font-weight: 400;

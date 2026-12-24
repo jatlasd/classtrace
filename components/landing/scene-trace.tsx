@@ -125,10 +125,10 @@ export function SceneTrace() {
             <div className="trace-note">
               <p>
                 {mine
-                  ? "In November you took the first step together. By December she’d started without you. No single day shows you that."
+                  ? "Three weeks of Nina, in order, with your note at the end. No single day shows you that. What it adds up to is your call."
                   : approved
                     ? `Your note is on ${approved.student}’s trace, not this one. One note, one student.`
-                    : "Nina’s newest note isn’t here. You haven’t approved it, so it’s still just a draft."}
+                    : "The newest note isn’t here. You haven’t approved it, so it’s still just a draft."}
               </p>
               {!approved && !problem && student === "Nina" && (
                 <button type="button" className="chunk chunk-petrol" onClick={approve}>
