@@ -197,24 +197,6 @@
     width: 1px;
     background: var(--line-2);
   }
-  .trace-node {
-    position: relative;
-  }
-  .trace-node::before {
-    content: "";
-    position: absolute;
-    left: 0.1875rem;
-    top: 0.6875rem;
-    width: 0.5625rem;
-    height: 0.5625rem;
-    border-radius: 999px;
-    background: var(--fg);
-    box-shadow: 0 0 0 3px var(--base);
-  }
-  .trace-node[data-live="true"]::before {
-    background: var(--live-bright);
-    box-shadow: 0 0 0 3px var(--base), 0 0 0 5px var(--live-soft);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -380,8 +362,7 @@
     margin-bottom: 1rem;
   }
 
-  .trace::before,
-  .trace-node::before {
+  .trace::before {
     display: none;
   }
 }

@@ -120,8 +120,8 @@ Real product surfaces, copy, and in-app demonstrations exist: the public
 landing page, the public `/demo` overview video (fictional students only),
 privacy/terms/support/data-deletion pages, and the teacher
 product (capture, review, feed, roster, timeline, report, settings). The
-landing product preview is a UI demonstration of those flows, not a customer
-case study.
+landing page follows one fictional student’s notes and runs the real filing
+rules on what a visitor types. It is a demonstration, not a customer case study.
 
 There are no real testimonials, named customer schools, press clips, usage
 metrics, or photographic brand assets. Future work must not invent them, must

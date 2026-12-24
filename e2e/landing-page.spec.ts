@@ -6,13 +6,13 @@ const screens = [
 ] as const;
 
 for (const [name, viewport] of screens) {
-  test(`follows an observation from the inline video to a report on ${name}`, async ({
+  test(`tells the elephant something and finds it again on ${name}`, async ({
     page,
   }, testInfo) => {
     await page.setViewportSize(viewport);
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Small moments. Lasting evidence.",
+      "Elephants never forget. Teachers get interrupted.",
     );
     const banner = page.getByRole("banner");
     await expect(banner.getByText("Sign in")).toBeVisible();
@@ -28,69 +28,72 @@ for (const [name, viewport] of screens) {
     await expect.poll(() =>
       logo.evaluate((image: HTMLImageElement) => image.naturalWidth),
     ).toBeGreaterThan(0);
-    await expect(
-      page.getByRole("link", { name: /Chapters and transcript/ }),
-    ).toHaveAttribute("href", "/demo");
-    const video = page.getByLabel("ClassTrace overview video");
-    await expect(video).toHaveAttribute("preload", "none");
-    await expect(video).toHaveJSProperty("paused", true);
-    await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({
-      path: testInfo.outputPath(`landing-${name}.png`),
-      fullPage: true,
-    });
-
-    await page.getByRole("button", { name: /watch demo/i }).click();
-    await expect(video).toBeFocused();
-    await expect(video).toBeInViewport();
-    await expect
-      .poll(() => video.evaluate((el: HTMLVideoElement) => el.currentTime))
-      .toBeGreaterThan(0);
-    await video.evaluate((el: HTMLVideoElement) => {
-      el.pause();
-      el.textTracks[0].mode = "showing";
-    });
-    await expect
-      .poll(() =>
-        video.evaluate((el: HTMLVideoElement) => el.textTracks[0].cues?.length),
-      )
-      .toBeGreaterThan(0);
-
     const main = page.getByRole("main");
-    await main.getByRole("link", { name: "How it works" }).click();
-    await expect(page.locator("#how")).toBeInViewport();
-    for (const label of [
-      /teacher writes/i,
-      /Nina’s draft/,
-      /Explore filtered/,
-    ]) {
-      const image = main.getByRole("img", { name: label });
-      await image.scrollIntoViewIfNeeded();
-      await expect
-        .poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth))
-        .toBeGreaterThan(0);
-    }
-    const tag = main.getByRole("button", { name: "#getting-started" });
+    await expect(
+      main.getByRole("link", { name: /watch the overview/i }),
+    ).toHaveAttribute("href", "/demo");
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: testInfo.outputPath(`landing-${name}.png`) });
+
+    await main.getByRole("link", { name: "Tell it something" }).click();
+    const feed = page.locator("#how");
+    await expect(feed).toBeInViewport();
+    const note = feed.getByLabel("What happened?");
+    await note.fill("@nina and @mary shared a table");
+    await expect(feed.getByRole("status")).toContainText("more than one student");
+    await note.fill("@nina began the decimals quiz on her own");
+    await expect(feed.getByText("independent", { exact: true })).toBeVisible();
+    await feed.getByRole("button", { name: "Approve and save" }).click();
+    await expect(feed.getByRole("status")).toContainText("Saved for Nina");
+
+    const trace = page.locator("#trace");
+    const tag = trace.getByRole("button", { name: "#getting-started" });
     await tag.press("Enter");
     await expect(tag).toBeFocused();
     await expect(tag).toHaveAttribute("aria-pressed", "true");
-    await expect(main.getByRole("status")).toHaveText("3 of 5 observations");
-    await expect(main.getByText(/Drew a number line/)).toHaveCount(0);
+    await expect(trace.getByRole("status")).toHaveText("3 of 5 observations");
     await tag.press("Space");
-    await expect(main.getByText(/Drew a number line/)).toBeVisible();
+    await expect(trace.getByRole("status")).toHaveText("5 of 5 observations");
+    await expect(trace.getByText(/began the decimals quiz/)).toHaveCount(1);
 
-    const sample = main.getByRole("link", { name: /sample report/i });
+    const ask = page.locator("#later");
+    await ask.getByLabel("Student").selectOption("Everyone");
+    await expect(ask.getByRole("status")).toHaveText("6 of 24 observations");
+    const sample = ask.getByRole("link", { name: /sample report/i }).last();
     await expect(sample).toHaveAttribute("target", "_blank");
     const report = await page.request.get((await sample.getAttribute("href"))!);
     expect(report.headers()["content-type"]).toContain("application/pdf");
     expect((await report.body()).subarray(0, 5).toString()).toBe("%PDF-");
-    await page
-      .getByText("Can I capture just a photo?", { exact: true })
-      .click();
-    await expect(page.getByText(/Take a photo or choose one/)).toBeVisible();
+
+    await page.getByText("Can I save just a photo?", { exact: true }).click();
+    await expect(page.getByText(/Save one photo, a note or both/)).toBeVisible();
+    await page.getByText("Do my notes go to an AI?", { exact: true }).click();
+    await expect(page.getByText(/stay out of language models/)).toBeVisible();
+    await expect(page.getByText(/Save one photo, a note or both/)).toBeHidden();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(viewport.width);
+  });
+
+  test(`reads as an ordinary page with reduced motion on ${name}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await expect(page.getByText("Copier’s jammed again.")).toBeVisible();
+    await expect(page.getByText("This is why you tell an elephant.")).toBeVisible();
+    await expect(page.locator("[data-stand=hero] img")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Pause the elephant" }),
+    ).toBeHidden();
+    const notes = page.locator("#trace").getByRole("listitem");
+    await expect(notes).toHaveCount(5);
+    for (const item of await notes.all()) {
+      const box = (await item.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+    }
   });
 
   test(`shows the full overview poster and seeks to a chapter on ${name}`, async ({
@@ -129,4 +132,15 @@ test("keeps the player usable on short landscape screens", async ({ page }) => {
   await page.goto("/demo");
   const play = page.getByRole("button", { name: /watch the overview/i });
   expect((await play.boundingBox())?.width).toBeGreaterThanOrEqual(384);
+});
+
+test("keeps the whole page when the elephant cannot be drawn", async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
+  await page.goto("/");
+  await expect(page.locator(".landing")).toHaveAttribute("data-flat", /.*/);
+  await expect(page.locator("[data-stand=hero] img")).toBeVisible();
+  await expect(page.getByText("Copier’s jammed again.")).toBeVisible();
+  await expect(page.locator("#trace").getByRole("listitem")).toHaveCount(5);
 });

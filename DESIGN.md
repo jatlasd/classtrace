@@ -140,6 +140,8 @@ saved trace in petrol. Teacher approval is the boundary between the two.
   tracking of operational headings. `font-mono` uses the same sans serif.
 - Body text is usually 15–17px with 1.5–1.6 leading. The `label` utility
   sets 13px semibold text on an 18px line.
+- The landing page has its own two self-hosted faces, Dela Gothic One for
+  headlines and Familjen Grotesk for the rest. They stay there.
 
 ## Layout and responsive shell
 
@@ -166,11 +168,10 @@ Content widths are intentionally focused:
 - Capture/feed: `1240px` at desktop, `44rem` when stacked.
 - Student timeline and report: `880px`.
 - Explore, Students and Settings: `1100px`.
-- App header: `1240px`. Landing compositions: `1280px`.
+- App header: `1240px`. The landing page fills the viewport.
 
 Route padding is generally 16px on mobile, 24px at `sm`, and 32px at `lg`.
-Authenticated sections typically use 24–40px vertical page padding. Landing
-sections use 40–64px on phones and 80–112px at `lg`. Mobile content stacks; controls
+Authenticated sections typically use 24–40px vertical page padding. Mobile content stacks; controls
 wrap and retain reachable actions rather than creating horizontal scroll.
 
 ## Surfaces, elevation, and shape
@@ -185,7 +186,7 @@ The redesign uses three related layers:
   pages for controls and secondary grouping.
 
 `shadow-lift` is stronger and reserved for overlays, suggestion menus, the
-mobile sheet and landing page screenshots. Do not stack lifted plates or make
+mobile sheet and the overview video. Do not stack lifted plates or make
 every list row float.
 
 Saved evidence uses an open trace. Provisional work uses plates. Students and
@@ -283,18 +284,35 @@ category counts. Remove app chrome and interactive trace decoration.
 
 ### Landing page
 
-The home page pairs a classroom illustration with an observation about one
-student. Use the shared editorial headlines and system sans copy throughout
-the page, the overview, and the sample report.
+"Elephants never forget. Teachers get interrupted." The brand mark comes to
+life as one paper elephant with a teacher's notes printed on its side. It walks
+through the whole page, and every scene uses it to show something true about the
+product:
 
-The Base opening leads to a click-to-play classroom story on Well. Keep
-Capture and Review visible together. Follow a teacher’s own tag through the
-same student’s interactive sample timeline on Ink, Explore and a printable
-report. Show how the teacher can follow one skill across different lessons. Use
-screenshots from the current application with fictional demo students.
-Explain teacher approval and privacy before the FAQ. Signed-out visitors see
-the Ink sign-in band. Signed-in teachers get a Dashboard link in the header and
-footer on the landing, overview and public information pages.
+- It clears a pile of classroom interruptions off the thing the teacher noticed.
+- It takes the visitor's note only on approval, and wears it word for word.
+- It walks along one student's notes. Each one it passes turns orange, on the
+  timeline and on its side, so orange already means "remembered" when a question
+  lights up only the notes that answer it.
+- It nods or shakes its head at the FAQ, then leaves.
+
+Keep the elephant the only spectacle. It moves because the visitor scrolled,
+pointed, approved or asked. Around it, use flat colour, heavy type and short,
+funny, truthful copy. The joke is always the classroom, never a student.
+
+Each section stands on one solid ground from `landing.css`: sun `#ff931e`, sky
+`#a9d3f2`, glass `#bfe6d5`, butter `#ffdc7d`, petrol `#073f40` and blush
+`#ffb3a0`, with paper `#fff9ec` for controls and the footer. These colours, the
+elephant and the landing type do not appear in the signed-in product.
+
+The visitor's note runs through the real filing rules in the browser. It is
+never sent or stored. Later scenes answer what the visitor did: a note that was
+not approved is missing from the elephant, the trace and the answer. Use
+fictional demo students.
+
+Explain teacher approval and privacy before the FAQ. Signed-in teachers get a
+Dashboard link in the header and footer on the landing, overview and public
+information pages.
 
 ## Shared controls and evidence content
 
@@ -333,6 +351,9 @@ footer on the landing, overview and public information pages.
 - Motion is limited to state communication: focused surface changes, the
   mobile-sheet entrance and compact icon rotation.
   The global reduced-motion rule collapses animation and transition duration.
+- The landing page is the exception. Its elephant moves, a visible button pauses
+  it, and reduced motion replaces it with still pictures and opens every pinned
+  scene into an ordinary column.
 
 ## Anti-slop constraints
 

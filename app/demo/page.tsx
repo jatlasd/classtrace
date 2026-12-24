@@ -71,7 +71,7 @@ export default async function DemoPage() {
             </header>
 
             <div className="mt-8 lg:mt-10">
-              <OverviewPlayer showChapters />
+              <OverviewPlayer />
             </div>
 
             <details className="mt-12 border-t border-white/10 pt-6">

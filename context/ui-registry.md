@@ -11,7 +11,7 @@ Source: `app/globals.css`
 
 | Role | Token or utility | Current use |
 |---|---|---|
-| Page ground | `base`, `bg-base` | Paper application and landing ground |
+| Page ground | `base`, `bg-base` | Paper application ground |
 | Active surface | `plate`, `.plate` | White, Line border, 16px radius, subtle shadow |
 | Inset surface | `well`, `.well` | Sea glass, Line border, 8px radius |
 | Quiet / strong rules | `line`, `line-2` | Petrol at 14% / 30% |
@@ -24,10 +24,10 @@ Source: `app/globals.css`
 | Provisional wash | `live-soft` | Sea glass tint for mentions, changed state and focus |
 | Evidence type | `behavior`, `support`, `contact` and `-soft` pairs | Type marks and labels only |
 | Invalid/destructive | `danger`, `danger-soft` | Errors and permanent deletion |
-| Strong elevation | `shadow-lift` | Overlays, menus, mobile sheet, landing screenshots |
+| Strong elevation | `shadow-lift` | Overlays, menus, mobile sheet, overview video |
 | Field | `.field` | White input, 44px mobile / 40px desktop, live focus halo |
 | Label | `.label` | 13px/18px semibold sentence-case context |
-| Evidence trace | `.trace`, `.trace-node` | Vertical rule positioned by `--trace-x`; `.trace-node` draws the landing sample's ink node, the student timeline uses type marks |
+| Evidence trace | `.trace` | Vertical rule positioned by `--trace-x`; the student timeline sets type marks on it |
 | Dark surface | `bg-night` | Petrol with paper text and sea glass supporting copy |
 
 ## Typography
@@ -94,7 +94,7 @@ results before the surrounding menu.
   Feed is slightly tighter at `py-5 sm:py-8 lg:py-10`.
 - Timeline and report use `max-w-[880px]`; Explore and Students use
   `max-w-[1100px]`; desktop Feed and navigation use `max-w-[1240px]`.
-- `shadow-lift` is used for landing screenshots, overlays, menus and the mobile
+- `shadow-lift` is used for the overview video, overlays, menus and the mobile
   sheet. Do not nest lifted surfaces.
 
 Use the content-specific pattern already implemented: Plate for active or
@@ -369,32 +369,46 @@ Files: `components/students/student-timeline-page.tsx`,
 
 ## Landing page
 
-Files: `app/page.tsx`, `components/landing/*`, `components/demo/overview-player.tsx`,
+Files: `app/page.tsx`, `components/landing/*`, `components/landing/elephant/*`,
 `components/layout/site-footer.tsx`
 
-- The Base header pairs the lockup with Sign in and an Ink invited sign-up.
-  Signed-in visitors on the landing and overview pages see Dashboard in the
-  header and footer. The invitation band is hidden for these visitors.
-  Section links appear from 900px. The overview and public 404 share the header.
-- Centered 1280px composition. Georgia headlines use the shared editorial styling.
-  The hero pairs a classroom illustration with a play button that starts the
-  inline overview directly below it. A second link jumps to How it works.
-- Nina’s teacher names `#getting-started` during Capture and reviews the note.
-  The sample timeline uses a pressed-state button to narrow five observations
-  to three across different math lessons. Keep the examples readable without
-  interaction. Explore shows the same three records by student and tag.
-  Use current product screens in `public/landing/`, including phone views and
-  a linked sample PDF from the printed report.
-- Teacher approval, rule-based suggestions and workspace boundaries are visible
-  before the FAQ. Native disclosures cover common questions, with privacy and
-  beta terms linked alongside. The Ink band explains invitations and sign-in.
+- `LandingVisit` holds what the visitor does in memory only: the draft and the
+  approved note. Its button pauses the elephant.
+- `ElephantStage` draws one elephant on a fixed WebGL2 canvas and runs the only
+  frame loop. Scenes join it with `onStageFrame`, offer its trunk something with
+  `holdOut`, and ask for a nod, shake, cheer or flick with `gesture`.
+- Each scene marks where the elephant stands with a `data-stand` box laid out in
+  ordinary CSS. `acts.ts` says how it holds itself at each point of the scroll.
+  Move the box for layout and edit the act for posture.
+- Notes light up on its side from `stage.walked` along the timeline and from
+  `stage.answer` once it is asked. The timeline marks the same notes with
+  `data-walked`; the flat page shows them all highlighted.
+- `data-ground` repeats the section's background so the elephant can be shaded
+  by it. Section backgrounds, `.behind` and `.under` sit below the canvas, and
+  everything else sits above it.
+- Scenes in order: hero, interrupted, feed (`#how`), hide, trace (`#trace`), ask
+  (`#later`), nods (`#questions`), end.
+- `note-filing.ts` runs the product's own parser and finds the visitor's words
+  behind each result. Do not write separate landing rules.
+- `landing.css` is a flat page first. Pinned scenes are added only with scripts
+  and motion allowed. Reduced motion, no WebGL2 or slow graphics set `data-flat`,
+  which keeps the flat page and the still pictures in `public/landing/`.
+- `scripts/bake-elephant.mjs` sculpts `elephant.bin` from `rig.ts`. Run
+  `node scripts/bake-elephant.mjs` after changing either, and commit the result. The still pictures are captures
+  of the drawn elephant, so recapture them if it changes.
+- The header is transparent over the hero. The overview and public 404 share it
+  on Base. Signed-in visitors on the landing and overview pages see Dashboard in
+  the header and footer. Section links appear from 900px.
+- Native disclosures cover common questions, with privacy and beta terms linked
+  alongside. The hero links to `/demo`; the sample report opens the PDF in
+  `public/landing/`.
 - The shared footer includes the responsive lockup, trust, support and access links.
 
 ## Overview page
 
 Files: `app/demo/page.tsx`, `components/demo/overview-player.tsx`
 
-- Public `/demo` page linked beside the inline player. Reuses the landing header,
+- Public `/demo` page linked from the landing hero. Reuses the landing header,
   skip link, and footer; `main` is one petrol band.
 - Centered header: Georgia Regular "Meet ClassTrace." and a short summary.
   Keep it centered so it never reads as a shifted copy of the left-aligned
@@ -402,7 +416,7 @@ Files: `app/demo/page.tsx`, `components/demo/overview-player.tsx`
   button above the fold
   (`min(100%, 70rem, max(24rem, (100svh − 20rem) × 16/9))`); very short
   viewports keep a 24rem minimum and scroll instead.
-- Both players use the title card (`public/demo/overview-poster.jpg`, also the Open
+- The player uses the title card (`public/demo/overview-poster.jpg`, also the Open
   Graph image) and a Live Bright play button. The self-hosted MP4 has native
   controls, English WebVTT captions and `preload="none"`. Play scrolls the video
   into view and moves focus to it. Never autoplay on page load.

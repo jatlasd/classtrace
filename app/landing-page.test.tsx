@@ -4,13 +4,20 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Home from "@/app/page";
 import { routes } from "@/lib/routes";
-import { buildNoteDraft } from "@/lib/note-processing/build-note-draft";
-import { draftToDisplay } from "@/lib/note-processing/draft-to-display";
 
 afterEach(cleanup);
 
 const session = vi.hoisted(() => vi.fn().mockResolvedValue({ userId: null }));
 vi.mock("@clerk/nextjs/server", () => ({ auth: session }));
+vi.mock("next/font/local", () => ({ default: () => ({ variable: "" }) }));
+
+const region = (name: string | RegExp) => within(screen.getByRole("region", { name }));
+const feed = () => region(/tell it something/i);
+const hide = () => region(/a teacher noticed/i);
+const trace = () => region(/follow just nina/i);
+const ask = () => region(/how much help does nina need/i);
+const write = (value: string) =>
+  fireEvent.change(feed().getByLabelText("What happened?"), { target: { value } });
 
 describe("public landing page", () => {
   it("links to the overview and each section of the page", async () => {
@@ -18,12 +25,10 @@ describe("public landing page", () => {
     const main = screen.getByRole("main");
     expect(main.id).toBe("main-content");
     expect(
-      within(main).getByRole("button", { name: /watch demo/i }),
-    ).toBeTruthy();
+      screen.getByRole("link", { name: /skip to main content/i }).getAttribute("href"),
+    ).toBe("#main-content");
     expect(
-      within(main)
-        .getByRole("link", { name: /chapters and transcript/i })
-        .getAttribute("href"),
+      within(main).getByRole("link", { name: /watch the overview/i }).getAttribute("href"),
     ).toBe(routes.demo);
     const nav = screen.getByRole("navigation", { name: "Landing" });
     for (const link of within(nav).getAllByRole("link")) {
@@ -33,52 +38,94 @@ describe("public landing page", () => {
     }
   });
 
-  it("follows the same student from capture through review and retrieval", async () => {
+  it("files the visitor's note by rule and keeps it only on approval", async () => {
     render(await Home());
-    const capture = screen.getByRole("img", { name: /teacher writes/i });
-    const note = "@nina needed help to start subtraction #getting-started";
-    expect(capture.getAttribute("alt")).toContain(note);
-    const display = draftToDisplay(buildNoteDraft(note), [
-      {
-        id: "student-nina",
-        displayName: "Nina",
-        mentionHandle: "nina",
-        classGroupName: "6th Grade Math Support",
-      },
-    ]);
-    expect(display.studentMentions).toMatchObject([
-      { status: "resolved", student: { displayName: "Nina" } },
-    ]);
-    expect(display.tags).toEqual(["getting-started"]);
-
-    for (const name of [
-      /Nina’s draft.*#getting-started/,
-      /Explore filtered by student Nina and tag #getting-started/,
-    ]) {
-      expect(screen.getByRole("img", { name })).toBeTruthy();
+    const found = within(feed().getByRole("list", { name: /what the rules found/i }));
+    for (const words of ["decimal", "on her own", "#getting-started"]) {
+      expect(found.getByText(words)).toBeTruthy();
     }
+    expect(feed().getByRole("status").textContent).toMatch(/still a draft about Nina/);
+    expect(hide().getByText(/The blank patch is yours/)).toBeTruthy();
+    expect(trace().getByRole("status").textContent).toBe("4 of 4 observations");
+    expect(ask().getByRole("status").textContent).toBe("2 of 23 observations");
+
+    fireEvent.click(feed().getByRole("button", { name: "Approve and save" }));
+    expect(feed().getByRole("status").textContent).toMatch(/Saved for Nina, exactly as you approved it/);
+    expect(hide().getByText(/That’s yours in the middle/)).toBeTruthy();
+    expect(trace().getByRole("status").textContent).toBe("5 of 5 observations");
+    expect(ask().getByRole("status").textContent).toBe("3 of 24 observations");
+
+    // Changing the words after approval makes it a draft again.
+    write("@nina asked for help");
+    expect(feed().getByRole("status").textContent).toMatch(/still a draft/);
+    expect(trace().getByRole("status").textContent).toBe("4 of 4 observations");
+    expect(ask().getByRole("status").textContent).toBe("2 of 23 observations");
+  });
+
+  it.each([
+    ["started right away", /Name one student with @/],
+    ["@nina and @mary shared a table", /more than one student/],
+    ["@nobody started right away", /no @nobody on this pretend roster/],
+    ["@nina", /What did you notice/],
+  ])("will not save %j", async (note, reason) => {
+    render(await Home());
+    write(note);
+    const approve = feed().getByRole("button", { name: "Approve and save" });
+    expect(approve.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(approve);
+    expect(feed().getByRole("status").textContent).toMatch(reason);
+    expect(hide().queryByRole("button", { name: /^Approve/ })).toBeNull();
+    fireEvent.click(hide().getByRole("button", { name: /Start again/ }));
+    expect(feed().getByRole("status").textContent).toMatch(/still a draft about Nina/);
+  });
+
+  it("keeps another student's note off Nina's trace", async () => {
+    render(await Home());
+    fireEvent.click(feed().getByRole("button", { name: /Mary’s paragraph/ }));
+    fireEvent.click(feed().getByRole("button", { name: "Approve and save" }));
+    expect(trace().getByRole("status").textContent).toBe("4 of 4 observations");
+    expect(trace().getByText(/Your note is on Mary’s trace, not this one/)).toBeTruthy();
+    fireEvent.change(ask().getByLabelText("Student"), { target: { value: "Mary" } });
+    fireEvent.change(ask().getByLabelText("Tag"), { target: { value: "" } });
+    expect(ask().getByRole("status").textContent).toBe("3 of 24 observations");
+  });
+
+  it("follows one tag across lessons, then restores the whole trace", async () => {
+    render(await Home());
+    fireEvent.click(trace().getByRole("button", { name: "Approve it now" }));
+    const tag = trace().getByRole("button", { name: "#getting-started" });
+    fireEvent.click(tag);
+    expect(tag.getAttribute("aria-pressed")).toBe("true");
+    expect(trace().getByRole("status").textContent).toBe("3 of 5 observations");
+    fireEvent.click(tag);
+    expect(trace().getByRole("status").textContent).toBe("5 of 5 observations");
+  });
+
+  it("answers a question by student and tag", async () => {
+    render(await Home());
+    const found = () => within(ask().getByRole("list")).queryAllByRole("listitem");
+    expect(found()).toHaveLength(2);
+    for (const item of found()) expect(item.textContent).toMatch(/^Nina/);
+
+    fireEvent.change(ask().getByLabelText("Student"), { target: { value: "" } });
+    expect(ask().getByRole("status").textContent).toBe("5 of 23 observations");
+    expect(ask().getByText(/And 1 earlier/)).toBeTruthy();
+    fireEvent.change(ask().getByLabelText("Student"), { target: { value: "Jonah" } });
+    expect(found()).toHaveLength(0);
+    expect(ask().getByRole("status").textContent).toMatch(/Try Any tag/);
     expect(
-      screen.getByRole("link", { name: /sample report/i }).getAttribute("href"),
+      ask().getByRole("link", { name: /sample report/i }).getAttribute("href"),
     ).toBe("/landing/getting-started.pdf");
   });
 
-  it("brings together the same skill across lessons and restores the whole timeline", async () => {
-    render(await Home());
-    const tag = screen.getByRole("button", { name: "#getting-started" });
-    expect(tag.getAttribute("aria-pressed")).toBe("false");
-    expect(screen.getByRole("status").textContent).toBe("5 of 5 observations");
-    fireEvent.click(tag);
-    expect(tag.getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByRole("status").textContent).toBe("3 of 5 observations");
-    expect(screen.queryByText(/four tenths/)).toBeNull();
-    expect(screen.queryByText(/Drew a number line/)).toBeNull();
-    expect(screen.getByText(/first step of the subtraction problem/)).toBeTruthy();
-    expect(screen.getByText(/Began the fractions activity/)).toBeTruthy();
-    expect(screen.getByText(/Started the decimal problems/)).toBeTruthy();
-
-    fireEvent.click(tag);
-    expect(screen.getByText(/four tenths/)).toBeTruthy();
-    expect(screen.getByText(/Drew a number line/)).toBeTruthy();
+  it("answers in words as well as nods", async () => {
+    const { container } = render(await Home());
+    const answers = [...container.querySelectorAll("#questions details")];
+    expect(answers).toHaveLength(8);
+    for (const answer of answers) {
+      expect(answer.querySelector("summary")?.textContent).toMatch(/\?$/);
+      expect(answer.querySelector("p")?.textContent).toMatch(/^(Yes|No)\. /);
+    }
   });
 
   it("offers a direct return to the dashboard when signed in", async () => {
@@ -98,9 +145,7 @@ describe("public landing page", () => {
       header.getByRole("link", { name: "Sign in" }).getAttribute("href"),
     ).toBe(routes.signIn);
     expect(
-      header
-        .getByRole("link", { name: "Invited sign-up" })
-        .getAttribute("href"),
+      header.getByRole("link", { name: "Invited sign-up" }).getAttribute("href"),
     ).toBe(routes.signUp);
     for (const link of screen.getAllByRole("link")) {
       if (link.getAttribute("href") === routes.signUp) {
@@ -112,11 +157,14 @@ describe("public landing page", () => {
   it("states the teacher approval and privacy boundaries", async () => {
     const { container } = render(await Home());
     const text = container.textContent ?? "";
-    expect(text).toMatch(/you approve every record for one student/i);
-    expect(text).toMatch(/drafts expire at midnight/i);
+    expect(text).toMatch(/nothing is saved until you say so/i);
+    expect(text).toMatch(/drafts stay in the browser tab where you wrote them and expire at midnight/i);
+    expect(text).toMatch(/other teachers can’t browse your students/i);
     expect(text).toMatch(/no generative AI/i);
-    expect(text.replace(/no generative AI/gi, "")).not.toMatch(/\bAI\b/i);
+    expect(text.replace(/no generative AI|go to an AI\?/gi, "")).not.toMatch(/\bAI\b/i);
+    expect(text).not.toMatch(/—/);
     expect(text).not.toMatch(/free trial|pricing|app store|google play/i);
     expect(text).not.toMatch(/parent communication|parent portal/i);
+    expect(text).not.toMatch(/compliant|FERPA|de-identif/i);
   });
 });

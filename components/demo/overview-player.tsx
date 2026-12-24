@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useRef, useState } from "react";
 import { Play } from "lucide-react";
 
 const chapters = [
@@ -47,15 +47,7 @@ function formatTimestamp(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-export type OverviewHandle = { play: () => void };
-
-export function OverviewPlayer({
-  ref,
-  showChapters = false,
-}: {
-  ref?: Ref<OverviewHandle>;
-  showChapters?: boolean;
-}) {
+export function OverviewPlayer() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [started, setStarted] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -77,8 +69,6 @@ export function OverviewPlayer({
       if (error.name !== "AbortError") setFailed(true);
     });
   }
-
-  useImperativeHandle(ref, () => ({ play }));
 
   return (
     <>
@@ -112,12 +102,8 @@ export function OverviewPlayer({
               src="/demo/overview-poster.jpg"
               alt=""
               fill
-              loading={showChapters ? "eager" : "lazy"}
-              sizes={
-                showChapters
-                  ? "(min-width: 1152px) 1120px, 94vw"
-                  : "(min-width: 1280px) 672px, (min-width: 768px) 55vw, 94vw"
-              }
+              loading="eager"
+              sizes="(min-width: 1152px) 1120px, 94vw"
               className="object-cover"
             />
             <span className="absolute bottom-[6%] left-[7%] @sm:bottom-[9%] inline-flex items-center gap-2 rounded-full bg-live-bright px-3 py-2 text-sm font-semibold text-live-fg transition-colors group-hover:bg-live-hover @xl:px-5 @xl:py-3 @xl:text-[16px]">
@@ -137,43 +123,41 @@ export function OverviewPlayer({
           .
         </p>
       )}
-      {showChapters && (
-        <section aria-labelledby="chapters-heading" className="mt-10">
-          <h2 id="chapters-heading" className="label text-night-fg-2">
-            Chapters
-          </h2>
-          <ol className="mt-4 grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 lg:grid-cols-6">
-            {chapters.map((chapter) => (
-              <li key={chapter.start}>
-                <button
-                  type="button"
-                  aria-label={`Play from ${formatTimestamp(chapter.start)}. ${chapter.title}. ${chapter.detail}`}
-                  onClick={() => play(chapter.start)}
-                  className="group block w-full cursor-pointer rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-4 focus-visible:ring-offset-night"
-                >
-                  <Image
-                    src={`/demo/chapters/${chapter.image}.webp`}
-                    unoptimized
-                    alt=""
-                    width={480}
-                    height={270}
-                    className="h-auto w-full rounded-md ring-1 ring-white/15 transition-shadow group-hover:ring-2 group-hover:ring-live-bright"
-                  />
-                  <span className="mt-3 block text-[13px] font-semibold tabular-nums text-night-fg-2">
-                    {formatTimestamp(chapter.start)}
-                  </span>
-                  <span className="mt-0.5 block text-[15px] font-semibold leading-snug text-night-fg">
-                    {chapter.title}
-                  </span>
-                  <span className="mt-1 block text-pretty text-[13px] leading-snug text-night-fg-2">
-                    {chapter.detail}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
+      <section aria-labelledby="chapters-heading" className="mt-10">
+        <h2 id="chapters-heading" className="label text-night-fg-2">
+          Chapters
+        </h2>
+        <ol className="mt-4 grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 lg:grid-cols-6">
+          {chapters.map((chapter) => (
+            <li key={chapter.start}>
+              <button
+                type="button"
+                aria-label={`Play from ${formatTimestamp(chapter.start)}. ${chapter.title}. ${chapter.detail}`}
+                onClick={() => play(chapter.start)}
+                className="group block w-full cursor-pointer rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-live-bright focus-visible:ring-offset-4 focus-visible:ring-offset-night"
+              >
+                <Image
+                  src={`/demo/chapters/${chapter.image}.webp`}
+                  unoptimized
+                  alt=""
+                  width={480}
+                  height={270}
+                  className="h-auto w-full rounded-md ring-1 ring-white/15 transition-shadow group-hover:ring-2 group-hover:ring-live-bright"
+                />
+                <span className="mt-3 block text-[13px] font-semibold tabular-nums text-night-fg-2">
+                  {formatTimestamp(chapter.start)}
+                </span>
+                <span className="mt-0.5 block text-[15px] font-semibold leading-snug text-night-fg">
+                  {chapter.title}
+                </span>
+                <span className="mt-1 block text-pretty text-[13px] leading-snug text-night-fg-2">
+                  {chapter.detail}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </section>
     </>
   );
 }

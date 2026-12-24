@@ -34,7 +34,6 @@ describe("overview player", () => {
         .querySelector('track[kind="captions"][srclang="en"]')
         ?.getAttribute("src"),
     ).toBe("/demo/overview.vtt");
-    expect(screen.queryByText("Chapters")).toBeNull();
 
     fireEvent.click(
       screen.getByRole("button", { name: /watch the overview/i }),
@@ -45,7 +44,7 @@ describe("overview player", () => {
   });
 
   it("seeks to each chosen chapter and respects reduced motion", () => {
-    render(<OverviewPlayer showChapters />);
+    render(<OverviewPlayer />);
     const video = screen.getByLabelText<HTMLVideoElement>(
       "ClassTrace overview video",
     );

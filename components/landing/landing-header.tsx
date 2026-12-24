@@ -9,7 +9,7 @@ const sectionLink =
 
 export function LandingHeader({ signedIn = false }: { signedIn?: boolean }) {
   return (
-    <header className="bg-base">
+    <header className="landing-header bg-base">
       <div className="mx-auto flex h-18 max-w-[1280px] items-center lg:grid lg:grid-cols-[1fr_auto_1fr] justify-between gap-2 px-4 sm:px-8 md:h-21 lg:px-12">
         <Link
           href={routes.root}
