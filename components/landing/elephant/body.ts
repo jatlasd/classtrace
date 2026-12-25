@@ -1,8 +1,9 @@
 import { apply, clamp, ease, identity, mix, multiply, place, span, unapply } from "./matrix";
 import {
-  CHEST, EARS, HEAD, HIPS, JOINTS, LEG, LEGS, LEGS_START, LEG_JOINTS,
+  CHEST, EAR, EARS, HEAD, HIPS, JOINTS, LEG, LEGS, LEGS_START, LEG_JOINTS,
   TAIL, TRUNK, TRUNK_JOINTS, TRUNK_PATH, type Vec3,
 } from "./rig";
+import { torso } from "./torso";
 
 /** What the elephant has been asked to do. Everything is eased by springs. */
 export type Performance = {
@@ -13,6 +14,8 @@ export type Performance = {
   /** Walk cycles so far, and how much of the walk shows (0 stands still). */
   steps: number;
   walking: number;
+  /** 0 walks and 1 trots, with longer strides and its ears streaming. */
+  hurry: number;
   /** Head turn and lift, on top of whatever it is looking at. */
   headYaw: number;
   headPitch: number;
@@ -29,7 +32,7 @@ export type Performance = {
 };
 
 export const standing = (): Performance => ({
-  x: 0, z: 0, heading: 0, steps: 0, walking: 0, headYaw: 0, headPitch: 0,
+  x: 0, z: 0, heading: 0, steps: 0, walking: 0, hurry: 0, headYaw: 0, headPitch: 0,
   look: null, reach: null, reaching: 0, trumpet: 0, ears: 0, sleepy: 0,
 });
 
@@ -37,6 +40,10 @@ export const standing = (): Performance => ({
 const STRIDE = 0.6;
 const STANCE = 0.66;
 export const CYCLE = STRIDE / STANCE;
+/** Walk cycles a second before it has to hurry, the most its legs can do, and how much longer its stride gets then. */
+export const BRISK = 2.4;
+export const FLAT_OUT = 6;
+export const TROT = 0.6;
 const FOOTFALLS = [0.25, 0.75, 0, 0.5];
 
 const REST_ANGLES = TRUNK_PATH.slice(1).map((to, i) =>
@@ -48,6 +55,13 @@ const LENGTHS = TRUNK_PATH.slice(1).map((to, i) =>
 const REACH = LENGTHS.reduce((sum, length) => sum + length, 0);
 const degrees = (...values: number[]) => values.map((value) => (value * Math.PI) / 180);
 const TRUMPET = degrees(8, 34, 58, 78, 92, 100, 84, 50);
+
+/** Points round the back of the ear, which the shoulder stops: along it from the hinge, and up. */
+const EAR_BACK = [
+  [1.2, 0.2], [1.14, 0.52], [0.9, 0.76], [0.58, 0.84], [1.14, -0.12], [0.92, -0.36],
+  [0.76, -0.62], [0.46, -0.78], [0.5, 0.2], [0.8, 0.3], [0.5, -0.4], [0.85, 0],
+];
+const EAR_GAP = 0.06;
 
 class Spring {
   value: number;
@@ -106,7 +120,7 @@ export class ElephantBody {
     const breath = Math.sin(clock * 1.5);
 
     place(this.root, [ask.x, 0, ask.z], ask.heading);
-    const bob = -0.035 * walk + 0.024 * walk * Math.cos(phase * 2) + 0.008 * breath;
+    const bob = -0.035 * walk + (0.024 + 0.03 * ask.hurry) * walk * Math.cos(phase * 2) + 0.008 * breath;
     place(this.world[HIPS], [JOINTS[HIPS].at[0], JOINTS[HIPS].at[1] + bob, 0],
       0.035 * walk * Math.sin(phase), 0.012 * walk * Math.sin(phase * 2) + 0.004 * breath,
       0.035 * walk * Math.cos(phase));
@@ -234,15 +248,58 @@ export class ElephantBody {
     const fan = this.flap < 0.95 ? Math.sin((this.flap / 0.95) * Math.PI * 4) * (1 - this.flap / 0.95) * 0.42 : 0;
     this.ears.forEach((ear, index) => {
       const side = index ? -1 : 1;
-      const target = 0.06 - ask.ears * 0.34 + fan + 0.05 * ask.walking * Math.sin(phase * 2) + this.headYaw.speed * 0.12 * side;
+      const flap = (0.05 + 0.22 * ask.hurry) * ask.walking * Math.sin(phase * 2);
+      const target = 0.06 - ask.ears * 0.34 + fan + flap + this.headYaw.speed * 0.12 * side;
       for (let pass = 0; pass < passes; pass++) ear.step(target, 130, 11, delta);
-      this.attach(EARS + index * 2, ear.value * side, 0, 0);
-      this.attach(EARS + index * 2 + 1, clamp(ear.value * 0.7 + ear.speed * 0.09, -0.7, 0.7) * side, 0, 0);
+      // Turning the head swings one ear back at the shoulder, which holds it open.
+      const open = this.shoulderStop(index, side);
+      if (ear.value < open) {
+        ear.value = open;
+        ear.speed = Math.max(ear.speed, 0);
+      }
+      this.turnEar(index, side, ear.value, Math.max(clamp(ear.value * 0.7 + ear.speed * 0.09, -0.7, 0.7), open * 0.7));
+    });
+  }
+
+  private turnEar(index: number, side: number, open: number, tip: number) {
+    this.attach(EARS + index * 2, open * side, 0, 0);
+    this.attach(EARS + index * 2 + 1, tip * side, 0, 0);
+  }
+
+  /** The furthest back an ear can lie before it would sink into the shoulder. */
+  private shoulderStop(index: number, side: number) {
+    let [low, high] = [-0.6, 1.3];
+    for (let round = 0; round < 8; round++) {
+      const middle = (low + high) / 2;
+      this.turnEar(index, side, middle, middle * 0.7);
+      if (this.earClears(index, side)) high = middle;
+      else low = middle;
+    }
+    return high;
+  }
+
+  private earClears(index: number, side: number) {
+    const [root, tip, chest] = [EARS + index * 2, EARS + index * 2 + 1, CHEST].map((joint) => ({
+      frame: this.world[joint], at: JOINTS[joint].at,
+    }));
+    const [sin, cos] = [Math.sin(EAR.flare), Math.cos(EAR.flare)];
+    return EAR_BACK.every(([along, up]) => {
+      const inward = -0.1;
+      const rest: Vec3 = [
+        EAR.hinge[0] - along * cos + inward * sin,
+        EAR.hinge[1] + up,
+        (EAR.hinge[2] + along * sin + inward * cos) * side,
+      ];
+      const [a, b] = [root, tip].map(({ frame, at }) => apply(frame, [rest[0] - at[0], rest[1] - at[1], rest[2] - at[2]]));
+      const share = ease(0.25, 0.85, along);
+      const [x, y, z] = unapply(chest.frame, [mix(a[0], b[0], share), mix(a[1], b[1], share), mix(a[2], b[2], share)]);
+      return torso([x + chest.at[0], y + chest.at[1], z + chest.at[2]]) > EAR_GAP;
     });
   }
 
   private poseLegs(ask: Performance, phase: number) {
     const cycle = phase / (Math.PI * 2);
+    const stride = STRIDE * (1 + TROT * ask.hurry) * ask.walking;
     LEGS.forEach((leg, index) => {
       const joint = LEGS_START + index * LEG_JOINTS;
       const parent = leg.front ? CHEST : HIPS;
@@ -251,8 +308,8 @@ export class ElephantBody {
       const at = (((cycle + FOOTFALLS[index]) % 1) + 1) % 1;
       const swing = clamp((at - STANCE) / (1 - STANCE));
       const reach = swing > 0 ? mix(-0.5, 0.5, ease(0, 1, swing)) : 0.5 - at / STANCE;
-      const lift = Math.sin(swing * Math.PI) * 0.2;
-      const foot: Vec3 = [leg.x + reach * STRIDE * ask.walking, lift * ask.walking, leg.z * (1 - 0.1 * ask.walking)];
+      const lift = Math.sin(swing * Math.PI) * (0.2 + 0.08 * ask.hurry);
+      const foot: Vec3 = [leg.x + reach * stride, lift * ask.walking, leg.z * (1 - 0.1 * ask.walking)];
       // Knees bend forward, more when the foot is up.
       const middle: Vec3 = [
         (hip[0] + foot[0]) / 2 + ask.walking * (0.03 + 0.17 * Math.sin(swing * Math.PI)),

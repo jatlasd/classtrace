@@ -59,7 +59,14 @@ for (const [name, viewport] of screens) {
     const ask = page.locator("#later");
     await ask.getByLabel("Student").selectOption("Everyone");
     await expect(ask.getByRole("status")).toHaveText("6 of 24 observations");
-    const sample = ask.getByRole("link", { name: /sample report/i }).last();
+
+    const app = page.locator("#app");
+    const saved = app.locator('[data-station="timeline"]').getByRole("listitem");
+    await expect(saved).toHaveCount(5);
+    await expect(saved.first()).toContainText("began the decimals quiz on her own");
+    await app.getByRole("button", { name: "Report", exact: true }).click();
+    const sample = app.getByRole("link", { name: /sample report/i });
+    await expect(sample).toBeInViewport();
     await expect(sample).toHaveAttribute("target", "_blank");
     const report = await page.request.get((await sample.getAttribute("href"))!);
     expect(report.headers()["content-type"]).toContain("application/pdf");
@@ -87,9 +94,12 @@ for (const [name, viewport] of screens) {
     await expect(
       page.getByRole("button", { name: "Pause the elephant" }),
     ).toBeHidden();
-    const notes = page.locator("#trace").getByRole("listitem");
-    await expect(notes).toHaveCount(5);
-    for (const item of await notes.all()) {
+    await expect(page.locator("#trace").getByRole("listitem")).toHaveCount(5);
+    const app = page.locator("#app");
+    await expect(app.getByText("Saved to Nina’s timeline")).toBeVisible();
+    await expect(app.getByRole("button", { name: "Approve and save" })).toBeHidden();
+    const items = page.locator("#trace li, #app .board, #app .board li:visible, #app [data-slot=report] .report-page");
+    for (const item of await items.all()) {
       const box = (await item.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);

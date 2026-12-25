@@ -294,7 +294,15 @@ product:
 - It walks along one student's notes. Each one it passes turns orange, on the
   timeline and on its side, so orange already means "remembered" when a question
   lights up only the notes that answer it.
+- It carries one note through the app, from capture to review, the timeline,
+  Explore and a printed report. It waits while the teacher rewords and approves
+  the note, because it cannot do that part.
 - It nods or shakes its head at the FAQ, then leaves.
+
+The app is explained inside that walk, never in a separate mode, overlay or
+zoomed-in view of the elephant. Its boards are drawn in the landing's own colours
+and type with the product's real words, dates and steps. The elephant walks to
+each one on its own feet, and its feet keep up with the ground.
 
 Keep the elephant the only spectacle. It moves because the visitor scrolled,
 pointed, approved or asked. Around it, use flat colour, heavy type and short,

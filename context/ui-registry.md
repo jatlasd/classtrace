@@ -370,13 +370,16 @@ Files: `components/students/student-timeline-page.tsx`,
 ## Landing page
 
 Files: `app/page.tsx`, `components/landing/*`, `components/landing/elephant/*`,
+`components/landing/walkthrough/*`,
 `components/layout/site-footer.tsx`
 
 - `LandingVisit` holds what the visitor does in memory only: the draft and the
   approved note. Its button pauses the elephant.
 - `ElephantStage` draws one elephant on a fixed WebGL2 canvas and runs the only
   frame loop. Scenes join it with `onStageFrame`, offer its trunk something with
-  `holdOut`, and ask for a nod, shake, cheer or flick with `gesture`.
+  `holdOut`, and ask for a nod, shake, cheer or flick with `gesture`. A scene
+  that moves the ground under it adds to `stage.distance`, which is what its feet
+  walk on. It trots when the page is scrolled faster than it can walk.
 - Each scene marks where the elephant stands with a `data-stand` box laid out in
   ordinary CSS. `acts.ts` says how it holds itself at each point of the scroll.
   Move the box for layout and edit the act for posture.
@@ -387,14 +390,23 @@ Files: `app/page.tsx`, `components/landing/*`, `components/landing/elephant/*`,
   by it. Section backgrounds, `.behind` and `.under` sit below the canvas, and
   everything else sits above it.
 - Scenes in order: hero, interrupted, feed (`#how`), hide, trace (`#trace`), ask
-  (`#later`), nods (`#questions`), end.
+  (`#later`), walkthrough (`#app`), nods (`#questions`), end.
+- The walkthrough follows one note through the app. `script.ts` says when
+  everything happens, in screens scrolled since it pinned, and both the scene and
+  the postures in `acts.ts` read it. Scroll is the only state: the buttons on the
+  boards `glide` to the moment that shows what they do. `boards.tsx` marks what
+  comes and goes with `data-from`, `data-until` and `data-dim`, and where the
+  trunk takes and leaves things with `data-slot`. Nina's timeline and report end
+  with the visitor's note only if they approved one about her.
 - `note-filing.ts` runs the product's own parser and finds the visitor's words
   behind each result. Do not write separate landing rules.
 - `landing.css` is a flat page first. Pinned scenes are added only with scripts
   and motion allowed. Reduced motion, no WebGL2 or slow graphics set `data-flat`,
   which keeps the flat page and the still pictures in `public/landing/`.
-- `scripts/bake-elephant.mjs` sculpts `elephant.bin` from `rig.ts`. Run
-  `node scripts/bake-elephant.mjs` after changing either, and commit the result. The still pictures are captures
+- `torso.ts` is the shape of the shoulders. The mesh is sculpted from it and the
+  ears are stopped by it, so turning the head never pushes an ear into the body.
+- `scripts/bake-elephant.mjs` sculpts `elephant.bin` from `rig.ts` and `torso.ts`. Run
+  `node scripts/bake-elephant.mjs` after changing any of them, and commit the result. The still pictures are captures
   of the drawn elephant, so recapture them if it changes.
 - The header is transparent over the hero. The overview and public 404 share it
   on Base. Signed-in visitors on the landing and overview pages see Dashboard in

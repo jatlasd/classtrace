@@ -48,10 +48,11 @@ export function SceneTrace() {
       const finish = Math.min(stand, width - last.offsetWidth);
       const run = last.offsetLeft - first.offsetLeft + stand - finish;
       const goal = pinnedProgress(scene, height) * run;
-      walked = walked === null || still ? goal : goal + (walked - goal) * Math.exp(-9 * delta);
+      const before = walked ?? goal;
+      walked = still ? goal : goal + (before - goal) * Math.exp(-9 * delta);
       const along = walked;
       line.style.transform = `translate3d(${stand - first.offsetLeft - along}px, 0, 0)`;
-      if (box.top <= height) stage.distance = along / elephant.scale;
+      if (box.top <= height) stage.distance += (along - before) / elephant.scale;
       // A note counts as passed once its pole is behind the front legs.
       const reached = first.offsetLeft + along - elephant.scale * 0.4;
       stage.walked = items.flatMap((item) => {

@@ -677,11 +677,10 @@ textarea.composer-text {
 .scene > .ask-stand {
   position: sticky;
   top: 14svh;
-  grid-area: 1 / 2 / span 2 / auto;
+  grid-area: 1 / 2;
   height: 74svh;
 }
-.ask-side,
-.ask-report {
+.ask-side {
   grid-column: 1;
 }
 .ask .lead {
@@ -733,29 +732,6 @@ textarea.composer-text {
 }
 .ask-more {
   margin-top: 0.75rem;
-}
-.ask-report {
-  display: grid;
-  grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
-  align-items: center;
-  gap: 2.5rem;
-  margin-top: 5rem;
-}
-.ask-page {
-  display: block;
-  rotate: -3deg;
-  transition: rotate 200ms ease;
-}
-.ask-page:hover {
-  rotate: 0deg;
-}
-.ask-page img {
-  width: 100%;
-  height: auto;
-  border-radius: 0.25rem;
-}
-.ask-report p {
-  margin-block: 0.6rem 0.5rem;
 }
 
 /* Nods */
@@ -946,14 +922,6 @@ textarea.composer-text {
   .ask-found {
     min-height: 0;
   }
-  .ask-report {
-    grid-template-columns: 1fr;
-    gap: 2rem;
-    margin-top: 3.5rem;
-  }
-  .ask-page {
-    max-width: 17rem;
-  }
   .end {
     display: flex;
     min-height: 0;
@@ -989,15 +957,11 @@ textarea.composer-text {
     padding-inline: 1rem;
   }
 }
-@media (min-width: 600px) and (max-width: 899px) {
-  .ask-report {
-    grid-template-columns: 15rem 1fr;
-  }
-}
 
 /*
- * With motion allowed, three scenes pin to the screen while the elephant moves
- * through them: one sheet under it and one over it.
+ * With motion allowed, four scenes pin to the screen while the elephant moves
+ * through them: one sheet under it and one over it. The walkthrough adds its own
+ * in walkthrough.css.
  */
 @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
   .landing:not([data-flat]) {

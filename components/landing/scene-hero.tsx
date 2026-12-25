@@ -21,6 +21,9 @@ export function SceneHero() {
           <Link href={routes.demo} className="chunk chunk-petrol">
             <Play aria-hidden="true" /> Watch the overview <span className="chunk-time">1:28</span>
           </Link>
+          <a href="#app" className="plain-link">
+            See the app
+          </a>
           <a href="#how" className="plain-link">
             Tell it something
           </a>

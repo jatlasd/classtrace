@@ -10,6 +10,7 @@ import {
   CHEST, EAR, EARS, HEAD, HIPS, JOINTS, LEG, LEGS, LEGS_START, LEG_JOINTS,
   TAIL, TAIL_PATH, TRUNK, TRUNK_PATH, EYE,
 } from "../components/landing/elephant/rig.ts";
+import { ball, join, torso } from "../components/landing/elephant/torso.ts";
 
 const OUT = new URL("../components/landing/elephant/elephant.bin", import.meta.url);
 const CELL = 0.06;
@@ -20,16 +21,6 @@ const smooth = (a, b, x) => {
   const t = clamp((x - a) / (b - a));
   return t * t * (3 - 2 * t);
 };
-function join(a, b, k) {
-  const h = Math.max(k - Math.abs(a - b), 0) / k;
-  return Math.min(a, b) - (h * h * k) / 4;
-}
-function ball(p, c, r) {
-  const [x, y, z] = [(p[0] - c[0]) / r[0], (p[1] - c[1]) / r[1], (p[2] - c[2]) / r[2]];
-  const k0 = Math.hypot(x, y, z);
-  const k1 = Math.hypot(x / r[0], y / r[1], z / r[2]);
-  return k0 < 1e-6 ? -Math.min(...r) : (k0 * (k0 - 1)) / k1;
-}
 /** Distance to a tapering tube, and how far along it the nearest point is. */
 function tube(p, path, radii) {
   let best = Infinity;
@@ -65,11 +56,6 @@ const STEPS = 4;
 const [trunkPath, trunkRadii] = spline(TRUNK_PATH, [0.44, 0.36, 0.3, 0.26, 0.23, 0.205, 0.185, 0.165, 0.15], STEPS);
 const [tailPath, tailRadii] = spline(TAIL_PATH, [0.1, 0.062, 0.05, 0.05], STEPS);
 
-function bodyShape(p) {
-  let d = ball(p, [-0.18, 1.72, 0], [1.24, 0.98, 0.9]);
-  d = join(d, ball(p, [0.62, 1.86, 0], [0.72, 0.84, 0.74]), 0.3);
-  return join(d, ball(p, [-0.86, 1.68, 0], [0.62, 0.8, 0.78]), 0.3);
-}
 function headShape(p) {
   const z = Math.abs(p[2]);
   const q = [p[0], p[1], z];
@@ -107,7 +93,7 @@ function tuft(p) {
 }
 
 function shape(p) {
-  let d = join(bodyShape(p), headShape(p), 0.34);
+  let d = join(torso(p), headShape(p), 0.34);
   for (const leg of LEGS) d = join(d, legShape(p, leg), 0.2);
   d = join(d, tube(p, trunkPath, trunkRadii)[0], 0.16);
   d = join(d, Math.min(tube(p, tailPath, tailRadii)[0], tuft(p)), 0.07);
@@ -223,7 +209,7 @@ function weigh(p) {
   const shares = new Map();
   const add = (joint, amount) => shares.set(joint, (shares.get(joint) ?? 0) + amount);
   const groups = [];
-  groups.push([bodyShape(p) + 0.02, (w) => {
+  groups.push([torso(p) + 0.02, (w) => {
     const front = smooth(-0.55, 0.55, p[0]);
     add(HIPS, w * (1 - front));
     add(CHEST, w * front);

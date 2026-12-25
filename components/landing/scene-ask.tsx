@@ -1,8 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { gesture, holdOut, stage } from "./elephant/stage";
+import { useEffect, useMemo, useState } from "react";
+import { gesture, stage } from "./elephant/stage";
 import { NINA_TRACE, ROOM_EVIDENCE } from "./landing-observations";
 import { NINA_TAG, useVisit } from "./landing-visit";
 
@@ -15,7 +15,6 @@ export function SceneAsk() {
   const { approved } = useVisit();
   const [student, setStudent] = useState("Nina");
   const [tag, setTag] = useState(NINA_TAG);
-  const report = useRef<HTMLDivElement>(null);
 
   const records = useMemo(
     () => [
@@ -38,17 +37,6 @@ export function SceneAsk() {
     };
     stage.wake();
   }, [found]);
-
-  // While the report is on screen, the trunk points it out.
-  useEffect(
-    () =>
-      holdOut(() => {
-        const box = report.current?.getBoundingClientRect();
-        if (!box?.height || box.top < 0 || box.top + box.height * 0.7 > window.innerHeight) return null;
-        return { x: box.right + window.innerWidth * 0.05, y: box.top + box.height * 0.35 };
-      }),
-    [],
-  );
 
   function ask(change: () => void) {
     change();
@@ -104,29 +92,6 @@ export function SceneAsk() {
           ))}
         </ul>
         {found.length > SHOWN && <p className="ask-more">And {found.length - SHOWN} earlier, all lit up on the elephant.</p>}
-      </div>
-      <div ref={report} className="ask-report">
-        <a href="/landing/getting-started.pdf" target="_blank" rel="noopener noreferrer" className="ask-page">
-          <Image
-            src="/landing/report-page.webp"
-            width={1100}
-            height={1424}
-            sizes="(min-width: 900px) 24rem, 70vw"
-            alt="Nina’s printed evidence report: three dated observations tagged #getting-started, from November 23 to December 14."
-          />
-        </a>
-        <div>
-          <h3>Then bring it on paper.</h3>
-          <p>
-            Any answer prints as a report with dates and your own words. That
-            goes over better than a hunch. This sample was printed before you
-            got here, so it doesn’t change with your note.
-          </p>
-          <a href="/landing/getting-started.pdf" target="_blank" rel="noopener noreferrer" className="plain-link">
-            View Nina’s sample report (PDF)
-            <span className="sr-only"> (opens in a new tab)</span>
-          </a>
-        </div>
       </div>
     </section>
   );

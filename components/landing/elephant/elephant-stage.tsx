@@ -3,7 +3,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { HIDE_NOTES } from "../landing-observations";
 import { ACTS, blend, type Act } from "./acts";
-import { CYCLE, ElephantBody, standing } from "./body";
+import { BRISK, CYCLE, ElephantBody, FLAT_OUT, standing, TROT } from "./body";
 import { LABEL_BOX, writeLabel, writeSheet } from "./hide";
 import { clamp, ease, mix } from "./matrix";
 import { cameraMatrix, ElephantRenderer, project, type Camera } from "./renderer";
@@ -155,11 +155,12 @@ export function ElephantStage({ root, napping }: { root: RefObject<HTMLElement |
         const moving = (here.x - before.x) / spot.scale + (here.distance - before.distance);
         const away = Math.log(before.scale / here.scale) * 2.4 * Math.abs(Math.sin(heading));
         const step = moving * (Math.abs(ahead) > 0.25 ? Math.sign(ahead) : 0) + Math.abs(heading - before.heading) * 0.55 + (Math.sin(heading) > 0.5 ? away : 0);
-        ask.steps += step / CYCLE;
+        ask.steps += clamp(step / (CYCLE * (1 + TROT * ask.hurry)), -FLAT_OUT * delta, FLAT_OUT * delta);
         pace = damp(pace, delta ? Math.abs(step) / delta : 0, 7, delta);
       }
       before = here;
       ask.walking = still ? 0 : ease(0.06, 0.5, pace);
+      ask.hurry = still ? 0 : ease(BRISK * CYCLE, BRISK * CYCLE * 2, pace);
       ask.heading = heading;
 
       /* The picture is flat on to the reader, so screen and world line up. */
@@ -186,13 +187,13 @@ export function ElephantStage({ root, napping }: { root: RefObject<HTMLElement |
       const interested = offer ?? (now < pointer.until && !still && !cheering ? pointer : null);
       pointer.keen = damp(pointer.keen, interested ? 1 : 0, interested ? 6 : 2.2, delta);
       if (interested) {
-        const trunkSide = clamp((interested.x - spot.x) / spot.scale * Math.tan(-heading), 0.7, 2.4);
+        const trunkSide = offer?.depth ?? clamp((interested.x - spot.x) / spot.scale * Math.tan(-heading), 0.7, 2.4);
         const target = world(interested.x, interested.y, trunkSide);
         ask.look = target;
         const shoulder = body.find(HEAD, [2, 2.1, 0]);
         const stretch = Math.hypot(target[0] - shoulder[0], target[1] - shoulder[1]);
         ask.reach = target;
-        ask.reaching = damp(ask.reaching, pose.reaching * (offer ? 1 : ease(3.4, 2.1, stretch)), 5, delta);
+        ask.reaching = damp(ask.reaching, offer?.look ? 0 : pose.reaching * (offer ? 1 : ease(3.4, 2.1, stretch)), 5, delta);
       } else {
         ask.look = null;
         ask.reaching = damp(ask.reaching, 0, cheering ? 14 : 3, delta);
@@ -239,6 +240,15 @@ export function ElephantStage({ root, napping }: { root: RefObject<HTMLElement |
       label.marked = damp(label.marked, label.text !== null && (!asked || stage.answer.label) ? 1 : 0, still ? 1e3 : 5, delta);
       label.show = damp(label.show, label.text !== null || pose.patch > 0.5 ? 1 : 0, still ? 1e3 : 6, delta);
 
+      // Scenes hang things on the elephant, so they need to know where it is in this frame.
+      const view = cameraMatrix(camera, width / tall);
+      stage.locate = (part) => {
+        const point = part === "trunk"
+          ? body.trunkTip()
+          : body.find(CHEST, [LABEL_BOX[0] + LABEL_BOX[2] / 2, LABEL_BOX[1] + LABEL_BOX[3] / 2, 0.85]);
+        const seen = project(view, point);
+        return { x: seen.x * width, y: seen.y * tall };
+      };
       runStageFrame({
         delta, width, height, still,
         elephant: here,
@@ -251,14 +261,6 @@ export function ElephantStage({ root, napping }: { root: RefObject<HTMLElement |
       const ratio = Math.min(window.devicePixelRatio || 1, 2) * quality;
       const [w, h] = [Math.round(width * ratio), Math.round(tall * ratio)];
       if (canvas!.width !== w || canvas!.height !== h) [canvas!.width, canvas!.height] = [w, h];
-      const view = cameraMatrix(camera, width / tall);
-      stage.locate = (part) => {
-        const point = part === "trunk"
-          ? body.trunkTip()
-          : body.find(CHEST, [LABEL_BOX[0] + LABEL_BOX[2] / 2, LABEL_BOX[1] + LABEL_BOX[3] / 2, 0.85]);
-        const seen = project(view, point);
-        return { x: seen.x * width, y: seen.y * tall };
-      };
       renderer.draw(body, camera, {
         ground,
         shade: [0.018 * (1 - night), 0.06 * (1 - night), 0.062 * (1 - night), 0.78],

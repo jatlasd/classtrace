@@ -1,3 +1,4 @@
+import { SCREENS, SCRIPT } from "../walkthrough/script";
 import { mix } from "./matrix";
 import type { Pose } from "./stage";
 
@@ -44,6 +45,14 @@ const ASKED = pose({ heading: -2.72, hush: 1, headYaw: 0.12, reaching: 1 });
 const FACING = pose({ heading: -1.38, fit: [3.3, 3.35], centre: [0.9, 1.5, 0] });
 const LEAVING = pose({ heading: 1.42, fit: [3.2, 3.2], centre: [-0.2, 1.5, 0], ears: -0.3 });
 
+/* In the walkthrough it steps up to a board to use it, and keeps out of the way to let the teacher. */
+const CARRYING = pose({ heading: -0.06, fit: [4.5, 3.35], reaching: 1, ears: 0.2 });
+const WATCHING = pose({ heading: -0.34, reaching: 1, ears: -0.25 });
+const WAITING = pose({ heading: -0.82, reaching: 1, ears: -0.35, headPitch: -0.04 });
+const GIVING = pose({ heading: -0.62, reaching: 1, ears: -0.3 });
+const CLOSER = 0.06;
+const inApp = (time: number, slide: number, held: Pose): Act => ({ scene: "walkthrough", at: time / SCREENS, stand: "walkthrough", slide, pose: held });
+
 export const ACTS: Act[] = [
   { scene: "hero", at: 0, stand: "hero", pose: HERO },
   { scene: "interrupted", enter: 0.12, stand: "hero", pose: HERO },
@@ -60,6 +69,37 @@ export const ACTS: Act[] = [
   { scene: "trace", at: 1, stand: "trace", pose: SIDE },
   { scene: "ask", enter: 0.85, stand: "ask", pose: ASKED },
   { scene: "ask", at: 1, stand: "ask", pose: ASKED },
+  { scene: "walkthrough", enter: 0.5, stand: "ask", slide: 1, pose: SIDE },
+  { scene: "walkthrough", enter: 0.52, stand: "walkthrough", slide: -1, cut: true, pose: CARRYING },
+  { scene: "walkthrough", enter: 0.9, stand: "walkthrough", pose: CARRYING },
+  inApp(SCRIPT.typing[0], 0, WATCHING),
+  inApp(SCRIPT.typing[1], 0, WATCHING),
+  inApp(SCRIPT.takeCard[0] - 0.08, CLOSER, CARRYING),
+  inApp(SCRIPT.toReview[0], CLOSER, CARRYING),
+  inApp(SCRIPT.toReview[0] + 0.4, 0, CARRYING),
+  inApp(SCRIPT.toReview[1] - 0.1, 0, CARRYING),
+  inApp(SCRIPT.giveCard[1], CLOSER, CARRYING),
+  inApp(SCRIPT.filed + 0.14, CLOSER, WAITING),
+  inApp(SCRIPT.approved + 0.02, CLOSER, WAITING),
+  inApp(SCRIPT.takeCardBack[0], CLOSER, CARRYING),
+  inApp(SCRIPT.toTimeline[0] + 0.02, CLOSER, CARRYING),
+  inApp(SCRIPT.toTimeline[0] + 0.4, 0, CARRYING),
+  inApp(SCRIPT.toTimeline[1] - 0.1, 0, CARRYING),
+  inApp(SCRIPT.hangCard[1], CLOSER, CARRYING),
+  inApp(SCRIPT.later[1], 0, WATCHING),
+  inApp(SCRIPT.filtered, 0, WATCHING),
+  inApp(SCRIPT.takeTag[0], CLOSER, CARRYING),
+  inApp(SCRIPT.toExplore[0] + 0.02, CLOSER, CARRYING),
+  inApp(SCRIPT.toExplore[0] + 0.4, 0, CARRYING),
+  inApp(SCRIPT.toExplore[1] - 0.1, 0, CARRYING),
+  inApp(SCRIPT.giveTag[1], CLOSER, CARRYING),
+  inApp(SCRIPT.narrowed, CLOSER, WATCHING),
+  inApp(SCRIPT.printed[0], CLOSER, CARRYING),
+  inApp(SCRIPT.toReport[0] + 0.02, CLOSER, CARRYING),
+  inApp(SCRIPT.toReport[0] + 0.4, 0, CARRYING),
+  inApp(SCRIPT.toReport[1] - 0.1, 0, CARRYING),
+  inApp(SCRIPT.givePage[1], 0, GIVING),
+  inApp(SCREENS, 0, GIVING),
   { scene: "nods", enter: 0.85, stand: "nods", pose: FACING },
   { scene: "nods", at: 1, stand: "nods", pose: FACING },
   { scene: "end", enter: 0.8, stand: "end", pose: LEAVING },

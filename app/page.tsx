@@ -11,6 +11,7 @@ import { SceneHide } from "@/components/landing/scene-hide";
 import { SceneInterrupted } from "@/components/landing/scene-interrupted";
 import { SceneNods } from "@/components/landing/scene-nods";
 import { SceneTrace } from "@/components/landing/scene-trace";
+import { SceneWalkthrough } from "@/components/landing/scene-walkthrough";
 import { SiteFooter } from "@/components/layout/site-footer";
 import "@/components/landing/landing.css";
 
@@ -36,6 +37,7 @@ export default async function Home() {
         <SceneHide />
         <SceneTrace />
         <SceneAsk />
+        <SceneWalkthrough />
         <SceneNods />
         <SceneEnd signedIn={Boolean(userId)} />
       </main>

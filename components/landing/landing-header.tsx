@@ -22,10 +22,10 @@ export function LandingHeader({ signedIn = false }: { signedIn?: boolean }) {
           className="hidden gap-6 text-[15px] font-medium min-[900px]:flex lg:gap-10"
         >
           <a href={`${routes.root}#how`} className={sectionLink}>
-            How it works
+            Try it
           </a>
-          <a href={`${routes.root}#later`} className={sectionLink}>
-            Explore evidence
+          <a href={`${routes.root}#app`} className={sectionLink}>
+            See the app
           </a>
           <a href={`${routes.root}#questions`} className={sectionLink}>
             FAQs

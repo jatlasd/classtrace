@@ -16,6 +16,7 @@ const feed = () => region(/tell it something/i);
 const hide = () => region(/a teacher noticed/i);
 const trace = () => region(/follow just nina/i);
 const ask = () => region(/how much help does nina need/i);
+const walkthrough = () => region(/now follow one note/i);
 const write = (value: string) =>
   fireEvent.change(feed().getByLabelText("What happened?"), { target: { value } });
 
@@ -103,7 +104,8 @@ describe("public landing page", () => {
     expect(items.at(-1)!.textContent).toBe(
       "Three weeks of Nina, in order, with your note at the end. No single day shows you that. What it adds up to is your call.",
     );
-    expect(ask().getByText(/sample was printed before you got here/)).toBeTruthy();
+    const text = walkthrough().getAllByRole("listitem").map(({ textContent }) => textContent).join(" ");
+    expect(text).not.toMatch(/progress|improv|independen|better at|needs less|grow(n|th)/i);
   });
 
   it("does not call another student's draft Nina's", async () => {
@@ -136,8 +138,16 @@ describe("public landing page", () => {
     fireEvent.change(ask().getByLabelText("Student"), { target: { value: "Jonah" } });
     expect(found()).toHaveLength(0);
     expect(ask().getByRole("status").textContent).toMatch(/Try Any tag/);
+  });
+
+  it("walks the note through the real parts of the app, in order", async () => {
+    render(await Home());
+    const stops = walkthrough().getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
+    expect(stops).toEqual([
+      "Write it while it’s happening.", "Check it when it’s quiet.", "It goes with the others.", "Ask about everybody.", "Walk in with it on paper.",
+    ]);
     expect(
-      ask().getByRole("link", { name: /sample report/i }).getAttribute("href"),
+      walkthrough().getByRole("link", { name: /sample report/i }).getAttribute("href"),
     ).toBe("/landing/getting-started.pdf");
   });
 

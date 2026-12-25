@@ -42,7 +42,14 @@ export type StageFrame = {
 };
 
 /** A point on screen in CSS pixels, or null while there is nothing to reach for. */
-export type Offer = () => { x: number; y: number } | null;
+export type Offer = () => {
+  x: number;
+  y: number;
+  /** Something to watch, not to touch. */
+  look?: boolean;
+  /** How far in front of the elephant's middle it is, in its own units. */
+  depth?: number;
+} | null;
 
 type Subscriber = (frame: StageFrame) => void;
 const subscribers = new Set<Subscriber>();
@@ -58,7 +65,7 @@ export const stage = {
   walked: [] as readonly number[],
   /** The visitor's note, and when it starts being written. */
   label: { text: null as string | null, at: 0 },
-  /** World distance walked along the timeline. */
+  /** Ground that has passed under it while the page held it in place, in its own units. */
   distance: 0,
   /** Where a point on the elephant is on screen, once it is drawn. */
   locate: null as ((part: "trunk" | "patch") => { x: number; y: number }) | null,
