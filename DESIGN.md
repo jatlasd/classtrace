@@ -285,24 +285,31 @@ category counts. Remove app chrome and interactive trace decoration.
 ### Landing page
 
 "Elephants never forget. Teachers get interrupted." The brand mark comes to
-life as one paper elephant with a teacher's notes printed on its side. It walks
-through the whole page, and every scene uses it to show something true about the
-product:
+life as one paper elephant with a teacher's notes printed on its side. The page
+is one story, about one small observation that would otherwise have been lost:
 
-- It clears a pile of classroom interruptions off the thing the teacher noticed.
-- It takes the visitor's note only on approval, and wears it word for word.
-- It walks along one student's notes. Each one it passes turns orange, on the
-  timeline and on its side, so orange already means "remembered" when a question
-  lights up only the notes that answer it.
-- It carries one note through the app, from capture to review, the timeline,
-  Explore and a printed report. It waits while the teacher rewords and approves
-  the note, because it cannot do that part.
+- A teacher notices something about Nina. Interruptions bury it until three
+  words are left, and the elephant clears the pile too late to save the rest.
+- The visitor gets the moment back, writes it down, checks how it was filed and
+  approves it. The elephant takes the note only then, and wears it word for word.
+- Up close, the notes around it show the other kinds of evidence a teacher keeps.
+- Three weeks go by along Nina's timeline. Each note the elephant passes turns
+  orange, so orange already means "remembered" when somebody asks about her.
+- The question is answered by a search, one filter at a time, and the elephant
+  hands over the printed report. The visitor's note is its first line.
 - It nods or shakes its head at the FAQ, then leaves.
 
-The app is explained inside that walk, never in a separate mode, overlay or
-zoomed-in view of the elephant. Its boards are drawn in the landing's own colours
-and type with the product's real words, dates and steps. The elephant walks to
-each one on its own feet, and its feet keep up with the ground.
+The observation stays ordinary. Its weight comes from what is around it three
+weeks later, and the page never points that out before then.
+
+A visitor who saved nothing, or left the tag off, finds a strip torn out of the
+report where the note would be, with the same three words in it. One button puts
+it back from there and says that real life has no such button. Nothing else on the
+page scolds them, and everything else still works.
+
+The app is explained inside that story, never in a separate mode, overlay or
+zoomed-in view of the elephant. Its board and report are drawn in the landing's
+own colours and type with the product's real words, dates and steps.
 
 Keep the elephant the only spectacle. It moves because the visitor scrolled,
 pointed, approved or asked. Around it, use flat colour, heavy type and short,
@@ -314,10 +321,10 @@ Each section stands on one solid ground from `landing.css`: sun `#ff931e`, sky
 elephant and the landing type do not appear in the signed-in product.
 
 The visitor's note runs through the real filing rules in the browser. It is
-never sent or stored. Later scenes answer what the visitor did: a note that was
-not approved is missing from the elephant, the trace and the answer. The page
-never says what the notes add up to, because the visitor may have written
-anything and the teacher decides. Use fictional demo students.
+never sent or stored. Later scenes answer what the visitor did, and changing the
+note after approval makes it a draft again everywhere. The page never says what
+the notes add up to, because the visitor may have written anything and the
+teacher decides. Use fictional demo students.
 
 Explain teacher approval and privacy before the FAQ. Signed-in teachers get a
 Dashboard link in the header and footer on the landing, overview and public

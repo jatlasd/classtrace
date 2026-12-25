@@ -9,6 +9,7 @@ import { clerkAfterSignUpUrl, clerkSignInUrl, clerkSignUpUrl } from "@/lib/auth-
 import { AccessFormLoading, AccessPage } from "@/components/auth/access-page";
 import { ClassTraceClerkProvider } from "@/components/auth/class-trace-clerk-provider";
 import { Button } from "@/components/ui/button";
+import { takesInvitationRequests } from "@/lib/auth/invitation-requests";
 import { routes } from "@/lib/routes";
 
 export const metadata: Metadata = {
@@ -52,6 +53,13 @@ export default async function SignUpPage({
               Sign in <ArrowRight aria-hidden />
             </Link>
           </Button>
+          {takesInvitationRequests() && (
+            <Button asChild variant="outline" className="mt-3 w-full rounded-full">
+              <Link href={routes.requestInvitation} prefetch={false}>
+                Request an invitation
+              </Link>
+            </Button>
+          )}
           <Button
             asChild
             variant="link"

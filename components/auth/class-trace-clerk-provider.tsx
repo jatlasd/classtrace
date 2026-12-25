@@ -6,6 +6,7 @@ import {
   clerkSignInUrl,
   clerkSignUpUrl,
 } from "@/lib/auth-routes";
+import { routes } from "@/lib/routes";
 
 export function ClassTraceClerkProvider({
   children,
@@ -40,6 +41,7 @@ export function ClassTraceClerkProvider({
       }}
       signInUrl={clerkSignInUrl}
       signUpUrl={clerkSignUpUrl}
+      waitlistUrl={routes.requestInvitation}
       signInFallbackRedirectUrl={clerkAfterSignInUrl}
       signUpFallbackRedirectUrl={clerkAfterSignUpUrl}
     >

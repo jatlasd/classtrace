@@ -16,7 +16,7 @@ const QUESTIONS: { ask: string; yes: boolean; answer: string }[] = [
   {
     ask: "Does it save things I haven’t looked at?",
     yes: false,
-    answer: "You approve every record first. ClassTrace saves the note exactly as you approved it and keeps no copy of what you typed before that.",
+    answer: "You approve every record first. Drafts stay in the browser tab where you wrote them and expire at midnight on your device, and ClassTrace keeps no copy of what you typed.",
   },
   {
     ask: "Can other teachers see my students?",
@@ -34,14 +34,9 @@ const QUESTIONS: { ask: string; yes: boolean; answer: string }[] = [
     answer: "Give it two tags, like #getting-started and #visual-schedule, and you can find it under either one. It stays on one student’s timeline.",
   },
   {
-    ask: "Do I have to use tags?",
-    yes: false,
-    answer: "Everything you approve goes on the student’s timeline either way. Tags help when there’s something you want to follow.",
-  },
-  {
-    ask: "Does it remember drafts I never finish?",
-    yes: false,
-    answer: "It forgets those on purpose. Drafts stay in the browser tab where you wrote them and expire at midnight on your device.",
+    ask: "Can I get my notes back out?",
+    yes: true,
+    answer: "Print any search as a report, or download one student’s notes, or everything you’ve saved, as files you can open without ClassTrace.",
   },
   {
     ask: "Can it replace my school’s official records?",

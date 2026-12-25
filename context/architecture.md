@@ -106,6 +106,13 @@ flow; ClassTrace does not add an application-owned allowlist or organization
 model. A bare `/sign-up` visit without Clerk's `__clerk_ticket` does not render
 Clerk; it explains invitation-only access and links to the overview and sign-in.
 
+`/request-invitation` is Clerk's own Waitlist form, so requests are stored,
+answered and deleted in Clerk and never reach the ClassTrace database. Clerk
+refuses them in every sign-up mode except Waitlist. The page and its links
+therefore stay off, and the route redirects to `/sign-up`, until the operator has
+set that mode in Clerk and `CLASSTRACE_INVITATION_REQUESTS=open` in the
+deployment.
+
 Before changing Clerk access mode, inventory the existing users and compare
 the configured `CLASSTRACE_OPERATOR_CLERK_USER_IDS` values to real Clerk user
 IDs. Issue pilot access from Clerk only after confirming the intended email,

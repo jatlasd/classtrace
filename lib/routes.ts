@@ -23,6 +23,7 @@ export const routes = {
   operator: "/operator",
   signIn: "/sign-in",
   signUp: "/sign-up",
+  requestInvitation: "/request-invitation",
 } as const;
 
 export function isStudentProfilePath(pathname: string): boolean {

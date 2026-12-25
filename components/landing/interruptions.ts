@@ -1,7 +1,7 @@
 import { Bodies, Body, Composite, Constraint, Engine } from "matter-js";
 import type { Placement } from "./elephant/stage";
 
-type Bubble = { element: HTMLElement; body: Body; width: number; height: number };
+type Bubble = { element: HTMLElement; body: Body; width: number; height: number; put?: string };
 
 /** Lets speech bubbles fall, pile up, be thrown, and be shoved aside by an elephant. */
 export class InterruptionPile {
@@ -143,8 +143,11 @@ export class InterruptionPile {
     this.clearBehind();
     const passes = Math.max(1, Math.ceil(seconds * 61));
     for (let i = 0; i < passes; i++) Engine.update(this.engine, (seconds * 1000) / passes);
-    for (const { element, body, width, height } of this.bubbles.values()) {
-      element.style.transform = `translate3d(${body.position.x - width / 2}px, ${body.position.y - height / 2}px, 0) rotate(${body.angle}rad)`;
+    for (const bubble of this.bubbles.values()) {
+      const { body: { position: { x, y }, angle }, width, height } = bubble;
+      const put = `translate3d(${(x - width / 2).toFixed(1)}px, ${(y - height / 2).toFixed(1)}px, 0) rotate(${angle.toFixed(3)}rad)`;
+      // One that has come to rest costs the browser nothing.
+      if (put !== bubble.put) bubble.element.style.transform = bubble.put = put;
     }
   }
 

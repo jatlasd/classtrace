@@ -3,6 +3,7 @@
 import { useEffect, useRef, type PointerEvent } from "react";
 import { onStageFrame, pinnedProgress } from "./elephant/stage";
 import { InterruptionPile } from "./interruptions";
+import { FORGOTTEN } from "./landing-observations";
 
 const INTERRUPTIONS = [
   ["Can I go to the bathroom?", "white"],
@@ -27,9 +28,35 @@ const INTERRUPTIONS = [
   ["Picture day!", "marigold"],
 ] as const;
 
+const [SHE, SOMETHING, SUBJECT] = FORGOTTEN;
+/** The words that go, last ones first. */
+const LOST = ["her.", "with", "problem", "the", "of", "the first step", "do", "to", "me", "for", "waited"];
+
 const FALL_FROM = 0.1;
-const FALL_TO = 0.5;
-const SWEEP = 0.56;
+const FALL_TO = 0.46;
+const SWEEP = 0.52;
+const SWEPT = 0.8;
+/** Bubbles that land before the first word goes. After that, each one takes a word with it. */
+const HARMLESS = 5;
+
+function Lost({ children, left }: { children: string; left?: string }) {
+  return (
+    <span data-lost={LOST.indexOf(children)}>
+      <span>{children}</span>
+      {left && <span aria-hidden="true" className="left-over">{left}</span>}
+    </span>
+  );
+}
+
+/** A word that stays, and what it looks like once it is all there is. */
+function Kept({ children, left }: { children: string; left: string }) {
+  return (
+    <span className="kept">
+      <span>{children}</span>
+      <span aria-hidden="true" className="left-over">{left}</span>
+    </span>
+  );
+}
 
 export function SceneInterrupted() {
   const section = useRef<HTMLElement>(null);
@@ -42,6 +69,7 @@ export function SceneInterrupted() {
     const space = room.current;
     if (!scene || !space || !list.current) return;
     const bubbles = [...list.current.children] as HTMLElement[];
+    const words = [...space.querySelectorAll<HTMLElement>("[data-lost]")];
     const physics = new InterruptionPile();
     pile.current = physics;
     const stop = onStageFrame(({ height, delta, still, elephant }) => {
@@ -49,7 +77,10 @@ export function SceneInterrupted() {
       const box = scene.getBoundingClientRect();
       const near = box.top < height && box.bottom > 0;
       const progress = pinnedProgress(scene, height);
-      scene.dataset.beat = !pinned ? "" : progress < FALL_FROM ? "seen" : progress < 0.42 ? "falling" : progress < 0.8 ? "buried" : "clear";
+      scene.dataset.beat = !pinned ? "" : progress < FALL_FROM ? "seen" : progress < SWEPT - 0.03 ? "falling" : "forgotten";
+      const count = Math.floor(((progress - FALL_FROM) / (FALL_TO - FALL_FROM)) * bubbles.length + 1);
+      for (const word of words) word.toggleAttribute("data-gone", count - HARMLESS > Number(word.dataset.lost));
+      scene.toggleAttribute("data-forgotten", count - HARMLESS > LOST.length);
       if (!pinned) {
         physics.clear();
         scene.dataset.physics = "";
@@ -59,11 +90,10 @@ export function SceneInterrupted() {
       if (!near) return;
       const area = space.getBoundingClientRect();
       physics.resize(area.width, area.height);
-      const count = Math.floor(((progress - FALL_FROM) / (FALL_TO - FALL_FROM)) * bubbles.length + 1);
       physics.show(bubbles, progress < FALL_FROM ? 0 : count, progress < SWEEP);
       physics.gate(progress >= SWEEP);
       physics.push(elephant, area.top, delta);
-      if (progress > 0.93) physics.scatter();
+      if (progress > SWEPT) physics.scatter();
       if (delta > 0) physics.step(delta);
     });
     return () => {
@@ -86,16 +116,14 @@ export function SceneInterrupted() {
       aria-labelledby="interrupted-heading"
       className="scene interrupted"
     >
-      <div className="pinned over interrupted-beats">
-        <p data-when="seen">You notice something small. It matters.</p>
-        <p data-when="falling">Then the rest of fourth period happens.</p>
-        <p data-when="buried">What were you about to write down?</p>
-        <p data-when="clear">This is why you tell an elephant.</p>
-      </div>
       <div ref={room} className="pinned under">
+        <p className="beat" data-when="seen">You notice something small.</p>
         <h2 id="interrupted-heading" className="interrupted-note">
-          Nina started the decimal problems on her own before I reached her desk.
+          <Kept left={SHE}>Nina</Kept> <Lost>waited</Lost> <Lost>for</Lost> <Lost>me</Lost> <Lost>to</Lost> <Lost>do</Lost>{" "}
+          <Lost left={SOMETHING}>the first step</Lost> <Lost>of</Lost> <Lost>the</Lost>{" "}
+          <Kept left={SUBJECT}>subtraction</Kept> <Lost>problem</Lost> <Lost>with</Lost> <Lost>her.</Lost>
         </h2>
+        <p className="beat" data-when="falling">Then the rest of fourth period happens.</p>
         <ul
           ref={list}
           aria-label="Interruptions"
@@ -116,6 +144,8 @@ export function SceneInterrupted() {
             </li>
           ))}
         </ul>
+        <p className="beat" data-when="forgotten">What were you about to write down?</p>
+        <p className="forgotten interrupted-left">{FORGOTTEN.join(" ")}</p>
         <div data-stand="crossing" className="stand crossing-stand" />
       </div>
     </section>

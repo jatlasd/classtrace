@@ -24,9 +24,9 @@ export function LandingHeader({ signedIn = false }: { signedIn?: boolean }) {
           <a href={`${routes.root}#how`} className={sectionLink}>
             Try it
           </a>
-          <a href={`${routes.root}#app`} className={sectionLink}>
+          <Link href={routes.demo} className={sectionLink}>
             See the app
-          </a>
+          </Link>
           <a href={`${routes.root}#questions`} className={sectionLink}>
             FAQs
           </a>

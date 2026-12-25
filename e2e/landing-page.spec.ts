@@ -30,7 +30,7 @@ for (const [name, viewport] of screens) {
     ).toBeGreaterThan(0);
     const main = page.getByRole("main");
     await expect(
-      main.getByRole("link", { name: /watch the overview/i }),
+      main.getByRole("link", { name: /watch the overview/i }).first(),
     ).toHaveAttribute("href", "/demo");
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: testInfo.outputPath(`landing-${name}.png`) });
@@ -41,36 +41,31 @@ for (const [name, viewport] of screens) {
     const note = feed.getByLabel("What happened?");
     await note.fill("@nina and @mary shared a table");
     await expect(feed.getByRole("status")).toContainText("more than one student");
-    await note.fill("@nina began the decimals quiz on her own");
-    await expect(feed.getByText("independent", { exact: true })).toBeVisible();
+    await note.fill("@nina put her head down when I handed out the subtraction page");
+    const type = feed.getByLabel("Filed as");
+    await expect(type).toHaveValue("Behavior observation");
+    await type.selectOption("General observation");
+    await feed.getByRole("button", { name: "Take off shutdown" }).click();
     await feed.getByRole("button", { name: "Approve and save" }).click();
     await expect(feed.getByRole("status")).toContainText("Saved for Nina");
 
-    const trace = page.locator("#trace");
-    const tag = trace.getByRole("button", { name: "#getting-started" });
-    await tag.press("Enter");
-    await expect(tag).toBeFocused();
-    await expect(tag).toHaveAttribute("aria-pressed", "true");
-    await expect(trace.getByRole("status")).toHaveText("3 of 5 observations");
-    await tag.press("Space");
-    await expect(trace.getByRole("status")).toHaveText("5 of 5 observations");
-    await expect(trace.getByText(/began the decimals quiz/)).toHaveCount(1);
-
+    await expect(
+      page.locator("#trace").getByRole("listitem").first(),
+    ).toContainText("put her head down");
     const ask = page.locator("#later");
+    const report = ask.getByRole("article", { name: "Printed report" });
+    await expect(report.getByText("3 validated entries")).toBeVisible();
+    await expect(report.getByText("General observation", { exact: false }).first()).toBeVisible();
     await ask.getByLabel("Student").selectOption("Everyone");
-    await expect(ask.getByRole("status")).toHaveText("6 of 24 observations");
+    await expect(ask.getByText("6 of 24 notes")).toBeVisible();
+    await ask.getByRole("button", { name: "Print report" }).click();
+    await expect(report).toBeInViewport();
 
-    const app = page.locator("#app");
-    const saved = app.locator('[data-station="timeline"]').getByRole("listitem");
-    await expect(saved).toHaveCount(5);
-    await expect(saved.first()).toContainText("began the decimals quiz on her own");
-    await app.getByRole("button", { name: "Report", exact: true }).click();
-    const sample = app.getByRole("link", { name: /sample report/i });
-    await expect(sample).toBeInViewport();
+    const sample = page.getByRole("link", { name: /sample report/i });
     await expect(sample).toHaveAttribute("target", "_blank");
-    const report = await page.request.get((await sample.getAttribute("href"))!);
-    expect(report.headers()["content-type"]).toContain("application/pdf");
-    expect((await report.body()).subarray(0, 5).toString()).toBe("%PDF-");
+    const pdf = await page.request.get((await sample.getAttribute("href"))!);
+    expect(pdf.headers()["content-type"]).toContain("application/pdf");
+    expect((await pdf.body()).subarray(0, 5).toString()).toBe("%PDF-");
 
     await page.getByText("Can I save just a photo?", { exact: true }).click();
     await expect(page.getByText(/Save one photo, a note or both/)).toBeVisible();
@@ -89,16 +84,17 @@ for (const [name, viewport] of screens) {
     await page.setViewportSize(viewport);
     await page.goto("/");
     await expect(page.getByText("Copier’s jammed again.")).toBeVisible();
-    await expect(page.getByText("This is why you tell an elephant.")).toBeVisible();
+    await expect(page.getByText("What were you about to write down?")).toBeVisible();
     await expect(page.locator("[data-stand=hero] img")).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Pause the elephant" }),
     ).toBeHidden();
     await expect(page.locator("#trace").getByRole("listitem")).toHaveCount(5);
-    const app = page.locator("#app");
-    await expect(app.getByText("Saved to Nina’s timeline")).toBeVisible();
-    await expect(app.getByRole("button", { name: "Approve and save" })).toBeHidden();
-    const items = page.locator("#trace li, #app .board, #app .board li:visible, #app [data-slot=report] .report-page");
+    const report = page.getByRole("article", { name: "Printed report" });
+    await report.getByRole("button", { name: "Go back and save it" }).click();
+    await expect(report.getByText("3 validated entries")).toBeVisible();
+    await expect(page.locator("#trace").getByText("There was a fire drill.")).toBeHidden();
+    const items = page.locator("#trace li, #later .board, #later .board li:visible, #later .report-paper, .hide-card li");
     for (const item of await items.all()) {
       const box = (await item.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);

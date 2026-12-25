@@ -370,11 +370,12 @@ Files: `components/students/student-timeline-page.tsx`,
 ## Landing page
 
 Files: `app/page.tsx`, `components/landing/*`, `components/landing/elephant/*`,
-`components/landing/walkthrough/*`,
 `components/layout/site-footer.tsx`
 
-- `LandingVisit` holds what the visitor does in memory only: the draft and the
-  approved note. Its button pauses the elephant.
+- `LandingVisit` holds what the visitor does in memory only: the draft, what the
+  rules made of it, what the visitor changed or took off, and what they saved.
+  `goBack` saves Nina's note, or adds its tag, after the fact. Its button pauses
+  the elephant.
 - `ElephantStage` draws one elephant on a fixed WebGL2 canvas and runs the only
   frame loop. Scenes join it with `onStageFrame`, offer its trunk something with
   `holdOut`, and ask for a nod, shake, cheer or flick with `gesture`. A scene
@@ -383,21 +384,25 @@ Files: `app/page.tsx`, `components/landing/*`, `components/landing/elephant/*`,
 - Each scene marks where the elephant stands with a `data-stand` box laid out in
   ordinary CSS. `acts.ts` says how it holds itself at each point of the scroll.
   Move the box for layout and edit the act for posture.
-- Notes light up on its side from `stage.walked` along the timeline and from
-  `stage.answer` once it is asked. The timeline marks the same notes with
+- An act can be for wide or narrow screens only with `wide`, and an act whose
+  stand is not displayed is skipped.
+- Notes light up on its side from `stage.lit`, which the scene in the middle of
+  the screen sets every frame. The timeline marks the same notes with
   `data-walked`; the flat page shows them all highlighted.
 - `data-ground` repeats the section's background so the elephant can be shaded
   by it. Section backgrounds, `.behind` and `.under` sit below the canvas, and
   everything else sits above it.
 - Scenes in order: hero, interrupted, feed (`#how`), hide, trace (`#trace`), ask
-  (`#later`), walkthrough (`#app`), nods (`#questions`), end.
-- The walkthrough follows one note through the app. `script.ts` says when
-  everything happens, in screens scrolled since it pinned, and both the scene and
-  the postures in `acts.ts` read it. Scroll is the only state: the buttons on the
-  boards `glide` to the moment that shows what they do. `boards.tsx` marks what
-  comes and goes with `data-from`, `data-until` and `data-dim`, and where the
-  trunk takes and leaves things with `data-slot`. Nina's timeline and report end
-  with the visitor's note only if they approved one about her.
+  (`#later`), nods (`#questions`), end.
+- `landing-observations.ts` holds every fictional note once. The elephant's side,
+  the kinds of evidence, Nina's timeline, the search and the report all read it,
+  and a test files each note with the real parser.
+- `ask-script.ts` says when each part of the question scene happens, in screens
+  scrolled since it pinned. The scene and the postures in `acts.ts` both read it.
+  Scroll is the only state: scrolling on takes over from filters the visitor
+  chose, and Print report `glide`s to the page.
+- `report-page.tsx` is the printed report. It has a strip missing until a tagged
+  note about Nina is saved, and `data-late` plays the repair.
 - `note-filing.ts` runs the product's own parser and finds the visitor's words
   behind each result. Do not write separate landing rules.
 - `landing.css` is a flat page first. Pinned scenes are added only with scripts
@@ -412,8 +417,9 @@ Files: `app/page.tsx`, `components/landing/*`, `components/landing/elephant/*`,
   on Base. Signed-in visitors on the landing and overview pages see Dashboard in
   the header and footer. Section links appear from 900px.
 - Native disclosures cover common questions, with privacy and beta terms linked
-  alongside. The hero links to `/demo`; the sample report opens the PDF in
-  `public/landing/`.
+  alongside. The hero and header link to `/demo`. The ending links to it again,
+  to the sample report PDF in `public/landing/` and to sign-in. When invitation
+  requests are open, it leads with Request an invitation instead.
 - The shared footer includes the responsive lockup, trust, support and access links.
 
 ## Overview page

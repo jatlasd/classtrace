@@ -54,15 +54,17 @@ export type Offer = () => {
 type Subscriber = (frame: StageFrame) => void;
 const subscribers = new Set<Subscriber>();
 
+/** Places in HIDE_NOTES, and whether the visitor's own note is among them. */
+type Lit = { notes: readonly number[]; label: boolean };
+const REMEMBERED: Lit = { notes: [], label: true };
+
 /** What the scenes ask of the elephant. Written by scenes, read once a frame. */
 export const stage = {
   gesture: null as { kind: Gesture; at: number } | null,
   /** Things to reach for instead of the pointer. The first with an answer wins. */
   offers: new Set<Offer>(),
-  /** What to highlight when it is asked: places in HIDE_NOTES, and the visitor's own note. */
-  answer: { notes: [] as readonly number[], label: false },
-  /** What to highlight as it walks Nina's timeline: the notes it has passed. */
-  walked: [] as readonly number[],
+  /** What is highlighted on its side. The scene in the middle of the screen says so every frame. */
+  lit: REMEMBERED,
   /** The visitor's note, and when it starts being written. */
   label: { text: null as string | null, at: 0 },
   /** Ground that has passed under it while the page held it in place, in its own units. */
@@ -93,7 +95,13 @@ export function holdOut(offer: Offer) {
 }
 
 export function runStageFrame(frame: StageFrame) {
+  stage.lit = REMEMBERED;
   for (const subscriber of subscribers) subscriber(frame);
+}
+
+/** Whether a section is the one being looked at. */
+export function isCurrent({ top, bottom }: DOMRect, viewport: number) {
+  return top < viewport / 2 && bottom >= viewport / 2;
 }
 
 /** Progress through a tall section while its pinned content is on screen. */

@@ -81,7 +81,8 @@ export function ElephantStage({ root, napping }: { root: RefObject<HTMLElement |
       acts = ACTS.flatMap((act) => {
         const scene = scenes.get(act.scene);
         const box = page!.querySelector<HTMLElement>(`[data-stand="${act.stand}"]`);
-        if (!scene || !box) return [];
+        // A stand can be for one size of screen only, and so can an act.
+        if (!scene || !box?.offsetWidth || act.wide === narrow) return [];
         const at = act.enter === undefined
           ? scene.top + (act.at ?? 0) * Math.max(0, scene.height - height)
           : scene.top - height * (1 - act.enter);
@@ -222,8 +223,7 @@ export function ElephantStage({ root, napping }: { root: RefObject<HTMLElement |
 
       /* Highlighter fades in and out note by note. */
       let changed = false;
-      const asked = pose.hush > 0.5;
-      const wanted = new Set((asked ? stage.answer.notes : stage.walked).map((note) => note + 1));
+      const wanted = new Set(stage.lit.notes.map((note) => note + 1));
       marks.forEach((value, i) => {
         const next = damp(value, wanted.has(i) ? 255 : 0, still ? 1e3 : 7, delta);
         if (Math.abs(next - value) > 0.4) changed = true;
@@ -237,7 +237,7 @@ export function ElephantStage({ root, napping }: { root: RefObject<HTMLElement |
       }
       const writing = label.text === null ? 1 : clamp((now - stage.label.at) / 1300);
       label.written = still ? 1 : writing;
-      label.marked = damp(label.marked, label.text !== null && (!asked || stage.answer.label) ? 1 : 0, still ? 1e3 : 5, delta);
+      label.marked = damp(label.marked, label.text !== null && stage.lit.label ? 1 : 0, still ? 1e3 : 5, delta);
       label.show = damp(label.show, label.text !== null || pose.patch > 0.5 ? 1 : 0, still ? 1e3 : 6, delta);
 
       // Scenes hang things on the elephant, so they need to know where it is in this frame.

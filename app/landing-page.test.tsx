@@ -5,20 +5,24 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import Home from "@/app/page";
 import { routes } from "@/lib/routes";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+});
 
 const session = vi.hoisted(() => vi.fn().mockResolvedValue({ userId: null }));
 vi.mock("@clerk/nextjs/server", () => ({ auth: session }));
 vi.mock("next/font/local", () => ({ default: () => ({ variable: "" }) }));
 
 const region = (name: string | RegExp) => within(screen.getByRole("region", { name }));
-const feed = () => region(/tell it something/i);
-const hide = () => region(/a teacher noticed/i);
-const trace = () => region(/follow just nina/i);
+const feed = () => region("This time, tell the elephant.");
+const hide = () => region(/^(This spot is yours|There it is)/);
+const trace = () => region("Then three weeks go by.");
 const ask = () => region(/how much help does nina need/i);
-const walkthrough = () => region(/now follow one note/i);
+const report = () => within(ask().getByRole("article", { name: "Printed report" }));
 const write = (value: string) =>
   fireEvent.change(feed().getByLabelText("What happened?"), { target: { value } });
+const approve = () => fireEvent.click(feed().getByRole("button", { name: "Approve and save" }));
 
 describe("public landing page", () => {
   it("links to the overview and each section of the page", async () => {
@@ -29,38 +33,73 @@ describe("public landing page", () => {
       screen.getByRole("link", { name: /skip to main content/i }).getAttribute("href"),
     ).toBe("#main-content");
     expect(
-      within(main).getByRole("link", { name: /watch the overview/i }).getAttribute("href"),
+      region(/elephants never forget/i).getByRole("link", { name: /watch the overview/i }).getAttribute("href"),
     ).toBe(routes.demo);
     const nav = screen.getByRole("navigation", { name: "Landing" });
-    for (const link of within(nav).getAllByRole("link")) {
-      const target = new URL(link.getAttribute("href")!, window.location.href);
+    expect(within(nav).getByRole("link", { name: "See the app" }).getAttribute("href")).toBe(routes.demo);
+    for (const name of ["Try it", "FAQs"]) {
+      const target = new URL(within(nav).getByRole("link", { name }).getAttribute("href")!, window.location.href);
       expect(target.pathname).toBe(routes.root);
       expect(main.querySelector(target.hash)).toBeTruthy();
     }
   });
 
-  it("files the visitor's note by rule and keeps it only on approval", async () => {
+  it("tells one story, about the observation that nearly got away", async () => {
     render(await Home());
-    const found = within(feed().getByRole("list", { name: /what the rules found/i }));
-    for (const words of ["decimal", "on her own", "#getting-started"]) {
-      expect(found.getByText(words)).toBeTruthy();
-    }
-    expect(feed().getByRole("status").textContent).toMatch(/still a draft about Nina/);
-    expect(hide().getByText(/The blank patch is yours/)).toBeTruthy();
-    expect(trace().getByRole("status").textContent).toBe("4 of 4 observations");
-    expect(ask().getByRole("status").textContent).toBe("2 of 23 observations");
+    const headings = within(screen.getByRole("main")).getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent);
+    expect(headings).toHaveLength(7);
+    expect(headings[1]).toBe("This time, tell the elephant.");
+    expect(headings.at(-1)).toBe("That’s the end.");
+    expect(region(/^Nina/).getByText("What were you about to write down?")).toBeTruthy();
+    // The one that got away is the one the visitor is handed next.
+    expect(feed().getByLabelText<HTMLTextAreaElement>("What happened?").value).toBe(
+      "@nina waited for me to do the first step of the subtraction problem with her",
+    );
+  });
 
-    fireEvent.click(feed().getByRole("button", { name: "Approve and save" }));
+  it("carries an approved note all the way to the report", async () => {
+    render(await Home());
+    expect(feed().getByRole("status").textContent).toMatch(/still a draft about Nina/);
+    expect(hide().getByText(/Your note is still a draft/)).toBeTruthy();
+    expect(trace().getByText("There was a fire drill.")).toBeTruthy();
+    expect(report().getByText("2 validated entries")).toBeTruthy();
+
+    approve();
+    const words = "waited for me to do the first step of the subtraction problem with her";
     expect(feed().getByRole("status").textContent).toMatch(/Saved for Nina, exactly as you approved it/);
-    expect(hide().getByText(/That’s yours in the middle/)).toBeTruthy();
-    expect(trace().getByRole("status").textContent).toBe("5 of 5 observations");
-    expect(ask().getByRole("status").textContent).toBe("3 of 24 observations");
+    expect(hide().getByRole("heading", { name: "There it is, word for word." })).toBeTruthy();
+    expect(trace().getAllByRole("listitem")[0].textContent).toBe(`Nov 23${words}#getting-started`);
+    expect(report().getByText("3 validated entries")).toBeTruthy();
+    expect(report().getByText(words)).toBeTruthy();
 
     // Changing the words after approval makes it a draft again.
     write("@nina asked for help");
     expect(feed().getByRole("status").textContent).toMatch(/still a draft/);
-    expect(trace().getByRole("status").textContent).toBe("4 of 4 observations");
-    expect(ask().getByRole("status").textContent).toBe("2 of 23 observations");
+    expect(trace().getByText("There was a fire drill.")).toBeTruthy();
+    expect(report().getByText("2 validated entries")).toBeTruthy();
+  });
+
+  it("files a note by rule and lets the visitor overrule all of it", async () => {
+    render(await Home());
+    const type = () => feed().getByLabelText<HTMLSelectElement>("Filed as");
+    expect(type().value).toBe("Academic check-in");
+    expect(type().options).toHaveLength(7);
+    expect(feed().getByText(/because you wrote/).textContent).toBe("because you wrote subtraction");
+
+    fireEvent.click(feed().getByRole("button", { name: "put her head down" }));
+    expect(type().value).toBe("Behavior observation");
+    fireEvent.change(type(), { target: { value: "General observation" } });
+    expect(feed().getByText("because you said so")).toBeTruthy();
+    for (const name of ["Take off shutdown", "Take off math"]) fireEvent.click(feed().getByRole("button", { name }));
+    fireEvent.click(feed().getByRole("checkbox", { name: /Tag it #getting-started/ }));
+    approve();
+    expect(trace().getAllByRole("listitem")[0].textContent).toBe("Nov 23put her head down when I handed out the subtraction page");
+
+    // Without its tag, the search cannot find it, and the page says so.
+    expect(report().getByText("2 validated entries")).toBeTruthy();
+    fireEvent.click(report().getByRole("button", { name: "Go back and tag it" }));
+    const first = report().getByText(/put her head down/).closest(".report-entry")!;
+    expect(first.querySelector("small")!.textContent).toBe("General observation · 6th Grade Math Support · #getting-started");
   });
 
   it.each([
@@ -71,90 +110,53 @@ describe("public landing page", () => {
   ])("will not save %j", async (note, reason) => {
     render(await Home());
     write(note);
-    const approve = feed().getByRole("button", { name: "Approve and save" });
-    expect(approve.getAttribute("aria-disabled")).toBe("true");
-    fireEvent.click(approve);
+    const button = feed().getByRole("button", { name: "Approve and save" });
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(button);
     expect(feed().getByRole("status").textContent).toMatch(reason);
-    expect(hide().queryByRole("button", { name: /^Approve/ })).toBeNull();
-    fireEvent.click(hide().getByRole("button", { name: /Start again/ }));
-    expect(feed().getByRole("status").textContent).toMatch(/still a draft about Nina/);
+    expect(report().getByText("2 validated entries")).toBeTruthy();
   });
 
-  it("keeps another student's note off Nina's trace", async () => {
+  it("gives a visitor who never touched anything the note back", async () => {
     render(await Home());
-    fireEvent.click(feed().getByRole("button", { name: /Mary’s paragraph/ }));
-    fireEvent.click(feed().getByRole("button", { name: "Approve and save" }));
-    expect(trace().getByRole("status").textContent).toBe("4 of 4 observations");
-    expect(trace().getByText(/Your note is on Mary’s trace, not this one/)).toBeTruthy();
-    fireEvent.change(ask().getByLabelText("Student"), { target: { value: "Mary" } });
-    fireEvent.change(ask().getByLabelText("Tag"), { target: { value: "" } });
-    expect(ask().getByRole("status").textContent).toBe("3 of 24 observations");
+    fireEvent.click(report().getByRole("button", { name: "Go back and save it" }));
+    expect(report().getByText("3 validated entries")).toBeTruthy();
+    expect(trace().queryByText("There was a fire drill.")).toBeNull();
+    expect(feed().getByRole("button", { name: "Approved" })).toBeTruthy();
+    expect(region("That’s the end.").getByText(/it forgets your note/)).toBeTruthy();
   });
 
-  it.each([
-    "@nina started the decimal problems on her own before I reached her desk",
-    "@nina asked for help",
-    "@nina would not start until I sat down with her",
-    "@nina lent Owen a pencil",
-  ])("leaves what Nina's trace means to the visitor after %j", async (note) => {
+  it("keeps another student's note off Nina's timeline", async () => {
     render(await Home());
-    write(note);
-    fireEvent.click(feed().getByRole("button", { name: "Approve and save" }));
-    const items = trace().getAllByRole("listitem");
-    expect(items.at(-1)!.textContent).toBe(
-      "Three weeks of Nina, in order, with your note at the end. No single day shows you that. What it adds up to is your call.",
-    );
-    const text = walkthrough().getAllByRole("listitem").map(({ textContent }) => textContent).join(" ");
-    expect(text).not.toMatch(/progress|improv|independen|better at|needs less|grow(n|th)/i);
+    write("@mary wrote the whole paragraph without the starter");
+    approve();
+    expect(trace().getByText("There was a fire drill.")).toBeTruthy();
+    expect(trace().queryByText(/whole paragraph/)).toBeNull();
+    expect(ask().getByText(/Your note about Mary is safe with Mary/)).toBeTruthy();
   });
 
-  it("does not call another student's draft Nina's", async () => {
+  it("shows that the same box takes more than classwork", async () => {
     render(await Home());
-    fireEvent.click(feed().getByRole("button", { name: /Mary’s paragraph/ }));
-    expect(trace().getByText(/^The newest note isn’t here/)).toBeTruthy();
-    expect(trace().queryByRole("button", { name: "Approve it now" })).toBeNull();
-  });
-
-  it("follows one tag across lessons, then restores the whole trace", async () => {
-    render(await Home());
-    fireEvent.click(trace().getByRole("button", { name: "Approve it now" }));
-    const tag = trace().getByRole("button", { name: "#getting-started" });
-    fireEvent.click(tag);
-    expect(tag.getAttribute("aria-pressed")).toBe("true");
-    expect(trace().getByRole("status").textContent).toBe("3 of 5 observations");
-    fireEvent.click(tag);
-    expect(trace().getByRole("status").textContent).toBe("5 of 5 observations");
+    const kinds = hide().getAllByRole("button").map(({ textContent }) => textContent!.trim());
+    expect(kinds).toEqual(["Quiz scores", "Accommodations", "Calls home", "Behavior", "Progress checks", "Photos of work"]);
   });
 
   it("answers a question by student and tag", async () => {
     render(await Home());
-    const found = () => within(ask().getByRole("list")).queryAllByRole("listitem");
+    const found = () => within(ask().getByRole("list", { name: "Matching evidence" })).queryAllByRole("listitem");
+    const count = () => ask().getAllByRole("status")[0].textContent;
     expect(found()).toHaveLength(2);
-    for (const item of found()) expect(item.textContent).toMatch(/^Nina/);
-
     fireEvent.change(ask().getByLabelText("Student"), { target: { value: "" } });
-    expect(ask().getByRole("status").textContent).toBe("5 of 23 observations");
-    expect(ask().getByText(/And 1 earlier/)).toBeTruthy();
+    expect(count()).toBe("5 of 23 notes");
     fireEvent.change(ask().getByLabelText("Student"), { target: { value: "Jonah" } });
     expect(found()).toHaveLength(0);
-    expect(ask().getByRole("status").textContent).toMatch(/Try Any tag/);
-  });
-
-  it("walks the note through the real parts of the app, in order", async () => {
-    render(await Home());
-    const stops = walkthrough().getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
-    expect(stops).toEqual([
-      "Write it while it’s happening.", "Check it when it’s quiet.", "It goes with the others.", "Ask about everybody.", "Walk in with it on paper.",
-    ]);
-    expect(
-      walkthrough().getByRole("link", { name: /sample report/i }).getAttribute("href"),
-    ).toBe("/landing/getting-started.pdf");
+    expect(count()).toMatch(/Try Any tag/);
   });
 
   it("answers in words as well as nods", async () => {
     const { container } = render(await Home());
     const answers = [...container.querySelectorAll("#questions details")];
-    expect(answers).toHaveLength(8);
+    expect(answers).toHaveLength(7);
     for (const answer of answers) {
       expect(answer.querySelector("summary")?.textContent).toMatch(/\?$/);
       expect(answer.querySelector("p")?.textContent).toMatch(/^(Yes|No)\. /);
@@ -185,6 +187,21 @@ describe("public landing page", () => {
         expect(link.textContent).toMatch(/invited/i);
       }
     }
+  });
+
+  it("sends a visitor without an invitation somewhere that works", async () => {
+    render(await Home());
+    const end = () => region("That’s the end.");
+    expect(end().getByRole("link", { name: /Watch the overview/ }).getAttribute("href")).toBe(routes.demo);
+    expect(end().getByRole("link", { name: /Sample report/ }).getAttribute("href")).toBe("/landing/getting-started.pdf");
+    expect(screen.queryByRole("link", { name: /Request an invitation/ })).toBeNull();
+
+    // Only once the operator says Clerk is taking them.
+    cleanup();
+    vi.stubEnv("CLASSTRACE_INVITATION_REQUESTS", "open");
+    render(await Home());
+    expect(end().getByRole("link", { name: "Request an invitation" }).getAttribute("href")).toBe(routes.requestInvitation);
+    expect(end().getByRole("link", { name: "Watch the overview" })).toBeTruthy();
   });
 
   it("states the teacher approval and privacy boundaries", async () => {

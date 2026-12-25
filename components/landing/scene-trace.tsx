@@ -1,30 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState, type FocusEvent } from "react";
-import { Check, ListFilter } from "lucide-react";
-import { onStageFrame, pinnedProgress, stage } from "./elephant/stage";
-import { NINA_TRACE, ROOM_EVIDENCE } from "./landing-observations";
-import { NINA_TAG, useVisit } from "./landing-visit";
+import Image from "next/image";
+import { useEffect, useRef } from "react";
+import { isCurrent, onStageFrame, pinnedProgress, stage } from "./elephant/stage";
+import { FIRST_DATE, NINA_LATER } from "./landing-observations";
+import { useVisit } from "./landing-visit";
 
-const LAST = NINA_TRACE[NINA_TRACE.length - 1];
-/** Where each of Nina’s notes is written on the elephant. */
-const PLACES = new Map(
-  ROOM_EVIDENCE.flatMap(({ student, date }, index) => (student === "Nina" ? [[date, index] as const] : [])),
-);
+const LATEST = NINA_LATER[NINA_LATER.length - 1];
+/** The walk ends before the scene does, so there is time to stand and read. */
+const ARRIVES = 0.84;
 
 export function SceneTrace() {
-  const { approved, approve, problem, student } = useVisit();
-  const [filtered, setFiltered] = useState(false);
+  const { nina } = useVisit();
   const section = useRef<HTMLElement>(null);
   const room = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLOListElement>(null);
-
-  const mine = approved?.student === "Nina" ? approved : null;
-  const entries = [
-    ...NINA_TRACE.slice(0, -1).map(({ id, date, note, tag }) => ({ id, date, note, tags: [tag] })),
-    ...(mine ? [{ id: LAST.id, date: LAST.date, note: mine.note, tags: mine.tags }] : []),
-  ];
-  const matches = entries.filter(({ tags }) => !filtered || tags.includes(NINA_TAG));
 
   // The ground moves under the elephant, and each note it passes is highlighted, here and on its side.
   useEffect(() => {
@@ -38,43 +28,30 @@ export function SceneTrace() {
       if (!pinned || box.top > height * 1.5 || box.bottom < -height) {
         if (!pinned) line.style.transform = "";
         walked = null;
-        stage.walked = [];
         return;
       }
       const items = [...line.children] as HTMLElement[];
       const [first, last] = [items[0], items[items.length - 1]];
       const stand = elephant.x + elephant.scale * 0.5;
-      // Stop where the last words fit, even if the elephant has to walk past them.
-      const finish = Math.min(stand, width - last.offsetWidth);
-      const run = last.offsetLeft - first.offsetLeft + stand - finish;
-      const goal = pinnedProgress(scene, height) * run;
+      // The last note fills the screen, so the elephant walks on until it does.
+      const run = last.offsetLeft - first.offsetLeft + stand - (width - last.offsetWidth);
+      const goal = Math.min(1, pinnedProgress(scene, height) / ARRIVES) * run;
       const before = walked ?? goal;
       walked = still ? goal : goal + (before - goal) * Math.exp(-9 * delta);
       const along = walked;
       line.style.transform = `translate3d(${stand - first.offsetLeft - along}px, 0, 0)`;
       if (box.top <= height) stage.distance += (along - before) / elephant.scale;
+      scene.toggleAttribute("data-arriving", run - along < width * 0.55);
       // A note counts as passed once its pole is behind the front legs.
       const reached = first.offsetLeft + along - elephant.scale * 0.4;
-      stage.walked = items.flatMap((item) => {
-        const passed = item !== last && item.offsetLeft < reached;
+      const notes = items.flatMap((item) => {
+        const passed = item === last ? run - along < width * 0.02 : item.offsetLeft < reached;
         item.toggleAttribute("data-walked", passed);
-        const { shown, place } = item.dataset;
-        return passed && place && shown !== undefined && box.bottom > 0 ? [Number(place)] : [];
+        return passed && item.dataset.place ? [Number(item.dataset.place)] : [];
       });
+      if (isCurrent(box, height)) stage.lit = { notes, label: true };
     });
   }, []);
-
-  /** Scrolls the page to a note reached by keyboard. */
-  function bringIntoView({ target }: FocusEvent) {
-    const scene = section.current;
-    const line = track.current;
-    const item = (target as HTMLElement).closest("li");
-    if (!scene || !line || !item || getComputedStyle(room.current!).position !== "sticky") return;
-    const items = [...line.children];
-    const { top, height } = scene.getBoundingClientRect();
-    const progress = items.indexOf(item) / (items.length - 1);
-    window.scrollTo({ top: window.scrollY + top + progress * (height - window.innerHeight), behavior: "instant" });
-  }
 
   return (
     <section
@@ -86,58 +63,33 @@ export function SceneTrace() {
       className="scene trace-scene"
     >
       <div className="pinned over">
-        <div className="trace-head">
-          <h2 id="trace-heading">Now follow just Nina.</h2>
-          <div className="trace-filter">
-            <button
-              type="button"
-              aria-pressed={filtered}
-              onClick={() => {
-                setFiltered(!filtered);
-                stage.wake();
-              }}
-            >
-              {filtered ? <Check aria-hidden="true" /> : <ListFilter aria-hidden="true" />}
-              #{NINA_TAG}
-            </button>
-            <p role="status">
-              {matches.length} of {entries.length} observations
-            </p>
-          </div>
-        </div>
+        <h2 id="trace-heading">Then three weeks go by.</h2>
       </div>
-      <div ref={room} className="pinned under trace-room">
-        <ol ref={track} className="trace-track" onFocus={bringIntoView}>
-          {entries.map(({ id, date, note, tags }) => {
-            const shown = !filtered || tags.includes(NINA_TAG);
-            return (
-              <li key={id} data-shown={shown || undefined} data-place={PLACES.get(date)}>
-                <div className="trace-note" aria-hidden={!shown || undefined}>
-                  <time>{date}</time>
-                  <p>
-                    <mark>{note}</mark>
-                  </p>
-                  <span>{tags.map((tag) => `#${tag}`).join(" ")}</span>
-                </div>
-              </li>
-            );
-          })}
-          <li className="trace-end" data-shown>
+      <div ref={room} className="pinned under">
+        <ol ref={track} aria-label="Nina’s timeline" className="trace-track">
+          <li data-bare={nina ? undefined : ""}>
             <div className="trace-note">
-              <p>
-                {mine
-                  ? "Three weeks of Nina, in order, with your note at the end. No single day shows you that. What it adds up to is your call."
-                  : approved
-                    ? `Your note is on ${approved.student}’s trace, not this one. One note, one student.`
-                    : "The newest note isn’t here. You haven’t approved it, so it’s still just a draft."}
-              </p>
-              {!approved && !problem && student === "Nina" && (
-                <button type="button" className="chunk chunk-petrol" onClick={approve}>
-                  Approve it now
-                </button>
+              <time>{FIRST_DATE}</time>
+              {nina ? (
+                <>
+                  <p><mark>{nina.note}</mark></p>
+                  <span>{nina.tags.map((tag) => `#${tag}`).join(" ")}</span>
+                </>
+              ) : (
+                <p>There was a fire drill.</p>
               )}
             </div>
           </li>
+          {NINA_LATER.map((entry) => (
+            <li key={entry.place} data-place={entry.place} className={entry === LATEST ? "trace-latest" : undefined}>
+              <div className="trace-note">
+                <time>{entry.date}</time>
+                <p><mark>{entry === LATEST ? `Nina ${entry.note[0].toLowerCase()}${entry.note.slice(1)}` : entry.note}</mark></p>
+                <span>#{entry.tag}</span>
+                {entry.photo && <Image src={entry.photo} alt="A photo of Nina’s number line." width={160} height={120} unoptimized />}
+              </div>
+            </li>
+          ))}
         </ol>
         <div data-stand="trace" className="stand trace-stand" />
       </div>

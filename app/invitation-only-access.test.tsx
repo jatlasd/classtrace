@@ -23,15 +23,20 @@ vi.mock("@clerk/nextjs", () => ({
       data-sign-in-url={props.signInUrl}
     />
   ),
+  Waitlist: (props: { signInUrl: string }) => <div data-testid="clerk-waitlist" data-sign-in-url={props.signInUrl} />,
 }));
 
 import Home, { metadata as homeMetadata } from "@/app/page";
+import RequestInvitationPage from "@/app/request-invitation/page";
 import SignUpPage, {
   metadata as signUpMetadata,
 } from "@/app/sign-up/[[...sign-up]]/page";
 import { routes } from "@/lib/routes";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+});
 
 function signUpProps(
   step: string[] | undefined,
@@ -119,5 +124,30 @@ describe("invitation-only access", () => {
     expect(
       screen.getByRole("link", { name: "ClassTrace" }).getAttribute("href"),
     ).toBe(routes.root);
+  });
+
+  it("does not offer invitation requests that Clerk would refuse", async () => {
+    render(await SignUpPage(signUpProps(undefined, {})));
+    expect(screen.queryByRole("link", { name: "Request an invitation" })).toBeNull();
+    await expect(RequestInvitationPage()).rejects.toThrow(`redirect:${routes.signUp}`);
+  });
+
+  it("takes invitation requests through Clerk once the operator opens them", async () => {
+    vi.stubEnv("CLASSTRACE_INVITATION_REQUESTS", "open");
+    render(await SignUpPage(signUpProps(undefined, {})));
+    expect(
+      screen.getByRole("link", { name: "Request an invitation" }).getAttribute("href"),
+    ).toBe(routes.requestInvitation);
+
+    cleanup();
+    render(await RequestInvitationPage());
+    expect(screen.getByRole("heading", { name: "Request an invitation" })).toBeTruthy();
+    expect(screen.getByTestId("clerk-waitlist").getAttribute("data-sign-in-url")).toBe(routes.signIn);
+  });
+
+  it("sends a signed-in teacher to the app instead", async () => {
+    vi.stubEnv("CLASSTRACE_INVITATION_REQUESTS", "open");
+    mocks.auth.mockResolvedValue({ userId: "teacher" });
+    await expect(RequestInvitationPage()).rejects.toThrow(`redirect:${routes.app}`);
   });
 });

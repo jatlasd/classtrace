@@ -2,15 +2,18 @@
 
 import Image from "next/image";
 import { useEffect, useRef, type ReactNode } from "react";
-import { Check } from "lucide-react";
+import { Check, X } from "lucide-react";
+import { SAVED_EVIDENCE_CLASSIFICATION_LABELS } from "@/lib/evidence/evidence-classifications";
 import { holdOut, stage } from "./elephant/stage";
 import { NINA_NOTE, NINA_TAG, useVisit } from "./landing-visit";
 
 const NOTE_LIMIT = 160;
-const OTHER_NOTES = [
-  { label: "Mary’s paragraph", note: "@mary used her graphic organizer and extra time to finish the paragraph" },
-  { label: "Stacy’s quiz", note: "@stacy got 7 out of 10 on the decimals quiz, needed help with regrouping" },
-  { label: "A call home", note: "called home about missing work for @rowan" },
+/** What else she might have done. Each one is filed differently. */
+const OR_SHE = [
+  { did: "waited for me", note: NINA_NOTE },
+  { did: "needed one reminder", note: "@nina needed one reminder, then started the subtraction page" },
+  { did: "put her head down", note: "@nina put her head down when I handed out the subtraction page" },
+  { did: "was already done", note: "@nina finished the subtraction page before I got to her desk" },
 ];
 
 /** Highlights the words the rules picked up, inside the note itself. */
@@ -32,7 +35,8 @@ function marked(note: string, words: readonly string[]): ReactNode[] {
 }
 
 export function SceneFeed() {
-  const { note, tag, write, filed, student, problem, approved, approve } = useVisit();
+  const { draft, read: { found, because, problem, saves }, change, approved, approve } = useVisit();
+  const { note, tagged, type } = draft;
   const composer = useRef<HTMLDivElement>(null);
   const slip = useRef<HTMLDivElement>(null);
 
@@ -71,13 +75,6 @@ export function SceneFeed() {
     );
   }
 
-  const rows = [
-    ...filed.found,
-    ...(tag && !filed.tags.includes(tag)
-      ? [{ words: `#${tag}`, filed: [{ field: "Your tag", value: "" }] }]
-      : []),
-  ];
-
   return (
     <section
       id="how"
@@ -90,16 +87,16 @@ export function SceneFeed() {
         <Image src="/landing/elephant-feed.webp" alt="" width={1240} height={923} loading="lazy" unoptimized />
       </div>
       <div className="feed-side">
-        <h2 id="feed-heading">Go on, tell it something.</h2>
+        <h2 id="feed-heading">This time, tell the elephant.</h2>
         <p className="lead">
-          One sentence, however it comes out. Use @ for the student. Change this
+          One sentence, while it’s happening. Use @ for the student. Change this
           one or write your own.
         </p>
         <div ref={composer} className="composer">
           <label htmlFor="landing-note">What happened?</label>
           <div className="composer-page">
             <div aria-hidden="true" className="composer-text composer-marks">
-              {marked(note, [...filed.found.map(({ words }) => words), ...(note.match(/@[a-zA-Z0-9_-]+/g) ?? [])])}{" "}
+              {marked(note, [...found.map(({ words }) => words), ...(because ? [because] : []), ...(note.match(/@[a-zA-Z0-9_-]+/g) ?? [])])}{" "}
             </div>
             <textarea
               id="landing-note"
@@ -110,38 +107,51 @@ export function SceneFeed() {
               autoComplete="off"
               value={note}
               aria-describedby="feed-status"
-              onChange={(event) => write(event.target.value, tag)}
+              onChange={(event) => change({ note: event.target.value })}
             />
           </div>
           <div className="composer-others">
-            <span>Or try</span>
-            {OTHER_NOTES.map((other) => (
-              <button key={other.label} type="button" onClick={() => write(other.note, null)}>
-                {other.label}
+            <span>Or she</span>
+            {OR_SHE.filter((other) => other.note !== note).map((other) => (
+              <button key={other.did} type="button" onClick={() => change({ note: other.note })}>
+                {other.did}
               </button>
             ))}
-            {note !== NINA_NOTE && (
-              <button type="button" onClick={() => write(NINA_NOTE, NINA_TAG)}>
-                Nina’s decimals
-              </button>
-            )}
           </div>
         </div>
 
+        <h3>Check it when it’s quiet.</h3>
+        <p className="feed-later">
+          That sentence is all you do in class. It waits in your browser tab,
+          already filed, and clears at midnight if you never get to it.
+        </p>
         <div className="filing">
-          <p className="filing-head">
-            <strong>{student ?? "Somebody"}</strong>, {filed.evidenceType.toLowerCase()}
-          </p>
-          {rows.length > 0 && (
-            <ul aria-label="What the rules found">
-              {rows.map(({ words, filed: fields }) => (
+          <div className="filing-type">
+            <label htmlFor="landing-type">Filed as</label>
+            <select id="landing-type" value={saves.type} onChange={(event) => change({ type: event.target.value })}>
+              {SAVED_EVIDENCE_CLASSIFICATION_LABELS.map((label) => <option key={label}>{label}</option>)}
+            </select>
+            <span>
+              {type ? "because you said so" : because ? <>because you wrote <mark>{because}</mark></> : "because nothing else fits"}
+            </span>
+          </div>
+          {found.length > 0 && (
+            <ul aria-label="What else the rules found">
+              {found.map(({ words, filed: fields }) => (
                 <li key={words.toLowerCase()}>
                   <mark>{words}</mark>
                   <span>
                     {fields.map(({ field, value }) => (
                       <span key={field + value}>
                         {field}
-                        {field !== "Your tag" && <strong> {value}</strong>}
+                        {field !== "Your tag" && (
+                          <>
+                            <strong> {value}</strong>
+                            <button type="button" aria-label={`Take off ${value}`} onClick={() => change({ removed: [...draft.removed, value] })}>
+                              <X aria-hidden="true" />
+                            </button>
+                          </>
+                        )}
                       </span>
                     ))}
                   </span>
@@ -150,17 +160,20 @@ export function SceneFeed() {
             </ul>
           )}
           <label className="tag-choice">
-            <input
-              type="checkbox"
-              checked={tag === NINA_TAG}
-              onChange={(event) => write(note, event.target.checked ? NINA_TAG : null)}
-            />
+            <input type="checkbox" checked={tagged} onChange={(event) => change({ tagged: event.target.checked })} />
             <span>
               Tag it <strong>#{NINA_TAG}</strong>. Tags are your own words, and
               they’re how you find it again.
             </span>
           </label>
         </div>
+
+        <p className="no-ai">
+          <strong>There’s no generative AI in this elephant.</strong> It looks for
+          words it knows, so the same note gets filed the same way every time.
+          When it gets one wrong, you change it. Nothing you type here is sent or
+          saved.
+        </p>
 
         <div className="approval">
           <button type="button" className="chunk chunk-marigold" aria-disabled={Boolean(problem || approved)} onClick={hand}>
@@ -176,22 +189,13 @@ export function SceneFeed() {
             {problem ??
               (approved
                 ? `Saved for ${approved.student}, exactly as you approved it. Keep scrolling and you’ll find it on the elephant.`
-                : `Nothing is saved until you say so. This is still a draft about ${student}.`)}
+                : `Nothing is saved until you say so. This is still a draft about ${saves.student}.`)}
           </p>
         </div>
-
-        <div className="no-ai">
-          <h3>There’s no generative AI in this elephant.</h3>
-          <p>
-            It looks for words it knows, so the same note gets filed the same way
-            every time. When it gets one wrong, you change it. This box runs the
-            real rules in your browser, and nothing you type here is sent or
-            saved.
-          </p>
-        </div>
+        <div data-stand="approve" className="stand approve-stand" />
       </div>
       <div ref={slip} aria-hidden="true" className="slip">
-        {filed.evidenceNote}
+        {saves.note}
       </div>
     </section>
   );

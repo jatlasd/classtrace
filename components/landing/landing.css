@@ -195,9 +195,6 @@
   outline-offset: 3px;
   box-shadow: 0 0 0 3px var(--paper);
 }
-.ask :is(a, select):focus-visible {
-  outline-color: var(--sun);
-}
 .nap {
   position: fixed;
   right: 1rem;
@@ -260,7 +257,7 @@
 .scene > .hero-note {
   position: absolute;
   left: var(--edge);
-  bottom: 6.5rem;
+  bottom: min(6.5rem, 10svh);
   max-width: min(25rem, 28vw);
 }
 .hero-note p {
@@ -279,22 +276,21 @@
 /* Interruptions, laid out flat */
 .scene.interrupted,
 .scene.hide-scene,
-.scene.trace-scene {
+.scene.trace-scene,
+.scene.ask {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   padding: 0;
 }
 .interrupted {
   background: var(--sky);
 }
-.interrupted-beats {
-  display: grid;
-  align-content: start;
-  justify-items: start;
-  gap: 0.5rem;
-  padding: 4rem var(--edge) 0;
+.scene.interrupted {
+  padding-top: 4rem;
 }
-.interrupted-beats p {
-  align-self: start;
+.beat {
+  width: fit-content;
+  margin-inline: var(--edge);
   border-radius: 1.7rem;
   background: var(--paper);
   padding: 0.7rem 1.5rem 0.8rem;
@@ -302,21 +298,33 @@
   font-weight: 700;
   line-height: 1.2;
 }
-.landing .interrupted-note {
-  padding: 2.5rem var(--edge);
+.landing .interrupted-note,
+.interrupted-left {
+  padding: 1.75rem var(--edge) 4rem;
   font-size: clamp(2.25rem, 8.2vw, 7rem);
   line-height: 1.03;
+}
+/* What is left of a note nobody wrote down. */
+.forgotten {
+  font-family: var(--heavy);
+  line-height: 1.03;
+  letter-spacing: -0.025em;
+  opacity: 0.4;
+}
+.left-over {
+  display: none;
 }
 .bubbles {
   display: flex;
   flex-wrap: wrap;
   gap: 1.1rem 0.75rem;
-  padding: 0 var(--edge) 5rem;
+  padding: 1.75rem var(--edge) 4rem;
 }
 .bubbles li {
+  --bubble: #fff;
   position: relative;
   border-radius: 1.7em;
-  background: #fff;
+  background: var(--bubble);
   padding: 0.36em 0.72em 0.46em;
   font-family: var(--heavy);
   font-size: clamp(1rem, 2.7vw, 2.5rem);
@@ -330,15 +338,15 @@
   left: 0.95em;
   width: 0.6em;
   height: 0.3em;
-  background: inherit;
+  background: var(--bubble);
   clip-path: polygon(0 0, 100% 0, 18% 100%);
 }
 .bubbles li[data-colour="petrol"] {
-  background: var(--petrol);
+  --bubble: var(--petrol);
   color: var(--paper);
 }
 .bubbles li[data-colour="marigold"] {
-  background: var(--sun);
+  --bubble: var(--sun);
 }
 .crossing-stand {
   display: none;
@@ -356,6 +364,12 @@
   position: sticky;
   top: 14svh;
   height: 74svh;
+}
+/* It walks in front of the words as it comes closer, and never through them. */
+@media (min-width: 900px) {
+  .landing[data-elephant] .feed-side {
+    z-index: 0;
+  }
 }
 .feed-side > .lead {
   margin-top: 1rem;
@@ -427,25 +441,41 @@ textarea.composer-text {
   outline-color: var(--sun);
   box-shadow: none;
 }
+.feed-side h3 {
+  margin-top: 2.5rem;
+}
+.feed-later {
+  margin-top: 0.5rem;
+}
 .filing {
-  margin-top: 1.5rem;
+  margin-top: 1.25rem;
 }
-.filing-head {
-  font-size: 1.375rem;
+.filing-type {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding-bottom: 0.75rem;
 }
-.filing-head strong {
+.filing-type label {
   font-weight: 700;
 }
-.filing ul {
-  margin-top: 0.6rem;
+.filing-type select,
+.board select {
+  min-height: 2.75rem;
+  border-radius: 0.75rem;
+  background: var(--paper);
+  padding: 0 0.75rem;
+  color: var(--petrol);
+  font-weight: 700;
 }
 .filing li {
   display: grid;
   grid-template-columns: minmax(8rem, 2fr) 5fr;
-  align-items: baseline;
+  align-items: center;
   gap: 1rem;
   border-top: 2px solid rgb(7 63 64 / 0.16);
-  padding-block: 0.5rem;
+  min-height: 3rem;
 }
 .filing mark {
   justify-self: start;
@@ -463,6 +493,20 @@ textarea.composer-text {
 }
 .filing li strong {
   font-weight: 700;
+}
+.filing li button {
+  display: inline-grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border-radius: 999px;
+  vertical-align: middle;
+}
+.filing li button:hover {
+  background: rgb(7 63 64 / 0.1);
+}
+.filing li button svg {
+  width: 1.125rem;
 }
 .tag-choice {
   display: flex;
@@ -492,10 +536,12 @@ textarea.composer-text {
   line-height: 1.35;
 }
 .no-ai {
-  margin-top: 3rem;
+  margin-top: 1.75rem;
+  font-size: 1rem;
 }
-.no-ai p {
-  margin-top: 0.5rem;
+/* On a phone the words have pushed the elephant off the screen by now. */
+.approve-stand {
+  display: none;
 }
 .scene > .slip {
   position: fixed;
@@ -521,9 +567,9 @@ textarea.composer-text {
   background: var(--paper);
 }
 .hide-words {
-  max-height: 34rem;
+  max-height: 15em;
   overflow: hidden;
-  padding: 4rem var(--edge) 0;
+  margin: 4rem var(--edge) 0;
   font-size: clamp(1.25rem, 2.4vw, 2.125rem);
   font-weight: 600;
   line-height: 1.5;
@@ -541,14 +587,59 @@ textarea.composer-text {
   padding: 1.75rem 2rem 2rem;
   color: var(--paper);
 }
-.hide-card h2 {
+.hide-card h2,
+.landing .hide-card h3 {
+  font-family: var(--heavy);
   font-size: clamp(1.75rem, 2.7vw, 2.5rem);
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
 }
-.hide-card p {
+.hide-yours p {
   margin-top: 0.85rem;
 }
-.hide-card .chunk {
+.hide-kinds {
+  margin-top: 2rem;
+}
+.hide-kinds ul {
+  display: grid;
+  gap: 1rem;
   margin-top: 1.25rem;
+}
+.hide-kinds button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  text-align: left;
+  font-weight: 700;
+}
+.hide-kinds button:focus-visible {
+  outline-color: var(--sun);
+}
+.hide-kinds li p {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.hide-kinds img {
+  width: 4rem;
+  height: 3rem;
+  border-radius: 0.4rem;
+  object-fit: cover;
+}
+@media (min-width: 900px) {
+  .scene.hide-scene {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .hide-card {
+    width: 31rem;
+    margin: 4rem var(--edge) 4rem 0;
+  }
+}
+/* The app's own type marks, in the colours of this page. */
+.landing [data-evidence-type-mark] {
+  background: var(--glass);
+  color: var(--petrol);
   box-shadow: none;
 }
 
@@ -556,37 +647,8 @@ textarea.composer-text {
 .trace-scene {
   background: var(--butter);
 }
-.trace-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem 2rem;
+.landing #trace-heading {
   padding: 3.5rem var(--edge) 0;
-}
-.trace-filter {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-.trace-filter button {
-  display: inline-flex;
-  min-height: 3rem;
-  align-items: center;
-  gap: 0.5rem;
-  border-radius: 999px;
-  background: var(--paper);
-  padding: 0 1.25rem;
-  white-space: nowrap;
-  font-weight: 700;
-  box-shadow: 0 0 0 2px var(--petrol);
-}
-.trace-filter button svg {
-  width: 1.125rem;
-}
-.trace-filter button[aria-pressed="true"] {
-  background: var(--petrol);
-  color: var(--paper);
 }
 .trace-track {
   display: grid;
@@ -600,14 +662,6 @@ textarea.composer-text {
   position: relative;
   max-width: 44rem;
   padding: 0 2rem 0 1.5rem;
-  opacity: 0;
-  transition: opacity 220ms ease;
-}
-.trace-track li[data-shown] .trace-note {
-  opacity: 1;
-}
-.trace-track li:not([data-shown]) .trace-note {
-  visibility: hidden;
 }
 .trace-note time {
   font-family: var(--heavy);
@@ -628,6 +682,33 @@ textarea.composer-text {
   margin-top: 0.4rem;
   font-weight: 700;
 }
+.trace-note img {
+  width: 10rem;
+  height: 7.5rem;
+  margin-top: 0.75rem;
+  border-radius: 0.5rem;
+  object-fit: cover;
+}
+/* Nobody saved anything that day. */
+.trace-track li[data-bare]::before {
+  opacity: 0.3;
+}
+.trace-latest .trace-note {
+  max-width: none;
+}
+.trace-latest .trace-note p {
+  font-family: var(--heavy);
+  font-size: clamp(2.25rem, 5.8vw, 6rem);
+  font-weight: 400;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+/* Letters this big need a thinner stripe, or it covers the line above. */
+.trace-latest .trace-note mark {
+  background-position: 0 0.44em;
+  background-size: 100% 0.92em;
+}
 /* A flag from the ground up to each note. */
 .trace-track li::before {
   content: "";
@@ -639,99 +720,271 @@ textarea.composer-text {
   border-radius: 2px;
   background: #d95f00;
 }
-.trace-track li:not([data-shown])::before {
-  opacity: 0.25;
-}
-.trace-track .trace-end::before {
-  display: none;
-}
-.trace-end .trace-note {
-  max-width: 48rem;
-  padding-left: 0;
-}
-.trace-end .trace-note p {
-  margin: 0;
-  text-wrap: pretty;
-  font-family: var(--heavy);
-  font-size: clamp(1.5rem, 2.7vw, 2.5rem);
-  font-weight: 400;
-  line-height: 1.12;
-  letter-spacing: -0.02em;
-}
-.trace-end .chunk {
-  margin-top: 1.25rem;
-}
 .trace-stand {
   display: none;
 }
 
 /* Ask */
 .ask {
-  display: grid;
-  grid-template-columns: minmax(0, 40rem) minmax(0, 1fr);
-  gap: clamp(2rem, 4vw, 5rem);
   background: var(--petrol);
-  padding-block: 7rem;
   color: var(--paper);
 }
-.scene > .ask-stand {
-  position: sticky;
-  top: 14svh;
-  grid-area: 1 / 2;
-  height: 74svh;
+.scene.ask {
+  padding: 5rem var(--edge);
 }
-.ask-side {
-  grid-column: 1;
+.ask-room {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 3rem clamp(2rem, 4vw, 5rem);
 }
 .ask .lead {
   margin-top: 1.25rem;
 }
-.ask-query {
+.ask-stand {
+  position: relative;
+  grid-area: 1 / 2;
+  min-height: 60svh;
+}
+.ask-words {
+  align-self: center;
+}
+.landing .ask-words h3 {
+  font-family: var(--heavy);
+  font-size: clamp(1.75rem, 3vw, 3rem);
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.ask-words p {
+  max-width: 27em;
+  margin-top: 0.85rem;
+}
+
+/* The app, as a board the elephant can take things from. */
+.board {
+  position: relative;
+  margin-top: 2rem;
+  border-radius: 1.5rem;
+  background: #fff;
+  padding: 1.125rem 1.375rem;
+  color: var(--petrol);
+}
+.board-filters {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
-  gap: 1rem;
-  margin-top: 2rem;
-}
-.ask-query label span {
-  display: block;
-  padding-bottom: 0.35rem;
-  font-weight: 700;
-}
-.ask-query select {
-  min-height: 3.25rem;
-  min-width: 9rem;
-  border-radius: 0.875rem;
-  background: var(--paper);
-  padding: 0 1rem;
-  color: var(--petrol);
-  font-weight: 700;
-}
-.ask-query p {
-  display: flex;
-  min-height: 3.25rem;
   align-items: center;
-  color: #ffc98c;
+  gap: 0.5rem 1.25rem;
+  padding-bottom: 0.75rem;
+}
+.board-filters label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   font-weight: 700;
 }
-.ask-found {
-  min-height: 19rem;
-  margin-top: 1.75rem;
+.board select {
+  transition: background-color 200ms ease;
 }
-.ask-found li {
+.board select[data-set] {
+  background: var(--sun);
+}
+.board-filters p {
+  margin-left: auto;
+  font-weight: 700;
+}
+.board-rows li {
   display: grid;
-  grid-template-columns: 9rem 1fr;
-  gap: 1.25rem;
-  border-top: 2px solid rgb(255 249 236 / 0.22);
-  padding-block: 0.8rem;
+  grid-template-rows: 1fr;
 }
-.ask-found p {
-  font-size: 1.25rem;
+.board-rows li[data-out] {
+  display: none;
+}
+.board-rows li > div {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: auto 5.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0 0.875rem;
+  overflow: hidden;
+  border-top: 2px solid rgb(7 63 64 / 0.14);
+}
+.board-rows li > div > span {
+  padding-block: 0.45rem;
+  line-height: 1.2;
+}
+.board-rows strong {
+  display: block;
+  font-weight: 700;
+}
+.board-rows p {
+  padding-block: 0.5rem;
   font-weight: 500;
+  line-height: 1.3;
+}
+.board mark,
+.report mark {
+  background: var(--sun);
+  color: inherit;
+}
+.board-foot {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 2px solid rgb(7 63 64 / 0.14);
+  padding-top: 0.875rem;
+}
+.board-foot .chunk {
+  min-height: 2.75rem;
+  padding: 0 1.25rem;
+  font-size: 1.0625rem;
+}
+
+/* The report as it prints, on paper that comes apart where a note is missing. */
+.report {
+  width: 27em;
+  max-width: 100%;
+  margin-inline: auto;
+  color: var(--petrol);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: clamp(0.875rem, 1.15vw, 1.0625rem);
+  line-height: 1.4;
+}
+.report-paper {
+  background: #fff;
+  padding-inline: 1.75em;
+}
+.report-head {
+  border-radius: 0.2em 0.2em 0 0;
+  padding-top: 1.6em;
+}
+.report-head img {
+  width: 7.5em;
+  height: auto;
+}
+.landing .report h3 {
+  margin-top: 0.75em;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.9em;
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+.report-head > p {
+  margin-top: 0.3em;
+}
+.report-first > .report-paper {
+  border: 0;
+}
+.report-span {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1em;
+  margin-top: 1em;
+  border-top: 2px solid var(--petrol);
+  padding-block: 0.5em 1.1em;
+  font-size: 0.92em;
+}
+.report-span svg {
+  display: inline;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+}
+.report-entry {
+  display: grid;
+  grid-template-columns: 5.2em minmax(0, 1fr);
+  gap: 1em;
+  border-top: 1px solid rgb(7 63 64 / 0.3);
+  padding-block: 0.7em;
+}
+.report-entry time {
+  font-size: 0.86em;
+  font-weight: 700;
+}
+.report-entry p {
+  font-size: 1.06em;
   line-height: 1.35;
 }
-.ask-more {
-  margin-top: 0.75rem;
+.report-entry small {
+  display: block;
+  margin-top: 0.25em;
+  color: #325959;
+  font-size: 0.8em;
+}
+.report-first {
+  display: grid;
+  min-height: 9.4em;
+}
+.report-first > .report-entry {
+  align-content: center;
+}
+.report-gap {
+  align-self: center;
+  padding: 0.5em 1.75em;
+  color: var(--paper);
+}
+.report-gap .forgotten {
+  font-size: 1.27em;
+  line-height: 1.15;
+  opacity: 0.55;
+}
+.report-gap p + p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em 1em;
+  margin-top: 0.75em;
+}
+.report-gap .chunk {
+  min-height: 2.75rem;
+  box-shadow: none;
+  padding: 0 1.25rem;
+  font: 700 1.0625rem/1.1 var(--font-plain), sans-serif;
+}
+.report-gap .chunk:focus-visible {
+  outline-color: var(--sun);
+}
+.report-rest {
+  border-radius: 0 0 0.2em 0.2em;
+  padding-bottom: 1.5em;
+}
+.report-counts {
+  border-top: 1px solid rgb(7 63 64 / 0.3);
+  padding-top: 0.75em;
+  font-size: 0.86em;
+  white-space: pre-wrap;
+}
+.report-counts strong {
+  margin-right: 0.75em;
+}
+/* Torn above and below the missing strip, and whole again once it is back. */
+.report-head {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 93% 100%, 84% 100%, 77% 100%, 66% 100%, 58% 100%, 47% 100%, 39% 100%, 28% 100%, 19% 100%, 9% 100%, 0% 100%);
+}
+.report-rest {
+  clip-path: polygon(0% 0, 8% 0, 17% 0, 27% 0, 36% 0, 46% 0, 55% 0, 67% 0, 76% 0, 86% 0, 94% 0, 100% 0, 100% 100%, 0 100%);
+}
+.report:not([data-whole]) .report-head {
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 0.35em), 93% 100%, 84% calc(100% - 0.5em), 77% calc(100% - 0.1em), 66% calc(100% - 0.6em), 58% calc(100% - 0.15em), 47% calc(100% - 0.45em), 39% 100%, 28% calc(100% - 0.4em), 19% calc(100% - 0.05em), 9% calc(100% - 0.55em), 0% calc(100% - 0.1em));
+}
+.report:not([data-whole]) .report-rest {
+  clip-path: polygon(0% 0.45em, 8% 0.05em, 17% 0.5em, 27% 0.15em, 36% 0.6em, 46% 0.1em, 55% 0.4em, 67% 0, 76% 0.5em, 86% 0.1em, 94% 0.45em, 100% 0.1em, 100% 100%, 0 100%);
+}
+.report:not([data-whole]) .report-rest li:first-child {
+  border-top-color: transparent;
+}
+
+@keyframes strip-back {
+  from {
+    transform: translateX(-34vw) rotate(-5deg);
+    opacity: 0;
+  }
+}
+@keyframes mark-over {
+  from {
+    background-size: 0 100%;
+  }
 }
 
 /* Nods */
@@ -838,11 +1091,32 @@ textarea.composer-text {
   position: absolute;
   right: var(--edge);
   bottom: 4rem;
-  max-width: 20rem;
+  max-width: min(20rem, 27vw);
 }
 .end-note p {
   margin-bottom: 1.25rem;
   font-weight: 500;
+}
+.scene > .end-line {
+  position: absolute;
+  left: var(--edge);
+  bottom: 4rem;
+  max-width: 17ch;
+  font-size: clamp(1.5rem, 2.1vw, 2.125rem);
+  font-weight: 700;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.end-links {
+  display: flex;
+  gap: 1.5rem;
+  margin-top: 0.5rem;
+}
+
+@media (max-width: 1199px) {
+  .scene > .end-stand {
+    left: 46%;
+  }
 }
 
 /* Phones and small tablets: the elephant stands above the words. */
@@ -881,12 +1155,14 @@ textarea.composer-text {
     padding-inline: 1.375rem;
   }
   .scene.feed,
-  .scene.ask,
-  .scene.nods {
+  .scene.nods,
+  .ask-room {
     display: block;
+  }
+  .scene:is(.feed, .nods, .ask) {
     padding-block: 2.5rem 4rem;
   }
-  .scene > :is(.feed-stand, .ask-stand, .nods-stand) {
+  .scene > :is(.feed-stand, .nods-stand) {
     position: relative;
     top: 0;
     width: 100%;
@@ -894,7 +1170,7 @@ textarea.composer-text {
     margin-bottom: 1.75rem;
   }
   .scene > .nods-stand {
-    margin-top: min(21vw, 30svh);
+    margin-block: min(21vw, 30svh) 5svh;
   }
   .scene > .nods-word {
     position: absolute;
@@ -915,12 +1191,17 @@ textarea.composer-text {
     flex-direction: column;
     align-items: flex-start;
   }
-  .ask-found li {
-    grid-template-columns: 1fr;
-    gap: 0.1rem;
+  .landing[data-elephant] .approve-stand {
+    display: block;
+    height: 34svh;
+    margin-top: 1.5rem;
   }
-  .ask-found {
-    min-height: 0;
+  .ask-stand {
+    display: none;
+  }
+  .ask-words,
+  .ask-page {
+    margin-top: 2.5rem;
   }
   .end {
     display: flex;
@@ -941,27 +1222,16 @@ textarea.composer-text {
     margin-top: -6vw;
     translate: none;
   }
-  .scene > .end-note {
+  .scene > :is(.end-line, .end-note) {
     position: relative;
     inset: auto;
     max-width: 30rem;
     margin-top: 1.5rem;
   }
 }
-@media (max-width: 359px) {
-  .trace-filter {
-    gap: 0.75rem;
-    font-size: 1rem;
-  }
-  .trace-filter button {
-    padding-inline: 1rem;
-  }
-}
-
 /*
  * With motion allowed, four scenes pin to the screen while the elephant moves
- * through them: one sheet under it and one over it. The walkthrough adds its own
- * in walkthrough.css.
+ * through them. One sheet lies under it, and two scenes have another over it.
  */
 @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
   .landing:not([data-flat]) {
@@ -979,35 +1249,74 @@ textarea.composer-text {
     & .over {
       pointer-events: none;
     }
-    & .over > * {
-      pointer-events: auto;
-    }
 
     & .interrupted {
-      height: 480svh;
+      height: 430svh;
+      padding: 0;
     }
-    & .interrupted-beats {
-      padding: 1.5rem var(--edge);
-    }
-    & .interrupted-beats p {
-      grid-area: 1 / 1;
+    & .beat {
+      position: absolute;
+      top: 1.5rem;
+      left: var(--edge);
+      z-index: 1;
+      margin: 0;
       opacity: 0;
-      transition: opacity 180ms ease;
+      transition: opacity 200ms ease;
+    }
+    & .beat[data-when="forgotten"] {
+      border-radius: 1em;
+      padding: 0.35em 0.75em 0.45em;
+      font-size: clamp(1.375rem, 3.3vw, 3.25rem);
     }
     & .interrupted:not([data-beat]) [data-when="seen"],
     & .interrupted[data-beat="seen"] [data-when="seen"],
     & .interrupted[data-beat="falling"] [data-when="falling"],
-    & .interrupted[data-beat="buried"] [data-when="buried"],
-    & .interrupted[data-beat="clear"] [data-when="clear"] {
+    & .interrupted[data-beat="forgotten"] [data-when="forgotten"] {
       opacity: 1;
     }
     & .interrupted-note {
       position: absolute;
       inset: 0;
-      display: grid;
+      display: block;
       align-content: center;
       padding: 4.5rem var(--edge) 1rem;
       font-size: min(8.2vw, 14.6svh);
+      transition: color 600ms ease;
+    }
+    & .interrupted-left {
+      display: none;
+    }
+    /* Words leave a gap where they were, so what is left stays where it was written. */
+    & .interrupted-note :is([data-lost], .kept) {
+      position: relative;
+      white-space: nowrap;
+    }
+    & [data-lost] > :first-child {
+      transition: opacity 500ms ease;
+    }
+    & [data-lost][data-gone] > :first-child {
+      opacity: 0;
+    }
+    & .left-over {
+      position: absolute;
+      left: 0;
+      top: 0;
+      display: block;
+      opacity: 0;
+      transition: opacity 500ms ease 300ms;
+    }
+    & .kept > * {
+      transition: opacity 300ms ease;
+    }
+    & [data-forgotten] .kept > :first-child {
+      opacity: 0;
+    }
+    & [data-gone] .left-over,
+    & [data-forgotten] .left-over {
+      opacity: 1;
+    }
+    & [data-forgotten] .interrupted-note {
+      color: color-mix(in srgb, var(--petrol) 42%, var(--sky));
     }
     & .bubbles {
       position: absolute;
@@ -1036,7 +1345,8 @@ textarea.composer-text {
     }
 
     & .hide-scene {
-      height: 230svh;
+      grid-template-columns: 100%;
+      height: 265svh;
       background: var(--glass);
     }
     & .hide-words {
@@ -1050,14 +1360,64 @@ textarea.composer-text {
       position: absolute;
       left: var(--edge);
       bottom: 3rem;
+      display: grid;
+      align-items: end;
+      width: 31rem;
       margin: 0;
+      background: none;
+      padding: 0;
+    }
+    & .hide-card > * {
+      grid-area: 1 / 1;
+      margin: 0;
+      border-radius: 1.5rem;
+      background: var(--petrol);
+      padding: 1.75rem 2rem 2rem;
+      pointer-events: auto;
+      transition: opacity 260ms ease;
+    }
+    & [data-part="yours"] .hide-kinds,
+    & [data-part="kinds"] .hide-yours {
+      opacity: 0;
+      pointer-events: none;
+    }
+    & .hide-kinds ul {
+      position: relative;
+      grid-template-columns: 1fr 1fr;
+      gap: 0 0.75rem;
+      margin-top: 1rem;
+      padding-bottom: 5.25rem;
+    }
+    & .hide-kinds button {
+      min-height: 2.75rem;
+    }
+    & .hide-kinds button:not([aria-pressed="true"]) {
+      color: rgb(255 249 236 / 0.78);
+    }
+    & .hide-kinds [aria-pressed="true"] [data-evidence-type-mark] {
+      background: var(--sun);
+    }
+    & .hide-kinds li p {
+      position: absolute;
+      inset: auto 0 0;
+      min-height: 4.25rem;
+      line-height: 1.35;
+      opacity: 0;
+      transition: opacity 200ms ease;
+    }
+    & .hide-kinds li:has([aria-pressed="true"]) p {
+      opacity: 1;
     }
 
     & .trace-scene {
-      height: 440svh;
+      height: 345svh;
     }
-    & .trace-head {
+    & #trace-heading {
       padding-top: 2rem;
+      transition: opacity 260ms ease;
+    }
+    & [data-arriving] #trace-heading {
+      opacity: 0;
     }
     & .trace-track {
       position: absolute;
@@ -1073,14 +1433,16 @@ textarea.composer-text {
       width: clamp(18rem, 36vw, 32rem);
       flex: none;
     }
-    & .trace-track .trace-end {
-      width: clamp(18rem, 60vw, 46rem);
+    /* The last one is as big as what she did three weeks before. */
+    & .trace-track .trace-latest {
+      width: calc(100vw - var(--edge));
+      margin-block: -11svh 0;
     }
-    & .trace-end .trace-note {
-      padding-left: 1.5rem;
+    & .trace-latest .trace-note p {
+      font-size: min(5.8vw, 8.6svh);
     }
     /* Where each pole meets the ground. */
-    & .trace-track li:not(.trace-end)::after {
+    & .trace-track li::after {
       content: "";
       position: absolute;
       left: -1.1rem;
@@ -1101,12 +1463,14 @@ textarea.composer-text {
     & .trace-track li:not([data-walked]) mark {
       background-size: 0 100%;
     }
-    & .trace-track li:not([data-walked])::before,
-    & .trace-track li:not([data-walked])::after {
+    & .trace-latest:not([data-walked]) mark {
+      background-size: 0 0.92em;
+    }
+    & .trace-track li:is([data-bare], :not([data-walked]))::before,
+    & .trace-track li:is([data-bare], :not([data-walked]))::after {
       background: var(--petrol);
     }
-    & .trace-track li:not([data-shown])::before {
-      top: calc(100% - 2rem);
+    & .trace-track li[data-bare]::before {
       opacity: 1;
     }
     & .trace-stand {
@@ -1117,14 +1481,145 @@ textarea.composer-text {
       width: 50vw;
       height: 52svh;
     }
+
+    & .ask {
+      height: calc((var(--screens) + 1) * 100svh);
+      padding: 0;
+    }
+    & .ask-room {
+      --grown: 1.6;
+      display: block;
+    }
+    & .ask-side {
+      position: absolute;
+      left: var(--edge);
+      top: 2.25rem;
+      bottom: 6svh;
+      display: flex;
+      flex-direction: column;
+      width: 44vw;
+      transition: opacity 200ms ease 160ms;
+    }
+    /* The question starts out large, then moves up to make room for the app. */
+    & .ask-question {
+      position: relative;
+      width: calc(100% / var(--grown));
+      flex: none;
+      transform-origin: 0 0;
+      transform: translateY(calc((1 - var(--docked, 1)) * 20svh)) scale(calc(var(--grown) - (var(--grown) - 1) * var(--docked, 1)));
+    }
+    & .ask-question h2 {
+      font-size: min(2.95vw, 5.6svh);
+    }
+    & .ask-question .lead {
+      position: absolute;
+      top: 100%;
+      margin-top: 0.75em;
+      font-size: clamp(0.75rem, 0.95vw, 0.9375rem);
+      opacity: calc(1 - 3 * var(--docked, 1));
+    }
+    & .board {
+      display: flex;
+      min-height: 0;
+      flex-direction: column;
+      margin-top: 1.5rem;
+      opacity: calc(3 * var(--docked, 1) - 1.6);
+      translate: 0 calc((1 - var(--docked, 1)) * 12rem);
+    }
+    & .board-rows {
+      min-height: 0;
+      overflow: clip;
+    }
+    & .board-rows[data-more] {
+      mask-image: linear-gradient(#000 72%, transparent);
+    }
+    & .board-rows li {
+      transition: grid-template-rows 420ms cubic-bezier(0.3, 0.7, 0.2, 1), opacity 260ms ease;
+    }
+    & .board-rows li[data-out] {
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+    }
+    & .printer {
+      position: absolute;
+      right: 1.75rem;
+      top: 100%;
+      width: 10vw;
+    }
+    & .ask-words {
+      position: absolute;
+      left: var(--edge);
+      top: 0;
+      bottom: 0;
+      width: 27vw;
+      height: fit-content;
+      margin-block: auto;
+      opacity: 0;
+      transition: opacity 200ms ease;
+      pointer-events: none;
+    }
+    /* One leaves before the other arrives. */
+    & [data-handed] .ask-words {
+      opacity: 1;
+      transition: opacity 320ms ease 160ms;
+      pointer-events: auto;
+    }
+    & [data-handed] .ask-side {
+      opacity: 0;
+      transition-delay: 0ms;
+      pointer-events: none;
+    }
+    & .ask-page {
+      position: absolute;
+      left: 34vw;
+      top: 0;
+      bottom: 0;
+      height: fit-content;
+      margin-block: auto;
+      will-change: transform;
+    }
+    & .report {
+      font-size: min(1.2vw, 2.3svh);
+    }
+    /* The strip slides back in, the tear closes, and the words are highlighted. */
+    & :is(.report-head, .report-rest) {
+      transition: clip-path 260ms ease 420ms;
+    }
+    & [data-late] .report-first > .report-entry {
+      animation: strip-back 460ms cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+    }
+    & [data-late] .report-first mark {
+      background: linear-gradient(var(--sun), var(--sun)) no-repeat;
+      animation: mark-over 700ms ease-out 640ms backwards;
+    }
+    /* It feeds out from under the app. */
+    & .ask-page:not([data-settled]) .report {
+      clip-path: inset(calc((1 - var(--fed, 0)) * 100% - var(--lifted, 0) * 3em) -3em -3em);
+      translate: 0 calc((var(--fed, 0) - 1) * 100%);
+    }
+    & .ask-stand {
+      position: absolute;
+      right: 1vw;
+      bottom: 6svh;
+      width: 43vw;
+      height: 74svh;
+      min-height: 0;
+    }
   }
 
+  /* Phones and small tablets. */
   @media (max-width: 899px) {
     .landing:not([data-flat]) {
       & .interrupted-note {
         align-content: end;
-        padding-bottom: 2.5rem;
-        font-size: min(9.9vw, 9svh);
+        padding-bottom: 5rem;
+        font-size: min(9.5vw, 9svh);
+      }
+      & .beat[data-when="forgotten"] {
+        max-width: 12em;
+        font-size: min(7.4vw, 5svh);
+        text-wrap: balance;
       }
       & .bubbles li {
         font-size: 4.9vw;
@@ -1139,26 +1634,150 @@ textarea.composer-text {
       & .hide-card {
         inset-inline: 0.75rem;
         bottom: 0.75rem;
+        width: auto;
         max-width: 34rem;
+      }
+      & .hide-card > * {
         padding: 1.375rem 1.5rem 1.5rem;
       }
-      & .trace-head {
-        padding-top: 1.25rem;
-        gap: 0.75rem;
+      /* Clear of the pause button in the corner. */
+      & .hide-yours {
+        padding-bottom: 3.5rem;
       }
-      & .trace-track {
-        top: 27svh;
+      & .hide-kinds li p {
+        padding-right: 2.75rem;
+      }
+      & .hide-kinds button {
+        gap: 0.4rem;
+        font-size: 1rem;
+        line-height: 1.2;
+      }
+      & #trace-heading {
+        padding-top: 1.25rem;
       }
       & .trace-track li {
         width: min(78vw, 24rem);
       }
-      & .trace-track .trace-end {
-        width: 100vw;
+      & .trace-latest .trace-note p {
+        font-size: min(9.4vw, 6svh);
       }
       & .trace-stand {
         left: -14vw;
         width: 104vw;
         height: 40svh;
+      }
+    }
+  }
+
+  /* A tall screen: the question, the app and the page stand over the elephant, which holds its trunk up. */
+  @media (max-width: 899px) and (min-height: 500px), (orientation: portrait) {
+    .landing:not([data-flat]) {
+      & .ask-room {
+        --tall: 1;
+        --grown: 1.5;
+        --foot: 26svh;
+      }
+      & .ask-side {
+        top: 1rem;
+        right: var(--edge);
+        bottom: calc(var(--foot) + 1svh);
+        width: auto;
+      }
+      & .ask-question {
+        transform: translateY(calc((1 - var(--docked, 1)) * 5svh)) scale(calc(var(--grown) - (var(--grown) - 1) * var(--docked, 1)));
+      }
+      & .ask-question h2 {
+        font-size: min(5.9vw, 3.6svh);
+      }
+      & .ask-question .lead {
+        font-size: min(3vw, 1rem);
+      }
+      & .board {
+        margin-top: 0.75rem;
+        margin-inline: -0.5rem;
+        border-radius: 1.125rem;
+        padding: 0.625rem 0.875rem;
+        font-size: 1rem;
+      }
+      & .board-filters {
+        flex-wrap: nowrap;
+        gap: 0.375rem 0.5rem;
+        padding-bottom: 0.5rem;
+      }
+      & .board-filters :is(label, p) span {
+        position: absolute;
+        clip-path: inset(50%);
+      }
+      & .board-filters p {
+        font-size: 0.9375rem;
+      }
+      & .board-filters label:nth-child(2) {
+        min-width: 0;
+      }
+      & .board select {
+        min-width: 0;
+        padding-inline: 0.5rem;
+      }
+      & .board-rows li > div {
+        grid-template-columns: auto 3.75rem minmax(0, 1fr);
+        gap: 0 0.625rem;
+      }
+      & .board-rows p {
+        padding-block: 0.375rem;
+        line-height: 1.25;
+      }
+      & .board-foot {
+        padding-top: 0.5rem;
+      }
+      & .printer {
+        right: auto;
+        left: 0.5rem;
+        width: 26vw;
+      }
+      & .ask-words {
+        top: 1rem;
+        bottom: auto;
+        right: var(--edge);
+        width: auto;
+      }
+      & .ask-words h3 {
+        font-size: min(7vw, 4svh);
+      }
+      & .ask-words p {
+        max-width: 34em;
+        margin-top: 0.375rem;
+        font-size: clamp(0.9375rem, 2.4vw, 1.25rem);
+        line-height: 1.35;
+      }
+      & .ask-page {
+        inset: 11rem 0 auto;
+        width: fit-content;
+        margin: 0 auto;
+      }
+      & .report {
+        font-size: min(3.35vw, 1.75svh);
+      }
+      & .report-counts {
+        display: none;
+      }
+      & .ask-stand {
+        inset: auto auto 2svh 10vw;
+        display: block;
+        width: 100vw;
+        height: var(--foot);
+        margin-top: 0;
+      }
+    }
+  }
+
+  /* A short phone has room for one thing to say about the page. */
+  @media (max-width: 899px) and (min-height: 500px) and (max-height: 740px) {
+    .landing:not([data-flat]) {
+      & .ask-words h3 + p {
+        display: none;
+      }
+      & .ask-page {
+        top: 8.5rem;
       }
     }
   }
@@ -1176,23 +1795,72 @@ textarea.composer-text {
         right: auto;
         width: 44vw;
       }
-      & .hide-card h2 {
+      & .hide-card :is(h2, h3) {
         font-size: 1.375rem;
       }
-      & .trace-head {
-        flex-wrap: nowrap;
+      & #trace-heading {
         padding-top: 0.75rem;
-      }
-      & .trace-head h2 {
         font-size: 1.5rem;
-      }
-      & .trace-track {
-        top: 21svh;
       }
       & .trace-stand {
         left: 6vw;
         width: 88vw;
         height: 40svh;
+      }
+      & .ask-side {
+        top: 0.75rem;
+        bottom: 0.75rem;
+      }
+      & .ask-question {
+        --grown: 2;
+      }
+      & .ask-question h2 {
+        font-size: 1.0625rem;
+      }
+      & .board {
+        margin-top: 0.625rem;
+        padding: 0.375rem 0.875rem;
+        font-size: 0.9375rem;
+      }
+      & .board-filters {
+        flex-wrap: nowrap;
+        gap: 0.5rem;
+        padding-bottom: 0.375rem;
+      }
+      & .board-filters :is(label, p) span {
+        position: absolute;
+        clip-path: inset(50%);
+      }
+      & .board select {
+        min-width: 0;
+        padding-inline: 0.5rem;
+      }
+      & .board-rows li > div {
+        grid-template-columns: auto 3.5rem minmax(0, 1fr);
+        line-height: 1.2;
+      }
+      & .board-rows :is(p, li > div > span) {
+        padding-block: 0.2rem;
+        line-height: 1.15;
+      }
+      & .board-foot {
+        padding-top: 0.375rem;
+      }
+      & .ask-words {
+        font-size: 1rem;
+      }
+      & .ask-words h3 {
+        font-size: 1.375rem;
+      }
+      & .report {
+        font-size: 2.45svh;
+      }
+      & :is(.report-head img, .report-counts) {
+        display: none;
+      }
+      & .ask-stand {
+        display: block;
+        margin-top: 0;
       }
     }
   }
