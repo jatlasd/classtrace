@@ -197,12 +197,23 @@ observation and adds a temporary draft to the visible, bounded list.
 
 Review opens directly on one draft. A desktop list and previous/next controls
 support switching without losing edits. Phones use the same controls in a
-bottom sheet. Student identity, class and handle anchor the record. The date
-and exact Evidence note precede the suggested filing. Missing student matches
-come first. Detailed editing is optional when a record is ready.
+bottom sheet. Review shows the record about to be saved, not a form. Student
+identity, class and handle anchor it, then the exact Evidence note, then “Filed
+as”: one ruled row for each value ClassTrace read, with the words from the note
+that led to it. A weaker match says “Best guess from”. Unused fields wait in a
+single line of add buttons.
 
-“Approve and save” commits one record. Confirmation links to the student's
-trace. Review advances to the next draft or returns to the empty composer.
+Every value is corrected where it is shown, one at a time. A corrected row says
+what it replaced and offers Undo. Editing the note never changes its filing
+silently; when the new wording reads differently, the teacher chooses whether
+to use that reading. A missing student match comes first and offers the closest
+roster handles.
+
+“Approve and save” commits one record and stays in one place at the bottom of
+the review. While something is unsettled, the same button names that step and
+goes to it. Confirmation links to the student's trace in the header without
+moving the record below it. Review advances to the next draft or returns to the
+empty composer.
 
 ### Saved evidence trace
 

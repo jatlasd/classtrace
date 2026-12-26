@@ -30,72 +30,28 @@ const roster = [
   },
 ];
 
-const draft = {
-  ...buildNoteDraft("@Mary used a reading strategy independently #reading"),
-  needsTeacherValidation: false,
-};
+const draft = buildNoteDraft(
+  "@Mary used a reading strategy independently #reading"
+);
 
-type CaptureHarnessProps = {
-  onEdit?: (rawNote: string) =>
-    | { success: true }
-    | { success: false; error: string };
-  onDelete?: () => void;
-  captureDraft?: typeof draft;
-  captureRoster?: typeof roster;
-  photo?: ComponentProps<typeof EvidenceCaptureCard>["photo"];
-  photoMissing?: boolean;
-  photoRecoveryWarning?: string;
-  onPhotoChange?: ComponentProps<typeof EvidenceCaptureCard>["onPhotoChange"];
-  onPhotoRemove?: () => void;
-  onValidate?: ComponentProps<typeof EvidenceCaptureCard>["onValidate"];
-};
+type CaptureHarnessProps = Partial<ComponentProps<typeof EvidenceCaptureCard>>;
 
-function CaptureHarness({
-  onEdit,
-  onDelete,
-  captureDraft = draft,
-  captureRoster = roster,
-  photo,
-  photoMissing,
-  photoRecoveryWarning,
-  onPhotoChange,
-  onPhotoRemove,
-  onValidate,
-}: CaptureHarnessProps) {
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const [currentDraft, setCurrentDraft] = useState(captureDraft);
-
+function CaptureHarness(props: CaptureHarnessProps) {
   return (
     <EvidenceCaptureCard
-      draft={currentDraft}
+      draft={draft}
       workspaceCreatedAt="2026-06-01T12:00:00.000Z"
-      rosterStudents={captureRoster}
+      rosterStudents={roster}
       classGroups={[{ id: "class_reading", name: "Reading" }]}
-      onValidate={
-        onValidate ??
-        vi.fn().mockResolvedValue({
-          success: true,
-          evidenceId: "evidence_1",
-          isFirstWorkspaceEvidence: false,
-        })
-      }
-      onEdit={(rawNote) => {
-        const result = onEdit?.(rawNote) ?? { success: true as const };
-        if (result.success) {
-          setCurrentDraft(buildNoteDraft(rawNote));
-        }
-        return result;
-      }}
-      onDelete={onDelete}
-      detailsOpen={detailsOpen}
-      onDetailsOpenChange={setDetailsOpen}
+      onValidate={vi.fn().mockResolvedValue({
+        success: true,
+        evidenceId: "evidence_1",
+        isFirstWorkspaceEvidence: false,
+      })}
+      onDelete={vi.fn()}
       onSaved={vi.fn()}
       onCreateStudent={vi.fn()}
-      photo={photo}
-      photoMissing={photoMissing}
-      photoRecoveryWarning={photoRecoveryWarning}
-      onPhotoChange={onPhotoChange}
-      onPhotoRemove={onPhotoRemove}
+      {...props}
     />
   );
 }
@@ -106,176 +62,13 @@ afterEach(() => {
 });
 
 describe("EvidenceCaptureCard review flow", () => {
-  it("shows compact approval, then preserves edits when details collapse", () => {
-    render(
-      <CaptureHarness
-        onEdit={vi.fn(() => ({ success: true as const }))}
-        onDelete={vi.fn()}
-      />
-    );
-
-    expect(
-      screen.getByRole("heading", { name: "Prepared for approval" })
-    ).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Edit note or details" })
-    );
-
-    const evidenceNote = screen.getByLabelText(
-      "Evidence note"
-    ) as HTMLTextAreaElement;
-    expect(evidenceNote.disabled).toBe(false);
-    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Edit original capture" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Delete draft" })).toBeTruthy();
-
-    fireEvent.change(evidenceNote, {
-      target: { value: "Mary used the strategy without prompting." },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Show prepared record" }));
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Edit note or details" })
-    );
-    expect(
-      (screen.getByLabelText("Evidence note") as HTMLTextAreaElement).value
-    ).toBe("Mary used the strategy without prompting.");
-  }, 10_000);
-
-  it("keeps original-capture editing distinct from evidence review", () => {
-    const onEdit = vi.fn(() => ({ success: true as const }));
-    render(<CaptureHarness onEdit={onEdit} onDelete={vi.fn()} />);
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Edit original capture" })
-    );
-    const sourceNote = screen.getByLabelText(
-      "Original capture"
-    ) as HTMLTextAreaElement;
-    fireEvent.change(sourceNote, {
-      target: { value: "@Mary read independently #reading" },
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Save original capture" })
-    );
-
-    expect(onEdit).toHaveBeenCalledWith("@Mary read independently #reading");
-  });
-
-  it("keeps an invalid original edit local to the active review", async () => {
-    const onEdit = vi.fn(() => ({
-      success: false as const,
-      error: "Mention one student before saving this edit.",
-    }));
-    render(<CaptureHarness onEdit={onEdit} onDelete={vi.fn()} />);
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Edit original capture" })
-    );
-    const sourceNote = screen.getByLabelText(
-      "Original capture"
-    ) as HTMLTextAreaElement;
-    fireEvent.change(sourceNote, {
-      target: { value: "This has no student mention." },
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Save original capture" })
-    );
-
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toBe("Mention one student before saving this edit.");
-    expect(document.activeElement).toBe(alert);
-    expect(sourceNote.value).toBe("This has no student mention.");
-    expect(sourceNote.getAttribute("aria-invalid")).toBe("true");
-    expect(sourceNote.getAttribute("aria-describedby")).toBe(alert.id);
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("alert")).toBeNull();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Edit original capture" })
-    );
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-  });
-
-  it("keeps an existing-student match after an unchanged source edit", () => {
-    const unresolvedDraft = {
-      ...buildNoteDraft("@Stacy used a reading strategy independently #reading"),
-      needsTeacherValidation: true,
-    };
-    render(
-      <CaptureHarness
-        captureDraft={unresolvedDraft}
-        onEdit={vi.fn(() => ({ success: true as const }))}
-        onDelete={vi.fn()}
-      />
-    );
-
-    const rosterSearch = screen.getByRole("combobox", {
-      name: "Match roster student",
-    });
-    fireEvent.change(rosterSearch, { target: { value: "@mary" } });
-    fireEvent.keyDown(rosterSearch, { key: "Enter" });
-    expect(screen.getByRole("heading", { name: "Prepared for approval" })).toBeTruthy();
-
-    expect(screen.getByText("Mary")).toBeTruthy();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Edit original capture" })
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Save original capture" })
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Show prepared record" }));
-
-    expect(screen.getByText("Mary")).toBeTruthy();
-  });
-
-  it("clears an existing-student match after the source text changes", () => {
-    const unresolvedDraft = {
-      ...buildNoteDraft("@Stacy used a reading strategy independently #reading"),
-      needsTeacherValidation: true,
-    };
-    render(
-      <CaptureHarness
-        captureDraft={unresolvedDraft}
-        onEdit={vi.fn(() => ({ success: true as const }))}
-        onDelete={vi.fn()}
-      />
-    );
-
-    const rosterSearch = screen.getByRole("combobox", {
-      name: "Match roster student",
-    });
-    fireEvent.change(rosterSearch, { target: { value: "@mary" } });
-    fireEvent.keyDown(rosterSearch, { key: "Enter" });
-    expect(screen.getByRole("heading", { name: "Prepared for approval" })).toBeTruthy();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Edit original capture" })
-    );
-    fireEvent.change(screen.getByLabelText("Original capture"), {
-      target: { value: "@Stacy used a different reading strategy #reading" },
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Save original capture" })
-    );
-    expect(
-      screen.getByRole("combobox", { name: "Match roster student" })
-    ).toBeTruthy();
-  });
-
-  it("uses an inline confirmation before deleting a draft", () => {
+  it("pauses the review and confirms before deleting a draft", async () => {
     const onDelete = vi.fn();
-    render(
-      <CaptureHarness
-        onEdit={vi.fn(() => ({ success: true as const }))}
-        onDelete={onDelete}
-      />
-    );
+    render(<CaptureHarness onDelete={onDelete} />);
 
-    const deleteButton = screen.getByRole("button", { name: "Delete draft" });
-    fireEvent.click(deleteButton);
+    fireEvent.click(screen.getByRole("button", { name: "Delete draft" }));
+    expect(screen.getByRole("heading", { name: "Mary" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve and save" })).toBeNull();
 
     const confirmation = screen.getByRole("alertdialog", {
       name: "Confirm draft deletion",
@@ -294,7 +87,9 @@ describe("EvidenceCaptureCard review flow", () => {
     expect(
       screen.queryByRole("alertdialog", { name: "Confirm draft deletion" })
     ).toBeNull();
-    expect(document.activeElement).toBe(deleteButton);
+    const deleteButton = screen.getByRole("button", { name: "Delete draft" });
+    await waitFor(() => expect(document.activeElement).toBe(deleteButton));
+    expect(screen.getByRole("button", { name: "Approve and save" })).toBeTruthy();
 
     fireEvent.click(deleteButton);
     fireEvent.click(
@@ -316,7 +111,9 @@ describe("EvidenceCaptureCard review flow", () => {
       />
     );
 
-    expect(screen.getByText("Photo needs attention")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain(
+      "The draft photo could not be restored."
+    );
     expect(screen.getByRole("button", { name: "Choose photo again" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Approve and save" })).toBeNull();
 
@@ -403,13 +200,12 @@ describe("EvidenceCaptureCard review flow", () => {
     expect(onValidate).not.toHaveBeenCalled();
 
     finishPersistence?.();
-    await screen.findByText("Temporary photo");
     await vi.waitFor(() =>
       expect((saveButton as HTMLButtonElement).disabled).toBe(false)
     );
     fireEvent.click(saveButton);
 
     await vi.waitFor(() => expect(onValidate).toHaveBeenCalledOnce());
-    expect(onValidate.mock.calls[0][2]).toBe(replacementPhoto);
+    expect(onValidate.mock.calls[0][1]).toBe(replacementPhoto);
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildNoteDraft } from "@/lib/note-processing/build-note-draft";
 import {
+  parseFollowUpNotes,
   parseStudentNames,
   parseTags,
   resolveCaptureDisplay,
@@ -204,5 +205,13 @@ describe("validateSingleStudentForInterpretation", () => {
       status: "multiple_students",
       studentNames: ["Mary", "Jeremy"],
     });
+  });
+});
+
+describe("parseFollowUpNotes", () => {
+  it("keeps a comma inside the teacher's sentence", () => {
+    expect(
+      parseFollowUpNotes("Check in Monday, then regroup\n\nSend home the probe")
+    ).toEqual(["Check in Monday, then regroup", "Send home the probe"]);
   });
 });

@@ -22,10 +22,7 @@ import {
   DraftReviewQueue,
   type DraftReviewQueueItem,
 } from "@/components/dashboard/draft-review-queue";
-import {
-  EvidenceCaptureCard,
-  type CaptureEditResult,
-} from "@/components/dashboard/evidence-capture-card";
+import { EvidenceCaptureCard } from "@/components/dashboard/evidence-capture-card";
 import type { DraftReviewProjection } from "@/components/dashboard/interpretation-review-panel";
 import type {
   CreateStudentFromReviewInput,
@@ -54,6 +51,7 @@ import {
   formatEvidenceDayLabel,
 } from "@/lib/evidence/evidence-calendar-date";
 import type { EvidenceFeedPage } from "@/lib/evidence/evidence-feed-records";
+import { formatEvidenceFiling } from "@/lib/evidence/format-evidence-filing";
 import {
   isCurrentLocalDay,
   loadSessionDrafts,
@@ -75,7 +73,6 @@ import { routes } from "@/lib/routes";
 import {
   resolveCaptureStudents,
   type CaptureRosterStudent,
-  type CaptureStudentResolution,
 } from "@/lib/students/resolve-capture-students";
 
 type EvidenceFeedProps = {
@@ -107,7 +104,6 @@ type DraftFeedItem = {
   draft: NoteDraft;
   timestamp: string;
   timestampMs: number;
-  detailsOpen: boolean;
   photo?: PhotoDraft;
   photoMissing?: boolean;
   photoRecoveryWarning?: string;
@@ -128,11 +124,6 @@ type FeedToast =
       studentName: string;
       message: string;
     };
-
-type BlockedCaptureStudentResolution = Extract<
-  CaptureStudentResolution,
-  { status: "no_student_mentioned" | "multiple_students" }
->;
 
 const EMPTY_FEED_ITEMS: DraftFeedItem[] = [];
 
@@ -160,16 +151,6 @@ function getBrowserSessionStorage(): SessionDraftStorage | null {
   } catch {
     return null;
   }
-}
-
-function studentResolutionErrorMessage(
-  resolution: BlockedCaptureStudentResolution
-): string {
-  if (resolution.status === "no_student_mentioned") {
-    return "Mention one student before saving this edit.";
-  }
-
-  return "Choose one student for this capture before saving this edit.";
 }
 
 export function EvidenceFeed({
@@ -254,7 +235,7 @@ export function EvidenceFeed({
         previous &&
         previous.note === projection.note &&
         previous.filing === projection.filing &&
-        previous.needsCorrection === projection.needsCorrection
+        previous.attention === projection.attention
       ) {
         return current;
       }
@@ -324,7 +305,6 @@ export function EvidenceFeed({
             draft: buildNoteDraft(sessionDraft.rawNote),
             timestamp: formatSessionDraftTimestamp(sessionDraft.capturedAt),
             timestampMs: sessionDraft.capturedAt,
-            detailsOpen: false,
             photo: photo ?? undefined,
             photoMissing: sessionDraft.hasPhoto && !photo,
             photoRecoveryWarning:
@@ -478,24 +458,16 @@ export function EvidenceFeed({
             ? "Photo evidence without a note."
             : "Evidence note needed.");
         const photoOnly = Boolean(item.photo) && !display.cleanText.trim();
-        const parserNeedsCorrection =
-          !student ||
-          Boolean(item.photoMissing) ||
-          (!display.cleanText.trim() && !item.photo) ||
-          (!photoOnly &&
-            (!display.evidenceType.trim() ||
-              display.evidenceType === "Unclear"));
+        const attention = !student
+          ? "Needs a student"
+          : item.photoMissing
+            ? "Photo missing"
+            : !display.cleanText.trim() && !item.photo
+              ? "Needs a note"
+              : "";
         const filing = photoOnly
           ? "Photo evidence"
-          : [
-              display.evidenceType,
-              display.topic,
-              display.performance,
-              ...(display.behavior ?? []),
-              ...display.tags.map((tag) => `#${tag.replace(/^#/, "")}`),
-            ]
-              .filter(Boolean)
-              .join(" · ");
+          : formatEvidenceFiling(display);
         const projection = reviewProjections.get(item.id);
 
         return {
@@ -509,7 +481,7 @@ export function EvidenceFeed({
           note: projection?.note ?? note,
           filing: projection?.filing ?? filing,
           timestamp: item.timestamp,
-          needsCorrection: projection?.needsCorrection ?? parserNeedsCorrection,
+          attention: projection?.attention ?? attention,
           hasPhoto: Boolean(item.photo) || Boolean(item.photoMissing),
         };
       }),
@@ -544,7 +516,6 @@ export function EvidenceFeed({
       draft,
       timestamp: formatSessionDraftTimestamp(identity.capturedAt),
       timestampMs: identity.capturedAt,
-      detailsOpen: false,
       photo,
     };
     const photoStored = photo
@@ -649,69 +620,11 @@ export function EvidenceFeed({
       studentId: saveInput.rosterStudentId,
       studentName,
       message: result.isFirstWorkspaceEvidence
-        ? `First observation saved to ${studentName}'s trace.`
-        : `Saved to ${studentName}'s trace.`,
+        ? `First observation saved to ${studentName}’s trace.`
+        : `Saved to ${studentName}’s trace.`,
     });
     router.refresh();
     refreshFeedAfterMutation();
-  }
-
-  function handleEditCapture(id: string, rawNote: string): CaptureEditResult {
-    const trimmed = rawNote.trim();
-    if (!trimmed) {
-      return {
-        success: false,
-        error: "Enter an original capture before saving this edit.",
-      };
-    }
-
-    const nextDraft = buildNoteDraft(trimmed);
-    const resolution = resolveCaptureStudents(
-      nextDraft.parsed.mentions,
-      activeRosterStudents
-    );
-
-    if (
-      resolution.status !== "resolved_one_student" &&
-      resolution.status !== "unresolved_student"
-    ) {
-      return {
-        success: false,
-        error: studentResolutionErrorMessage(resolution),
-      };
-    }
-
-    const currentItem = draftItems.find((item) => item.id === id);
-    const sourceChanged =
-      currentItem !== undefined && trimmed !== currentItem.draft.parsed.rawNote;
-    if (currentItem) {
-      upsertSessionDraft(sessionStorageRef.current, workspaceId, {
-        id,
-        rawNote: nextDraft.parsed.rawNote,
-        capturedAt: currentItem.timestampMs,
-        hasPhoto: Boolean(currentItem.photo),
-      });
-    }
-    if (sourceChanged) {
-      clearReviewProjection(id);
-    }
-    setDraftItems((current) =>
-      current.map((item) => {
-        if (item.id !== id) {
-          return item;
-        }
-
-        return {
-          ...item,
-          draft: nextDraft,
-          resolvedStudent:
-            trimmed === item.draft.parsed.rawNote
-              ? item.resolvedStudent
-              : undefined,
-        };
-      })
-    );
-    return { success: true };
   }
 
   function handleDeleteCapture(id: string) {
@@ -769,21 +682,13 @@ export function EvidenceFeed({
     );
   }
 
-  function handleDetailsOpenChange(id: string, detailsOpen: boolean): void {
-    setDraftItems((current) =>
-      current.map((item) => (item.id === id ? { ...item, detailsOpen } : item))
-    );
-  }
-
   function handleResolvedStudentChange(
     id: string,
-    student: CaptureRosterStudent | null
+    student: CaptureRosterStudent
   ): void {
     setDraftItems((current) =>
       current.map((item) =>
-        item.id === id
-          ? { ...item, resolvedStudent: student ?? undefined }
-          : item
+        item.id === id ? { ...item, resolvedStudent: student } : item
       )
     );
   }
@@ -934,10 +839,7 @@ export function EvidenceFeed({
     );
   }
 
-  function renderCaptureCard(
-    item: DraftFeedItem,
-    reviewIdentity: DraftReviewQueueItem
-  ) {
+  function renderCaptureCard(item: DraftFeedItem) {
     return (
       <EvidenceCaptureCard
         draft={item.draft}
@@ -946,7 +848,7 @@ export function EvidenceFeed({
         workspaceCreatedAt={workspaceCreatedAt}
         rosterStudents={activeRosterStudents}
         classGroups={classGroups}
-        onValidate={(_fields, saveInput, reviewedPhoto) =>
+        onValidate={(saveInput, reviewedPhoto) =>
           handleValidate(item.id, saveInput, reviewedPhoto)
         }
         onSaved={(result, fields, saveInput) =>
@@ -961,16 +863,10 @@ export function EvidenceFeed({
         photoRecoveryWarning={item.photoRecoveryWarning}
         onPhotoChange={(photo) => handlePhotoChanged(item.id, photo)}
         onPhotoRemove={() => handlePhotoRemoved(item.id)}
-        onEdit={(rawNote) => handleEditCapture(item.id, rawNote)}
         onReviewProjectionChange={(projection) =>
           setReviewProjection(item.id, projection)
         }
         onDelete={() => handleDeleteCapture(item.id)}
-        detailsOpen={item.detailsOpen}
-        onDetailsOpenChange={(detailsOpen) =>
-          handleDetailsOpenChange(item.id, detailsOpen)
-        }
-        reviewIdentity={reviewIdentity}
       />
     );
   }
@@ -1086,15 +982,26 @@ export function EvidenceFeed({
     );
   }
 
+  const isReviewing = isDraftQueueOpen && activeDraftItems.length > 0;
+  const savedNotice =
+    toast?.kind === "saved" ? (
+      <p className="flex min-w-0 items-center gap-1.5 font-medium text-fg">
+        <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
+        <span className="truncate">{toast.message}</span>
+        <Link
+          href={routes.student(toast.studentId)}
+          onClick={() => setToast(null)}
+          className="focus-ring shrink-0 rounded-sm underline decoration-line-2 underline-offset-4 hover:decoration-fg"
+        >
+          Open trace
+        </Link>
+      </p>
+    ) : null;
   const notification = toast ? (
     <div
       role="status"
       aria-live="polite"
-      className={`flex items-center gap-2 px-4 py-2 ${
-        isDraftQueueOpen && activeDraftItems.length
-          ? "border-b border-line bg-well"
-          : "fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-[60] mx-auto max-w-md rounded-xl border border-line-2 bg-plate shadow-lift"
-      }`}
+      className="fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-[60] mx-auto flex max-w-md items-center gap-2 lg:left-auto lg:right-8 rounded-xl border border-line-2 bg-plate px-4 py-2 shadow-lift"
     >
       <CheckCircle2 aria-hidden="true" className="size-5 shrink-0 text-fg-2" />
       <p className="min-w-0 flex-1 text-sm font-medium text-fg [overflow-wrap:anywhere]">
@@ -1158,18 +1065,16 @@ export function EvidenceFeed({
             items={queueItems}
             open={isDraftQueueOpen}
             onOpenChange={setIsDraftQueueOpen}
-            notification={
-              isDraftQueueOpen && toast?.kind === "saved" ? notification : null
-            }
+            notification={savedNotice}
             activeDraftId={activeDraftId}
             onActiveDraftChange={setActiveDraftId}
             suppressFocusRecovery={suppressQueueFocusRecovery}
-            renderReview={(id, identity) => {
+            renderReview={(id) => {
               // Keep visited editors mounted so corrections survive switching drafts.
               if (id !== activeDraftId && !reviewProjections.has(id))
                 return null;
               const item = activeDraftItems.find((draft) => draft.id === id);
-              return item ? renderCaptureCard(item, identity) : null;
+              return item ? renderCaptureCard(item) : null;
             }}
           />
         ) : null}
@@ -1235,7 +1140,7 @@ export function EvidenceFeed({
         </div>
       </section>
 
-      {(!isDraftQueueOpen || !activeDraftItems.length) && notification}
+      {!isReviewing && notification}
     </div>
   );
 }

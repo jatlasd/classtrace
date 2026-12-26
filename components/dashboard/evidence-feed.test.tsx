@@ -199,6 +199,32 @@ describe("EvidenceFeed capture review", () => {
     return screen.findByRole("dialog", { name: "Drafts to review" });
   }
 
+  function editNote(dialog: HTMLElement, value: string) {
+    fireEvent.click(within(dialog).getByRole("button", { name: "Edit note" }));
+    fireEvent.change(
+      within(dialog).getByRole("textbox", { name: "Evidence note" }),
+      { target: { value } }
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+  }
+
+  function correct(
+    dialog: HTMLElement,
+    field: string,
+    label: string,
+    value: string
+  ) {
+    fireEvent.click(
+      within(dialog).getByRole("button", {
+        name: new RegExp(`^(Add|Change) ${field}`),
+      })
+    );
+    fireEvent.change(within(dialog).getByRole("textbox", { name: label }), {
+      target: { value },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+  }
+
   it("adds a capture to the counted review queue without opening a large panel", async () => {
     renderFeed();
     await finishDraftHydration();
@@ -209,15 +235,14 @@ describe("EvidenceFeed capture review", () => {
     expect(
       screen.getByRole("button", { name: "Drafts to review, 1" })
     ).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Filed as" })).toBeNull();
     expect(
-      screen.queryByRole("heading", { name: "Prepared for approval" })
-    ).toBeNull();
+      screen.getByRole("button", { name: /used a reading strategy/ }).textContent
+    ).toContain("#reading");
 
     fireEvent.click(screen.getByRole("button", { name: "Review" }));
     const dialog = screen.getByRole("dialog", { name: "Drafts to review" });
-    expect(
-      within(dialog).getByRole("heading", { name: "Prepared for approval" })
-    ).toBeTruthy();
+    expect(within(dialog).getByRole("heading", { name: "Filed as" })).toBeTruthy();
     expect(
       within(dialog).getAllByText(
         "used a reading strategy independently #reading"
@@ -245,11 +270,11 @@ describe("EvidenceFeed capture review", () => {
 
     fireEvent.click(rows[0]);
     expect(
-      within(dialog).getAllByRole("heading", { name: "Prepared for approval" })
+      within(dialog).getAllByRole("heading", { name: "Filed as" })
     ).toHaveLength(1);
     fireEvent.click(rows[1]);
     expect(
-      within(dialog).getAllByRole("heading", { name: "Prepared for approval" })
+      within(dialog).getAllByRole("heading", { name: "Filed as" })
     ).toHaveLength(1);
   });
 
@@ -260,220 +285,59 @@ describe("EvidenceFeed capture review", () => {
     await capture("@Mary explained the next step clearly #reading");
 
     const dialog = await openQueueFromToast();
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Edit note or details" })
-    );
-    fireEvent.change(within(dialog).getByLabelText("Evidence note"), {
-      target: { value: "Mary reviewed the strategy carefully." },
-    });
+    editNote(dialog, "Mary reviewed the strategy carefully.");
+    correct(dialog, "topic", "Topic", "fractions");
+    correct(dialog, "tags", "Tags", "#math, review");
     fireEvent.change(within(dialog).getByLabelText("Evidence type"), {
-      target: { value: "Academic check-in" },
+      target: { value: "Progress monitoring" },
     });
-    fireEvent.change(within(dialog).getByLabelText("Topic / skill"), {
-      target: { value: "fractions" },
-    });
-    fireEvent.change(within(dialog).getByLabelText("Performance"), {
-      target: { value: "independent" },
-    });
-    fireEvent.change(within(dialog).getByLabelText("Behavior / work habit"), {
-      target: { value: "careful" },
-    });
-    fireEvent.change(within(dialog).getByLabelText("Tags"), {
-      target: { value: "#math, review" },
-    });
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Show prepared record" })
-    );
 
-    await waitFor(() => {
-      const firstRow = queueRows(dialog)[0];
-      expect(firstRow.textContent).toContain("Mary reviewed the strategy carefully.");
-      expect(firstRow.textContent).toContain(
-        "Academic check-in · fractions · independent · careful · #math · #review"
-      );
-    });
+    expect(queueRows(dialog)[0].textContent).toContain(
+      "Mary reviewed the strategy carefully."
+    );
+    expect(
+      screen.getByRole("button", { name: /Mary reviewed.*Progress monitoring/ })
+        .textContent
+    ).toContain("Progress monitoring · fractions");
 
     fireEvent.click(queueRows(dialog)[1]);
-    await waitFor(() =>
-      expect(queueRows(dialog)[1].getAttribute("aria-expanded")).toBe("true")
-    );
+    expect(queueRows(dialog)[1].getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(queueRows(dialog)[0]);
-    await waitFor(() =>
-      expect(queueRows(dialog)[0].getAttribute("aria-expanded")).toBe("true")
-    );
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Edit note or details" })
-    );
+
     expect(
-      (within(dialog).getByLabelText("Evidence note") as HTMLTextAreaElement)
-        .value
-    ).toBe("Mary reviewed the strategy carefully.");
+      within(dialog).getByRole("combobox", { name: "Evidence type" })
+    ).toHaveProperty("value", "Progress monitoring");
     expect(
-      (within(dialog).getByLabelText("Evidence type") as HTMLSelectElement)
-        .value
-    ).toBe("Academic check-in");
+      within(dialog).getByRole("button", { name: /^Change topic: fractions/ })
+    ).toBeTruthy();
     expect(
-      (within(dialog).getByLabelText("Topic / skill") as HTMLInputElement).value
-    ).toBe("fractions");
-    expect(
-      (within(dialog).getByLabelText("Behavior / work habit") as HTMLInputElement)
-        .value
-    ).toBe("careful");
-    expect(
-      (within(dialog).getByLabelText("Tags") as HTMLInputElement).value
-    ).toBe("#math, review");
+      within(dialog).getByRole("button", { name: /^Change tags: #math, #review/ })
+    ).toBeTruthy();
   });
 
-  it("clears and restores the queue correction badge from reviewed state", async () => {
+  it("names what a queued draft still needs and clears it once settled", async () => {
     renderFeed();
     await finishDraftHydration();
     await capture("@Stacy completed the task independently.");
 
     const dialog = await openQueueFromToast();
-    const row = queueRows(dialog)[0];
-    expect(row.textContent).toContain("Needs correction");
+    expect(queueRows(dialog)[0].textContent).toContain("Needs a student");
+    expect(
+      within(dialog).queryByRole("button", { name: "Approve and save" })
+    ).toBeNull();
+
     const rosterSearch = within(dialog).getByRole("combobox", {
-      name: "Match roster student",
+      name: "Find on your roster",
     });
     fireEvent.change(rosterSearch, { target: { value: "Mary" } });
     fireEvent.keyDown(rosterSearch, { key: "Enter" });
 
-    await waitFor(() =>
-      expect(queueRows(dialog)[0].textContent).not.toContain("Needs correction")
-    );
-
+    expect(queueRows(dialog)[0].textContent).not.toContain("Needs");
     expect(within(dialog).getByRole("heading", { name: "Mary" })).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Edit note or details" }));
     fireEvent.change(within(dialog).getByLabelText("Evidence date"), {
       target: { value: "2026-05-31" },
     });
-    await waitFor(() =>
-      expect(queueRows(dialog)[0].textContent).toContain("Needs correction")
-    );
-  });
-
-  it("marks an unresolved draft and opens its required correction controls", async () => {
-    renderFeed();
-    await finishDraftHydration();
-    await capture("@Stacy completed the task independently.");
-    fireEvent.click(screen.getByRole("button", { name: "Review" }));
-
-    expect(
-      await screen.findByRole("heading", { name: "Needs correction" })
-    ).toBeTruthy();
-    expect(screen.getByText(/Resolve @Stacy/i)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Approve and save" })).toBeNull();
-  });
-
-  it("discards the old row projection after a successful source reprocess", async () => {
-    renderFeed();
-    await finishDraftHydration();
-    await capture("@Mary used a reading strategy independently #reading");
-
-    const dialog = await openQueueFromToast();
-    const row = queueRows(dialog)[0];
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Edit note or details" })
-    );
-    fireEvent.change(within(dialog).getByLabelText("Evidence note"), {
-      target: { value: "Old reviewed projection" },
-    });
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Show prepared record" })
-    );
-    expect(row.textContent).toContain("Old reviewed projection");
-
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Edit original capture" })
-    );
-    fireEvent.change(within(dialog).getByLabelText("Original capture"), {
-      target: { value: "@Mary explained progress clearly #progress" },
-    });
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Save original capture" })
-    );
-
-    await waitFor(() => {
-      expect(
-        (within(dialog).getByLabelText("Evidence note") as HTMLTextAreaElement)
-          .value
-      ).toContain("explained progress clearly #progress");
-    });
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Show prepared record" })
-    );
-    await waitFor(() => {
-      expect(row.textContent).not.toContain("Old reviewed projection");
-      expect(row.textContent).toContain("explained progress clearly #progress");
-    });
-  });
-
-  it.each([
-    ["zero-student", "This edit has no student mention.", "Mention one student"],
-    [
-      "multi-student",
-      "@Mary @Jeff discussed the same task.",
-      "Choose one student",
-    ],
-  ] as const)(
-    "keeps a %s original-edit failure inside its draft review",
-    async (_caseName, editedText, errorText) => {
-      renderFeed();
-      await finishDraftHydration();
-      await capture("@Mary used a reading strategy independently #reading");
-
-      const dialog = await openQueueFromToast();
-      fireEvent.click(
-        within(dialog).getByRole("button", { name: "Edit original capture" })
-      );
-      const sourceNote = within(dialog).getByLabelText(
-        "Original capture"
-      ) as HTMLTextAreaElement;
-      fireEvent.change(sourceNote, { target: { value: editedText } });
-      fireEvent.click(
-        within(dialog).getByRole("button", { name: "Save original capture" })
-      );
-
-      const alert = await within(dialog).findByRole("alert");
-      expect(alert.textContent).toContain(errorText);
-      expect(document.activeElement).toBe(alert);
-      expect(sourceNote.value).toBe(editedText);
-      expect(sourceNote.getAttribute("aria-describedby")).toBe(alert.id);
-      expect(
-        Array.from(document.querySelectorAll<HTMLElement>('p[role="alert"]')).some(
-          (candidate) => !dialog.contains(candidate)
-        )
-      ).toBe(false);
-    }
-  );
-
-  it("does not carry an original-edit error into another queued draft", async () => {
-    renderFeed();
-    await finishDraftHydration();
-    await capture("@Mary used a reading strategy independently #reading");
-    await capture("@Mary explained the next step clearly #reading");
-
-    const dialog = await openQueueFromToast();
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Edit original capture" })
-    );
-    fireEvent.change(within(dialog).getByLabelText("Original capture"), {
-      target: { value: "No student mention here." },
-    });
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Save original capture" })
-    );
-    await within(dialog).findByRole("alert");
-
-    fireEvent.click(queueRows(dialog)[1]);
-    await waitFor(() =>
-      expect(queueRows(dialog)[1].getAttribute("aria-expanded")).toBe("true")
-    );
-    const activeReview = document.getElementById(
-      queueRows(dialog)[1].getAttribute("aria-controls") ?? ""
-    );
-    expect(activeReview).not.toBeNull();
-    expect(within(activeReview as HTMLElement).queryByRole("alert")).toBeNull();
+    expect(queueRows(dialog)[0].textContent).toContain("Needs a date");
   });
 
   it("returns focus to the composer after deleting the sole draft", async () => {
@@ -532,7 +396,7 @@ describe("EvidenceFeed capture review", () => {
     await capture("@Mary explained equivalent fractions.");
     const dialog = await openQueueFromToast();
     fireEvent.click(within(dialog).getByRole("button", { name: "Approve and save" }));
-    expect(await within(dialog).findByText("Saved to Mary's trace.")).toBeTruthy();
+    expect(await within(dialog).findByText("Saved to Mary’s trace.")).toBeTruthy();
     expect(within(dialog).getByRole("link", { name: "Open trace" })).toBeTruthy();
     const nextRecord = within(dialog).getByRole("region", { name: "Review Mary" });
     expect(within(nextRecord).getByText("used a reading strategy independently.")).toBeTruthy();
@@ -576,7 +440,7 @@ describe("EvidenceFeed capture review", () => {
     dialog = screen.getByRole("dialog", { name: "Drafts to review" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Approve and save" }));
 
-    expect(await screen.findByText("Saved to Mary's trace.")).toBeTruthy();
+    expect(await screen.findByText("Saved to Mary’s trace.")).toBeTruthy();
     expect(submittedDraftIds()).toEqual([draftId, draftId, draftId]);
     expect(window.sessionStorage.getItem(SESSION_DRAFT_STORAGE_KEY)).toBeNull();
   });
@@ -599,7 +463,7 @@ describe("EvidenceFeed capture review", () => {
       "An earlier version of this draft is already saved."
     );
     expect(within(dialog).getByRole("button", { name: "Approve and save" })).toBeTruthy();
-    expect(screen.queryByText("Saved to Mary's trace.")).toBeNull();
+    expect(screen.queryByText("Saved to Mary’s trace.")).toBeNull();
     expect(await screen.findByText(savedRecord.evidenceNote)).toBeTruthy();
     expect(window.sessionStorage.getItem(SESSION_DRAFT_STORAGE_KEY)).not.toBeNull();
   });
@@ -754,23 +618,13 @@ describe("EvidenceFeed capture review", () => {
     await finishDraftHydration();
     await capture("@Mary used a reading strategy independently #reading");
     const dialog = await openQueueFromToast();
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Edit note or details" })
-    );
-    fireEvent.change(within(dialog).getByLabelText("Evidence note"), {
-      target: { value: "Teacher-approved note, exactly as reviewed." },
-    });
-    fireEvent.change(within(dialog).getByLabelText("Tags"), {
-      target: { value: "#math, follow-up" },
-    });
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Show prepared record" })
-    );
+    editNote(dialog, "Teacher-approved note, exactly as reviewed.");
+    correct(dialog, "tags", "Tags", "#math, follow-up");
     fireEvent.click(
       await screen.findByRole("button", { name: "Approve and save" })
     );
 
-    expect(await screen.findByText("Saved to Mary's trace.")).toBeTruthy();
+    expect(await screen.findByText("Saved to Mary’s trace.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Drafts to review/ })).toBeNull();
     expect(screen.getByLabelText(/Saved evidence for Mary/)).toBeTruthy();
     expect(

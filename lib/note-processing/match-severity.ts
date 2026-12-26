@@ -1,6 +1,7 @@
 import { PHYSICAL_HIT } from "./match-behavior";
 import { isBehaviorCount } from "./extract-data-points";
 import { compileLexicon, matchLexicon } from "./matcher-utils";
+import { describeDataPoint } from "./quote-note";
 import type { MatchResult, NoteAnalysis } from "./types";
 
 export const SEVERITY_LEXICON = compileLexicon({
@@ -55,12 +56,18 @@ export const SEVERITY_LEXICON = compileLexicon({
 });
 
 export function matchSeverity(analysis: NoteAnalysis): MatchResult {
-  const repeatedRedirection = analysis.dataPoints.some((point) =>
+  const repeatedRedirection = analysis.dataPoints.find((point) =>
     isBehaviorCount(point, 3)
   );
   return matchLexicon(analysis, SEVERITY_LEXICON, {
     boosts: repeatedRedirection
-      ? [{ key: "moderate", weight: 2, source: "data:count" }]
+      ? [
+          {
+            key: "moderate",
+            weight: 2,
+            source: describeDataPoint(repeatedRedirection),
+          },
+        ]
       : [],
   });
 }

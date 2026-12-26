@@ -22,7 +22,7 @@ const items: DraftReviewQueueItem[] = [
     note: "First note",
     filing: "General observation",
     timestamp: "Just now",
-    needsCorrection: false,
+    attention: "",
     hasPhoto: false,
   },
   {
@@ -31,7 +31,7 @@ const items: DraftReviewQueueItem[] = [
     note: "Middle note",
     filing: "General observation",
     timestamp: "Just now",
-    needsCorrection: false,
+    attention: "",
     hasPhoto: false,
   },
   {
@@ -40,7 +40,7 @@ const items: DraftReviewQueueItem[] = [
     note: "Last note",
     filing: "General observation",
     timestamp: "Just now",
-    needsCorrection: false,
+    attention: "",
     hasPhoto: false,
   },
 ];
@@ -54,9 +54,11 @@ function rowButtons(dialog: HTMLElement): HTMLButtonElement[] {
 function QueueHarness({
   initialItems = items,
   initialActiveDraftId = null,
+  onApprove,
 }: {
   initialItems?: DraftReviewQueueItem[];
   initialActiveDraftId?: string | null;
+  onApprove?: (id: string) => void;
 }) {
   const [queueItems, setQueueItems] = useState(initialItems);
   const [open, setOpen] = useState(false);
@@ -92,7 +94,21 @@ function QueueHarness({
             >
               Remove active
             </button>
-            {id === "first" ? (
+            {onApprove ? (
+              <button
+                type="button"
+                data-approve-draft=""
+                onClick={() => {
+                  onApprove(id);
+                  setQueueItems((current) =>
+                    current.filter((item) => item.id !== id)
+                  );
+                }}
+              >
+                Approve {id}
+              </button>
+            ) : null}
+            {id === "first" && !onApprove ? (
               <>
                 <button type="button">Edit first note</button>
                 <button type="button" disabled>
@@ -249,5 +265,52 @@ describe("DraftReviewQueue", () => {
 
     expect(document.activeElement).toBe(removeMiddle);
     expect(within(dialog).getByText("First note")).toBeTruthy();
+  });
+
+  it("ignores a late second tap until the next record has been on screen", async () => {
+    const onApprove = vi.fn();
+    render(<QueueHarness onApprove={onApprove} />);
+    const dialog = openQueue();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Approve first" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Approve middle" }));
+    fireEvent.keyDown(dialog, { key: "Enter", ctrlKey: true });
+    expect(onApprove.mock.calls).toEqual([["first"]]);
+
+    await new Promise((resolve) => window.setTimeout(resolve, 800));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Approve middle" }));
+    expect(onApprove.mock.calls).toEqual([["first"], ["middle"]]);
+  });
+
+  it("approves only the visible record with Ctrl or Command and Enter", () => {
+    const onApprove = vi.fn();
+    render(<QueueHarness onApprove={onApprove} />);
+    const dialog = openQueue();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Next draft" }));
+
+    fireEvent.keyDown(dialog, { key: "Enter" });
+    fireEvent.keyDown(dialog, { key: "Enter", metaKey: true, repeat: true });
+    expect(onApprove).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(dialog, { key: "Enter", metaKey: true });
+    expect(onApprove.mock.calls).toEqual([["middle"]]);
+  });
+
+  it("shows how each draft is filed and what it still needs before opening it", () => {
+    render(
+      <QueueHarness
+        initialItems={[
+          { ...items[0], attention: "Needs a student" },
+          items[1],
+          items[2],
+        ]}
+      />
+    );
+    const row = screen.getByRole("button", { name: /First note/ });
+    expect(row.textContent).toContain("General observation");
+    expect(row.textContent).toContain("Needs a student");
+    expect(
+      screen.getByRole("button", { name: /Middle note/ }).textContent
+    ).not.toContain("Needs");
   });
 });

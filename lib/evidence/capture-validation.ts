@@ -166,13 +166,19 @@ export function parseStudentNames(value: string): string[] {
   return parseCommaSeparated(value).map((name) => name.replace(/^@/, ""));
 }
 
+/** Tags are saved in lowercase, so review shows them that way too. */
 export function parseTags(value: string): string[] {
-  return parseCommaSeparated(value).map((tag) => normalizeTag(tag));
+  const tags = value
+    .split(/,|\s(?=#)/)
+    .map((tag) => normalizeTag(tag).toLowerCase())
+    .filter(Boolean);
+  return [...new Set(tags)];
 }
 
+/** Each line is one follow-up. A comma stays inside the teacher's sentence. */
 export function parseFollowUpNotes(value: string): string[] {
   return value
-    .split(/\n|,/)
+    .split("\n")
     .map((item) => item.trim())
     .filter(Boolean);
 }
@@ -214,6 +220,7 @@ export function resolveCaptureDisplay(
     behavior: fields.behavior,
     followUps: fields.followUpNotes,
     suggestedFollowUps: [],
+    reasons: {},
     needsReview: hasUnresolved,
     cleanText: validation.evidenceNote ?? base.cleanText,
   };

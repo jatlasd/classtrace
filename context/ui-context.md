@@ -68,12 +68,17 @@ Keep the logo link named in both layouts.
 - Keep pending work visible beside saved evidence on desktop and above it on
   phones. Bound the draft list so a long queue does not bury retrieval.
 - Each draft opens directly to review. Prioritize student matching when needed,
-  then the exact Evidence note, date and proposed filing. Preserve in-memory
-  changes when switching drafts. Require a separate approval for every record.
+  then the exact Evidence note, then the filing and date. Show why each value
+  was read from the note and let the teacher correct it in place. Do not add a
+  separate edit mode. Preserve in-memory changes when switching drafts or
+  closing review. Require a separate approval for every record.
+- Never change a value the teacher corrected, or refile an edited note, without
+  the teacher choosing it.
 - Teacher validation is the transition from provisional to saved.
   Never make a deterministic interpretation look permanently saved.
-- Successful approval produces a separate transient toast stating that the
-  record was saved to the student's trace and linking directly to that trace.
+- Successful approval states that the record was saved to the student's trace
+  and links directly to that trace, in the review header while drafts remain
+  and in a transient toast after the last one.
 - Saved evidence appears in an open chronological trace rather than repeated
   cards. Evidence text leads; identity, date, class, structured details, photo,
   follow-up, and actions support scanning.

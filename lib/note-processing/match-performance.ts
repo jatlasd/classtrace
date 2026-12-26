@@ -1,5 +1,6 @@
 import { scorePercentages } from "./extract-data-points";
 import { compileLexicon, matchLexicon } from "./matcher-utils";
+import { describeDataPoint } from "./quote-note";
 import type { MatchResult, NoteAnalysis } from "./types";
 
 const PERSISTING = ["still"];
@@ -152,18 +153,25 @@ const LOW_SCORE_PERCENT = 40;
 function performanceFromData({ dataPoints }: NoteAnalysis): MatchResult | undefined {
   const trend = dataPoints.find((point) => point.kind === "trend");
   if (trend?.kind === "trend" && trend.to > trend.from) {
-    return { value: "improving", confidence: "medium", sources: ["data:trend"] };
+    return {
+      value: "improving",
+      confidence: "medium",
+      sources: [describeDataPoint(trend)],
+    };
   }
 
-  const percentages = scorePercentages(dataPoints);
-  if (percentages.length === 0) return undefined;
-  const latest = percentages[percentages.length - 1];
+  const latest = dataPoints
+    .filter((point) => scorePercentages([point]).length > 0)
+    .at(-1);
+  if (!latest) return undefined;
+  const [percentage] = scorePercentages([latest]);
+  const sources = [describeDataPoint(latest)];
 
-  if (latest >= HIGH_SCORE_PERCENT) {
-    return { value: "correct", confidence: "medium", sources: ["data:score"] };
+  if (percentage >= HIGH_SCORE_PERCENT) {
+    return { value: "correct", confidence: "medium", sources };
   }
-  if (latest <= LOW_SCORE_PERCENT) {
-    return { value: "struggling", confidence: "medium", sources: ["data:score"] };
+  if (percentage <= LOW_SCORE_PERCENT) {
+    return { value: "struggling", confidence: "medium", sources };
   }
   return undefined;
 }

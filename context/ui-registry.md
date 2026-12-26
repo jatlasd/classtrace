@@ -163,18 +163,39 @@ File: `components/dashboard/quick-capture-card.tsx`
 Files: `components/dashboard/draft-review-queue.tsx`,
 `components/dashboard/evidence-capture-card.tsx`,
 `components/dashboard/interpretation-review-panel.tsx`,
+`components/dashboard/review-filing.tsx`,
 `components/dashboard/student-resolution-field.tsx`
 
 - A counted heading and scrollable list show temporary drafts, their capture
-  times, note previews, photo state, correction needs and midnight expiry.
-  Each row and the transient Review action open the selected draft directly.
+  times, note previews, filing, photo state and midnight expiry. A marigold dot
+  names what a draft still needs, such as “Needs a student”. Each row and the
+  transient Review action open the selected draft directly.
 - The centered dialog shows a list beside the selected record at `md` when
   there are multiple drafts. Smaller screens use previous/next controls and
-  phones use a bottom sheet. Closing returns focus to the opener.
-- The record leads with identity, handle and class. Original capture editing
-  and deletion use distinct icon buttons. The Evidence note is 20px with a
-  separate date and a compact Filed as section. Editing exposes the exact
-  note and structured fields. Unmatched students open matching first.
+  phones use a bottom sheet. With several drafts the dialog keeps one size, so
+  the controls stay put. Closing returns focus to the opener.
+- The record leads with identity, handle and class beside Change student and a
+  delete icon button. The Evidence note is 20px, or 17px when long, and is
+  edited in place.
+- Filed as uses ruled rows: label, value, reason. The reason quotes the note,
+  as in `From “struggled”` or `Best guess from “prompt”`. The evidence type is
+  a native select and the date a native date input. Topic, Performance,
+  Behavior, Tags and Follow-up open one inline editor at a time; Performance
+  and Behavior add choice buttons. Escape restores the value and Enter keeps
+  it. A changed row reads “You changed this from …” or “Added by you” with
+  Undo.
+- Editing the note leaves the filing alone. If the new wording reads
+  differently, a Live Soft panel names the difference and offers Use new
+  reading. It never offers to replace a corrected value.
+- An unmatched student shows “Who is @handle?” with up to three Did you mean
+  matches. Someone else opens roster search and student creation. Nothing is
+  matched until the teacher chooses.
+- Approve and save sits in a sticky bar. When a student, photo, note, type or
+  date is unsettled, the same button is outlined, names the step and moves
+  focus there. Ctrl/Command+Enter presses the visible button.
+- After a save, the next record ignores approval for 700ms from when it is
+  painted, so a late second tap cannot approve a record the teacher has not
+  seen.
 - Follow-up suggestions use supporting ink and the label “Suggestion, not
   saved”. They never prefill Follow-up notes and disappear once the teacher
   changes the note or performance. The marigold rule is only for follow-ups
@@ -184,7 +205,8 @@ Files: `components/dashboard/draft-review-queue.tsx`,
   draft requires confirmation.
 - Approve and save or confirmed deletion focuses the next surviving record.
   The final removal returns focus to capture. Passive expiry leaves unrelated
-  focus alone. Save confirmation links to the student's trace.
+  focus alone. Save confirmation links to the student's trace, replacing the
+  expiry line in the dialog header while drafts remain.
 
 ## Feed and saved evidence trace
 

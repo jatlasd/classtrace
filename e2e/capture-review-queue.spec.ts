@@ -22,22 +22,24 @@ async function captureDraft(page: Page, text: string): Promise<void> {
 }
 
 async function expectVisibleFocusInsideDialog(
-  page: Page,
   dialog: Locator
 ): Promise<void> {
-  const focused = page.locator(":focus");
-  await expect(focused).toBeVisible();
-  expect(
-    await focused.evaluate((element) => {
-      const dialogElement = element.closest('[role="dialog"]');
-      return Boolean(
-        dialogElement &&
-          dialogElement.contains(element) &&
-          !element.closest("[hidden], [aria-hidden='true']")
-      );
-    })
-  ).toBe(true);
-  await expect(dialog.locator(":focus")).toBeVisible();
+  // Chromium stops matching :focus while a date input's calendar button has
+  // focus, so this reads the active element instead.
+  await expect
+    .poll(() =>
+      dialog.evaluate((dialogElement) => {
+        const active = document.activeElement;
+        return Boolean(
+          active &&
+            active !== dialogElement &&
+            dialogElement.contains(active) &&
+            active.checkVisibility({ visibilityProperty: true }) &&
+            !active.closest("[hidden], [aria-hidden='true']")
+        );
+      })
+    )
+    .toBe(true);
 }
 
 test.describe("capture review queue focus", () => {
@@ -57,47 +59,63 @@ test.describe("capture review queue focus", () => {
     await expect(closeButton).toBeFocused();
 
     await page.keyboard.press("Shift+Tab");
-    await expectVisibleFocusInsideDialog(page, dialog);
+    await expectVisibleFocusInsideDialog(dialog);
     await page.keyboard.press("Tab");
-    await expectVisibleFocusInsideDialog(page, dialog);
+    await expectVisibleFocusInsideDialog(dialog);
 
     await dialog.locator("li > button[aria-expanded]").first().click();
-    await expectVisibleFocusInsideDialog(page, dialog);
-    for (let index = 0; index < 14; index += 1) {
+    await expectVisibleFocusInsideDialog(dialog);
+    for (let index = 0; index < 20; index += 1) {
       await page.keyboard.press("Tab");
-      await expectVisibleFocusInsideDialog(page, dialog);
+      await expectVisibleFocusInsideDialog(dialog);
     }
   });
 
-  test("keeps an invalid original edit inside the mobile review sheet", async ({
+  test("settles an unmatched student and corrects a value in the mobile sheet", async ({
     page,
   }) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 390, height: 844 });
     await clearDraftsAndOpenCapture(page);
-    await captureDraft(page, "@Mary used a reading strategy independently #reading");
+    await captureDraft(page, "@Marry struggled with fractions #math");
 
     await page.getByRole("button", { name: "Review", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Drafts to review" });
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: "Edit original capture" }).click();
-    const sourceNote = dialog.getByLabel("Original capture");
-    await sourceNote.fill("This edit has no student mention.");
-    const saveSourceButton = dialog.getByRole("button", {
-      name: "Save original capture",
-    });
-    await saveSourceButton.focus();
-    await page.keyboard.press("Enter");
+    await expect(
+      dialog.getByRole("button", { name: "Approve and save" })
+    ).toHaveCount(0);
 
-    const alert = dialog.getByRole("alert").last();
-    await expect(alert).toBeVisible();
-    await expect(sourceNote).toHaveAttribute("aria-invalid", "true");
-    await expect(sourceNote).toHaveAttribute(
-      "aria-describedby",
-      await alert.getAttribute("id") ?? ""
-    );
-    await expect(alert).toBeFocused();
-    await expectVisibleFocusInsideDialog(page, dialog);
-    await expect(page.locator(".fixed.inset-0")).toBeVisible();
+    await dialog.getByRole("button", { name: "Choose a student" }).click();
+    await expectVisibleFocusInsideDialog(dialog);
+    await dialog.getByRole("button", { name: /^Mary/ }).click();
+    await expect(dialog.getByRole("heading", { name: "Mary" })).toBeFocused();
+    await expect(
+      dialog.getByRole("button", { name: "Approve and save" })
+    ).toBeInViewport({ ratio: 1 });
+
+    await dialog.getByRole("button", { name: /^Change topic/ }).click();
+    const topic = dialog.getByRole("textbox", { name: "Topic" });
+    await topic.fill("comparing fractions");
+    await topic.press("Escape");
+    await expect(dialog).toBeVisible();
+    const topicRow = dialog.getByRole("button", {
+      name: "Change topic: fractions. From “fractions”",
+    });
+    await expect(topicRow).toBeFocused();
+
+    await topicRow.click();
+    await topic.fill("comparing fractions");
+    await topic.press("Enter");
+    await expect(
+      dialog.getByRole("button", {
+        name: "Change topic: comparing fractions. You changed this from fractions",
+      })
+    ).toBeFocused();
+    expect(
+      await dialog.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth
+      )
+    ).toBe(true);
   });
 });
