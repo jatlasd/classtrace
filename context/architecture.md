@@ -89,7 +89,10 @@ signed-in Clerk user
   outside this teacher beta gate.
 - The current agreement, terms, and privacy versions are immutable server-owned
   code constants. Only the agreement version determines whether acceptance is
-  current.
+  current. The terms and privacy versions match the dates on those pages.
+- The agreement limits the beta to fictional or synthetic student information.
+  Public pages and in-product guidance must state the same rule and must not
+  offer school policy or authorization as a way around it.
 - Incomplete step progress is transient React state. ClassTrace does not store
   partial acknowledgements in PostgreSQL or browser storage.
 - Final submission validates the exact six server-defined acknowledgement IDs.
@@ -182,7 +185,7 @@ photo data remain inside the approved temporary stores.
 
 ### Permanent evidence boundary
 
-The client submits only the reviewed Evidence note, structured fields, and optional normalized photo when the teacher validates. The server:
+The client submits only the reviewed Evidence note, structured fields, optional normalized photo, and the draft's random ID when the teacher validates. Parser follow-up suggestions are review hints; they are never submitted or saved. The server:
 
 1. Resolves the authenticated workspace.
 2. Enforces input length/count limits.
@@ -191,6 +194,23 @@ The client submits only the reviewed Evidence note, structured fields, and optio
 5. Rechecks the optional class relation in the same workspace.
 6. Independently validates and re-encodes any photo without image analysis.
 7. Writes the evidence record and optional photo inside the shared serializable transaction protocol.
+
+#### Retried saves
+
+A save response can be lost after the record is committed. `EvidenceRecord.sourceDraftId`
+holds the draft ID and is unique within the workspace, so one draft can create at
+most one record. The draft keeps its ID across failed attempts and refreshes.
+
+- An identical retry returns the original record. The summary and class are
+  ignored in that comparison because they are derived.
+- A retry whose reviewed content or photo changed is refused with an
+  explanation. The saved record is never overwritten.
+- Deleting the saved record frees the draft to be approved again.
+- After any failed write the server checks for the draft's record before
+  reporting failure. The client describes a missing response as unconfirmed.
+
+Evidence saved before this column has a null draft ID. The ID is not shown,
+logged, or exported.
 
 An unmatched mention may remain only in the temporary draft. During review,
 the teacher may match it to an active roster student or create a roster student
@@ -369,8 +389,8 @@ requires a same-origin request and resolves the current accepted workspace.
 current acceptance in a repeatable-read snapshot. It selects workspace and
 teacher display metadata, every class and roster entry (including archived
 ones), all saved evidence and photo metadata. Clerk identifiers, account
-agreement history, operator audit rows and temporary drafts are outside
-the workspace export.
+agreement history, operator audit rows, temporary drafts and saved draft IDs
+are outside the workspace export.
 
 `workspaceFiles` emits one workspace's relative files independently of HTTP
 and ZIP packaging. Version 1 includes a README, a manifest with counts, the

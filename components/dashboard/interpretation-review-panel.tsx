@@ -318,6 +318,15 @@ function InterpretationReviewPanelContent({
               : null;
   const matchingStudent =
     approvalBlocker === "student" && needsStudentResolution;
+  // Suggestions describe the capture as ClassTrace read it, so they go away
+  // once the teacher changes the note or performance they were based on.
+  const suggestedFollowUps =
+    photoOnly ||
+    matchingStudent ||
+    form.evidenceNote !== display.cleanText ||
+    form.performance !== (display.performance ?? "")
+      ? []
+      : display.suggestedFollowUps;
   const showDetails = detailsOpen || approvalBlocker !== null;
   const projectionFields = formStateToFields(
     form,
@@ -477,7 +486,12 @@ function InterpretationReviewPanelContent({
     try {
       result = await onConfirm(fields, saveInput);
     } catch {
-      result = { success: false, error: "Failed to save evidence." };
+      // The request may have reached the server. Retrying reuses the draft ID.
+      result = {
+        success: false,
+        error:
+          "We couldn’t confirm this was saved. Check your connection, then approve it again. It won’t be saved twice.",
+      };
     } finally {
       setIsSaving(false);
       onSavePendingChange?.(false);
@@ -804,13 +818,20 @@ function InterpretationReviewPanelContent({
         </div>
       ) : null}
 
+      {suggestedFollowUps.length > 0 ? (
+        <p className="mt-3 text-sm leading-relaxed text-fg-2">
+          <span className="label mr-2 text-fg-3">Suggestion, not saved</span>
+          {suggestedFollowUps.join(" · ")}
+        </p>
+      ) : null}
+
       <div aria-live="polite" className="mt-3 empty:mt-0">
         {validationError ? (
           <p
             ref={validationErrorRef}
             role="alert"
             tabIndex={-1}
-            className="text-sm text-danger outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-plate"
+            className="scroll-mb-24 text-sm text-danger outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-plate"
           >
             {validationError}
           </p>

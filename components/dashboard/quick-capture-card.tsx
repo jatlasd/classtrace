@@ -491,8 +491,8 @@ export function QuickCaptureCard({
           <div className="space-y-2">
             <p className="label text-live">Photo ready</p>
             <p className="text-[13px] leading-relaxed text-fg-2">
-              Check for other students or identifying details. The photo stays
-              on this device until approval.
+              Use only made-up student work during the beta, and check for
+              identifying details. The photo stays on this device until approval.
             </p>
           </div>
           <div className="col-span-2 flex flex-wrap gap-1.5">

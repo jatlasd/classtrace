@@ -17,7 +17,7 @@ const questions = [
   ],
   [
     "Can I capture just a photo?",
-    "Yes. Take a photo or choose one from your library. You can save one photo, a note or both after confirming the student and reviewing the draft.",
+    "Yes. Take a photo or choose one from your library. You can save one photo, a note or both after confirming the student and reviewing the draft. Don’t photograph real student work during the beta.",
   ],
   [
     "What happens to unfinished drafts?",
@@ -25,7 +25,7 @@ const questions = [
   ],
   [
     "Can I use ClassTrace at my school?",
-    "Check your school’s policies before entering student information in the invitation-only beta. Keep official records in your school’s required system.",
+    "Not with real students. The invitation-only beta is for made-up students and made-up information only. Follow your school’s rules about the tools you use, and keep official records in your school’s required system.",
   ],
 ];
 

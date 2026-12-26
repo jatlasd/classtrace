@@ -6,7 +6,7 @@ ClassTrace is a teacher-first student evidence capture app. It helps an individu
 quick capture → deterministic draft → teacher review → saved evidence → Explore/timeline/report
 ```
 
-ClassTrace is currently an invitation-only limited beta. It is not represented as production-ready, compliant, district-approved, or suitable as a system of record.
+ClassTrace is currently an invitation-only limited beta for fictional or synthetic student information only. It is not represented as production-ready, compliant, district-approved, or suitable as a system of record.
 
 ## Product
 

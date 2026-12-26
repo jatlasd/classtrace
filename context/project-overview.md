@@ -44,9 +44,10 @@ The strongest early users are special education teachers, case managers, interve
 - During review, an unmatched mention must be matched to an active roster
   student or resolved by creating a student in an active class.
 - Permanent evidence must resolve to exactly one active roster student.
-- Deterministic rules suggest evidence type, topic, performance, behavior, tags, follow-up, and summary.
+- Deterministic rules suggest evidence type, topic, performance, behavior, tags, and summary. Follow-up suggestions appear only as review hints; a saved follow-up is always written by the teacher.
 - Captured drafts collect in a temporary review queue. Ordinary meaningful drafts show the student, date, exact Evidence note, optional photo state, and a compact deterministic filing result for quick teacher approval. Detailed editing opens only when the teacher requests it or the draft is genuinely unsaveable or semantically unresolved. Evidence dates are limited to the teacher-local calendar window from workspace creation through today.
 - Saving creates a permanent evidence record containing a reviewed note, one validated photo, or both; raw capture text and original photo data are not part of that record.
+- Approving the same draft again after a lost response never creates a second record.
 - Every successful save produces transient confirmation that the observation was saved to the student's trace, with a direct link to open that trace. The first workspace save may use stronger copy without creating a separate onboarding state.
 - Saved records appear in a paged global feed and a paged student timeline. The
   timeline supports deterministic text, classification, topic, tag, and
@@ -123,4 +124,4 @@ Avoid inflated terms such as intelligence, insights, automation, compliance, cas
 
 ## Readiness posture
 
-ClassTrace is operating as an invitation-only limited beta for a small teacher cohort. That beta posture does not represent the service as production-ready, compliant, district-approved, or suitable as a system of record. Expansion beyond the limited cohort still requires deployment validation, monitoring, backup/restore decisions, policy and legal review, and evidence from real teacher use.
+ClassTrace is operating as an invitation-only limited beta for a small teacher cohort. The beta agreement permits only fictional or synthetic student information, and all public and in-product guidance must say the same. That beta posture does not represent the service as production-ready, compliant, district-approved, or suitable as a system of record. Expansion beyond the limited cohort still requires deployment validation, monitoring, backup/restore decisions, policy and legal review, and evidence from real teacher use.

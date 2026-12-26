@@ -31,7 +31,7 @@ export default async function TermsPage() {
       title="ClassTrace beta terms"
       description="These plain-language terms set expectations for using an early ClassTrace beta. By creating or using an account, you agree to use the service within these limits."
       sections={sections}
-      lastUpdated="August 21, 2026"
+      lastUpdated="December 26, 2026"
     >
       <PublicNote>
         ClassTrace is an early beta, not a district system of record. It is not
@@ -60,7 +60,9 @@ export default async function TermsPage() {
         <p>You agree to:</p>
         <ul>
           <li>
-            use ClassTrace only for information you are authorized to handle;
+            use only made-up students and made-up information during this
+            beta, and never enter, photograph, or upload anything about a real
+            student;
           </li>
           <li>
             follow the policies and approval requirements of your school,

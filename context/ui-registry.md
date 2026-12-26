@@ -175,6 +175,10 @@ Files: `components/dashboard/draft-review-queue.tsx`,
   and deletion use distinct icon buttons. The Evidence note is 20px with a
   separate date and a compact Filed as section. Editing exposes the exact
   note and structured fields. Unmatched students open matching first.
+- Follow-up suggestions use supporting ink and the label “Suggestion, not
+  saved”. They never prefill Follow-up notes and disappear once the teacher
+  changes the note or performance. The marigold rule is only for follow-ups
+  the teacher wrote.
 - Missing restored photos block approval until reattached or explicitly
   omitted when a note remains. Removing the sole photo of an otherwise empty
   draft requires confirmation.

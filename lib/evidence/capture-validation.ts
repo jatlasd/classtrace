@@ -213,6 +213,7 @@ export function resolveCaptureDisplay(
     performance: fields.performance,
     behavior: fields.behavior,
     followUps: fields.followUpNotes,
+    suggestedFollowUps: [],
     needsReview: hasUnresolved,
     cleanText: validation.evidenceNote ?? base.cleanText,
   };

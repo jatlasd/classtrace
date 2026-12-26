@@ -541,6 +541,69 @@ describe("EvidenceFeed capture review", () => {
     expect(document.activeElement).toBe(nextRecord);
   });
 
+  it("reuses the draft ID when a save response is lost, even after a refresh", async () => {
+    mocks.saveValidatedEvidence.mockRejectedValue(new TypeError("Failed to fetch"));
+    const submittedDraftIds = () =>
+      mocks.saveValidatedEvidence.mock.calls.map(
+        ([formData]) =>
+          JSON.parse((formData as FormData).get("evidence") as string)
+            .sourceDraftId
+      );
+    const { unmount } = renderFeed();
+    await finishDraftHydration();
+    await capture("@Mary used a reading strategy independently.");
+    const { id: draftId } = JSON.parse(
+      window.sessionStorage.getItem(SESSION_DRAFT_STORAGE_KEY) as string
+    ).drafts[0];
+
+    let dialog = await openQueueFromToast();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Approve and save" }));
+    expect((await within(dialog).findByRole("alert")).textContent).toMatch(
+      /couldn’t confirm this was saved.*won’t be saved twice/i
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Approve and save" }));
+    await waitFor(() => expect(submittedDraftIds()).toHaveLength(2));
+    unmount();
+
+    mocks.saveValidatedEvidence.mockResolvedValue({
+      success: true,
+      evidenceId: "evidence_1",
+      isFirstWorkspaceEvidence: false,
+    });
+    renderFeed();
+    await finishDraftHydration();
+    fireEvent.click(screen.getByRole("button", { name: "Drafts to review, 1" }));
+    dialog = screen.getByRole("dialog", { name: "Drafts to review" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Approve and save" }));
+
+    expect(await screen.findByText("Saved to Mary's trace.")).toBeTruthy();
+    expect(submittedDraftIds()).toEqual([draftId, draftId, draftId]);
+    expect(window.sessionStorage.getItem(SESSION_DRAFT_STORAGE_KEY)).toBeNull();
+  });
+
+  it("keeps an edited draft and shows the record its first attempt saved", async () => {
+    mocks.saveValidatedEvidence.mockResolvedValue({
+      success: false,
+      alreadySaved: true,
+      error: "An earlier version of this draft is already saved.",
+    });
+    mocks.queryEvidenceFeed.mockResolvedValue(feedResult([savedRecord]));
+    renderFeed();
+    await finishDraftHydration();
+    await capture("@Mary used a reading strategy independently.");
+    const dialog = await openQueueFromToast();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Approve and save" }));
+
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(
+      "An earlier version of this draft is already saved."
+    );
+    expect(within(dialog).getByRole("button", { name: "Approve and save" })).toBeTruthy();
+    expect(screen.queryByText("Saved to Mary's trace.")).toBeNull();
+    expect(await screen.findByText(savedRecord.evidenceNote)).toBeTruthy();
+    expect(window.sessionStorage.getItem(SESSION_DRAFT_STORAGE_KEY)).not.toBeNull();
+  });
+
   it("confirms before removing the last photo-only draft and returns focus to capture", async () => {
     const capturedAt = Date.now();
     const photo = {

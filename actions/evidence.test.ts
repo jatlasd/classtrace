@@ -60,6 +60,7 @@ const workspace = {
 };
 
 const saveInput = {
+  sourceDraftId: "draft_1",
   rosterStudentId: "student_mary",
   evidenceDate: "2026-06-16",
   evidenceDateOffsetMinutes: 240,
@@ -160,6 +161,20 @@ describe("evidence Server Actions", () => {
       expect(mocks.saveValidatedEvidenceForWorkspace).not.toHaveBeenCalled();
     }
   );
+
+  it("rejects evidence that cannot be matched to a draft on retry", async () => {
+    const formData = new FormData();
+    formData.set(
+      "evidence",
+      JSON.stringify({ ...saveInput, sourceDraftId: undefined })
+    );
+
+    await expect(saveValidatedEvidence(formData)).resolves.toEqual({
+      success: false,
+      error: "Review the evidence and try again.",
+    });
+    expect(mocks.saveValidatedEvidenceForWorkspace).not.toHaveBeenCalled();
+  });
 
   it("rejects evidence without a reviewed date and timezone offset", async () => {
     const formData = new FormData();

@@ -47,6 +47,7 @@ type EvidenceRecordCreateData = {
   tags: string[];
   followUpNeeded: boolean;
   followUpNotes?: string;
+  sourceDraftId: string;
   validatedAt: Date;
   photo?: {
     create: ValidatedEvidencePhoto & { workspaceId: string };
@@ -77,16 +78,37 @@ type EvidenceRecordCreateResult = {
   isFirstWorkspaceEvidence: boolean;
 };
 
+type SourceDraftKey = Pick<
+  EvidenceRecordCreateData,
+  "workspaceId" | "sourceDraftId"
+>;
+
+type SavedDraftEvidence = EvidenceRecordCreateResult & {
+  rosterStudentId: string;
+  evidenceDate: Date;
+  evidenceNote: string | null;
+  evidenceType: string | null;
+  topic: string | null;
+  performance: string | null;
+  behavior: string | null;
+  tags: string[];
+  followUpNotes: string | null;
+  photo: { imageData: Uint8Array } | null;
+};
+
 export type SaveValidatedEvidenceDatabase = {
   rosterStudent: {
     findFirst(args: RosterStudentFindFirstArgs): Promise<RosterStudentRecord | null>;
   };
   evidenceRecord: {
+    findBySourceDraft(key: SourceDraftKey): Promise<SavedDraftEvidence | null>;
     create(args: EvidenceRecordCreateArgs): Promise<EvidenceRecordCreateResult>;
   };
 };
 
 export type SaveValidatedEvidenceInput = {
+  /** Browser-generated draft ID. Retries of one approved draft must reuse it. */
+  sourceDraftId: string;
   rosterStudentId: string;
   evidenceDate: string;
   evidenceDateOffsetMinutes: number;
@@ -107,7 +129,12 @@ export type SaveValidatedEvidenceResult =
       evidenceId: string;
       isFirstWorkspaceEvidence: boolean;
     }
-  | { success: false; error: string };
+  | {
+      success: false;
+      error: string;
+      /** This draft already has a saved record whose content differs. */
+      alreadySaved?: true;
+    };
 
 type SaveValidatedEvidenceForWorkspaceArgs = {
   workspaceId: string;
@@ -123,6 +150,30 @@ const evidenceDatabase: SaveValidatedEvidenceDatabase = {
     findFirst: (args) => prisma.rosterStudent.findFirst(args),
   },
   evidenceRecord: {
+    findBySourceDraft: async (key) => {
+      const evidence = await prisma.evidenceRecord.findUnique({
+        where: { workspaceId_sourceDraftId: key },
+        select: {
+          id: true,
+          rosterStudentId: true,
+          evidenceDate: true,
+          evidenceNote: true,
+          evidenceType: true,
+          topic: true,
+          performance: true,
+          behavior: true,
+          tags: true,
+          followUpNotes: true,
+          photo: { select: { imageData: true } },
+        },
+      });
+      if (!evidence) return null;
+
+      const evidenceCount = await prisma.evidenceRecord.count({
+        where: { workspaceId: key.workspaceId },
+      });
+      return { ...evidence, isFirstWorkspaceEvidence: evidenceCount === 1 };
+    },
     create: (args) =>
       withSerializableTransactionRetry(() =>
         prisma.$transaction(
@@ -287,10 +338,64 @@ function normalizeEvidenceDate(
   return new Date(localNoonUtc + offsetMinutes * 60_000);
 }
 
+function sameBytes(left?: Uint8Array, right?: Uint8Array): boolean {
+  if (!left || !right) return left === right;
+  return Buffer.from(left).equals(right);
+}
+
+/**
+ * Compares everything the teacher approved. The summary and class are left out
+ * because they are derived: a renamed or moved student must not make an
+ * identical retry look like an edit.
+ */
+function matchesSavedEvidence(
+  saved: SavedDraftEvidence,
+  submitted: Omit<EvidenceRecordCreateData, "classGroupId">
+): boolean {
+  return (
+    saved.rosterStudentId === submitted.rosterStudentId &&
+    saved.evidenceDate.getTime() === submitted.evidenceDate.getTime() &&
+    saved.evidenceNote === (submitted.evidenceNote ?? null) &&
+    saved.evidenceType === (submitted.evidenceType ?? null) &&
+    saved.topic === (submitted.topic ?? null) &&
+    saved.performance === (submitted.performance ?? null) &&
+    saved.behavior === (submitted.behavior ?? null) &&
+    saved.followUpNotes === (submitted.followUpNotes ?? null) &&
+    saved.tags.length === submitted.tags.length &&
+    saved.tags.every((tag, index) => tag === submitted.tags[index]) &&
+    sameBytes(saved.photo?.imageData, submitted.photo?.create.imageData)
+  );
+}
+
+function resultForSavedDraft(
+  saved: SavedDraftEvidence,
+  submitted: Omit<EvidenceRecordCreateData, "classGroupId">
+): SaveValidatedEvidenceResult {
+  if (!matchesSavedEvidence(saved, submitted)) {
+    return {
+      success: false,
+      alreadySaved: true,
+      error:
+        "An earlier version of this draft is already saved. To keep it, delete this draft. To use these changes instead, delete the saved record, then approve again.",
+    };
+  }
+
+  return {
+    success: true,
+    evidenceId: saved.id,
+    isFirstWorkspaceEvidence: saved.isFirstWorkspaceEvidence,
+  };
+}
+
 export async function saveValidatedEvidenceForWorkspace(
   args: SaveValidatedEvidenceForWorkspaceArgs,
   database: SaveValidatedEvidenceDatabase = evidenceDatabase
 ): Promise<SaveValidatedEvidenceResult> {
+  const sourceDraftId = normalizeRequiredText(args.input.sourceDraftId);
+  if (!sourceDraftId || sourceDraftId.length > INPUT_LIMITS.identifier) {
+    return { success: false, error: "Review the evidence and try again." };
+  }
+
   const rosterStudentId = normalizeRequiredText(args.input.rosterStudentId);
 
   if (!rosterStudentId) {
@@ -438,6 +543,35 @@ export async function saveValidatedEvidenceForWorkspace(
     photo = photoResult.photo;
   }
 
+  const submitted = {
+    workspaceId: args.workspaceId,
+    rosterStudentId,
+    evidenceDate,
+    evidenceNote,
+    summary,
+    evidenceType: savedClassification?.label,
+    topic,
+    performance,
+    behavior:
+      behavior.values.length > 0 ? behavior.values.join(", ") : undefined,
+    tags: tags.values
+      .map((tag) => normalizeTag(tag).toLowerCase())
+      .filter(Boolean),
+    followUpNeeded: Boolean(followUpNotes),
+    followUpNotes,
+    sourceDraftId,
+    validatedAt: now,
+    photo: photo
+      ? { create: { ...photo, workspaceId: args.workspaceId } }
+      : undefined,
+  };
+  const draftKey = { workspaceId: args.workspaceId, sourceDraftId };
+
+  // Checked before the student so a retry still succeeds if the student was
+  // archived after the first attempt was saved.
+  const saved = await database.evidenceRecord.findBySourceDraft(draftKey);
+  if (saved) return resultForSavedDraft(saved, submitted);
+
   const student = await database.rosterStudent.findFirst({
     where: {
       id: rosterStudentId,
@@ -481,33 +615,7 @@ export async function saveValidatedEvidenceForWorkspace(
 
   try {
     const evidence = await database.evidenceRecord.create({
-      data: {
-        workspaceId: args.workspaceId,
-        rosterStudentId: student.id,
-        classGroupId: student.classGroupId,
-        evidenceDate,
-        evidenceNote,
-        summary,
-        evidenceType: savedClassification?.label,
-        topic,
-        performance,
-        behavior:
-          behavior.values.length > 0 ? behavior.values.join(", ") : undefined,
-        tags: tags.values
-          .map((tag) => normalizeTag(tag).toLowerCase())
-          .filter(Boolean),
-        followUpNeeded: Boolean(followUpNotes),
-        followUpNotes,
-        validatedAt: now,
-        photo: photo
-          ? {
-              create: {
-                ...photo,
-                workspaceId: args.workspaceId,
-              },
-            }
-          : undefined,
-      },
+      data: { ...submitted, classGroupId: student.classGroupId },
       select: { id: true },
     });
 
@@ -523,6 +631,13 @@ export async function saveValidatedEvidenceForWorkspace(
         error: "Assign this student to an active class before saving evidence.",
       };
     }
+
+    // The record can exist despite the error: another request saved this draft
+    // first, or the commit succeeded and its reply was lost.
+    const savedAnyway = await database.evidenceRecord
+      .findBySourceDraft(draftKey)
+      .catch(() => null);
+    if (savedAnyway) return resultForSavedDraft(savedAnyway, submitted);
 
     captureOperationalError("evidence.save", error);
     return { success: false, error: "Failed to save evidence." };

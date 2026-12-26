@@ -109,6 +109,14 @@ describe("public landing page", () => {
     }
   });
 
+  it("answers the school question with the fictional-only beta rule", async () => {
+    render(await Home());
+    const answer = screen.getByText("Can I use ClassTrace at my school?")
+      .parentElement?.textContent;
+    expect(answer).toMatch(/not with real students/i);
+    expect(answer).toMatch(/made-up students and made-up information only/i);
+  });
+
   it("states the teacher approval and privacy boundaries", async () => {
     const { container } = render(await Home());
     const text = container.textContent ?? "";

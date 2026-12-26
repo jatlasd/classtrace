@@ -17,7 +17,7 @@ export type GoldenNote = {
     severity?: string;
     communication?: string;
     evidenceQuality?: string;
-    followUps?: string[];
+    suggestedFollowUps?: string[];
     needsReview?: boolean;
   };
 };
@@ -633,7 +633,7 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
       expect: {
         topic: "paragraph structure",
         performance: "struggling",
-        followUps: ["Consider reteach or small-group support"],
+        suggestedFollowUps: ["Consider reteach or small-group support"],
       },
     },
     {
@@ -670,13 +670,13 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
     },
     {
       note: "@Jeremy wrote a body paragraph",
-      expect: { topic: "paragraph structure", followUps: [] },
+      expect: { topic: "paragraph structure", suggestedFollowUps: [] },
     },
     {
       note: "@Nina struggled with multiplying fractions",
       expect: {
         evidenceType: "Academic check-in",
-        followUps: [
+        suggestedFollowUps: [
           "Add a specific observation (what happened, when, outcome)",
           "Consider reteach or small-group support",
         ],
@@ -686,7 +686,7 @@ export const GOLDEN_NOTES: Record<string, GoldenNote[]> = {
       note: "@Nina got 9/10 on multiplying fractions",
       expect: {
         evidenceType: "Assessment observation",
-        followUps: ["Note where this occurred (warmup, quiz, homework, etc.)"],
+        suggestedFollowUps: ["Note where this occurred (warmup, quiz, homework, etc.)"],
       },
     },
   ],

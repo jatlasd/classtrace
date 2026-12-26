@@ -57,6 +57,14 @@ const exploreEvidenceMigrationPath = join(
   "migration.sql"
 );
 
+const evidenceSourceDraftMigrationPath = join(
+  projectRoot,
+  "prisma",
+  "migrations",
+  "20261226000000_add_evidence_source_draft_id",
+  "migration.sql"
+);
+
 const schema = readFileSync(schemaPath, "utf8");
 const envExample = readFileSync(envExamplePath, "utf8");
 const packageJson = JSON.parse(readFileSync(packageJsonPath, "utf8")) as {
@@ -201,6 +209,17 @@ describe("Prisma database foundation", () => {
     expect(migration).toContain('ADD COLUMN "evidenceNote" TEXT');
     expect(migration).not.toMatch(/NOT NULL|UPDATE\s+"EvidenceRecord"|summary/i);
     expect(schema).not.toMatch(/\b(rawNote|draftText|originalCapture|sourceText|aiSummary)\b/i);
+  });
+
+  it("adds the draft retry key without touching existing evidence", () => {
+    const migration = readFileSync(evidenceSourceDraftMigrationPath, "utf8");
+
+    expect(schema).toContain("@@unique([workspaceId, sourceDraftId])");
+    expect(migration).toContain('ADD COLUMN "sourceDraftId" TEXT;');
+    expect(migration).toContain(
+      'ON "EvidenceRecord"("workspaceId", "sourceDraftId")'
+    );
+    expect(migration).not.toMatch(/NOT NULL|UPDATE|DELETE|DROP/);
   });
 
   it("enforces same-workspace database relations without rewriting drifted data", () => {

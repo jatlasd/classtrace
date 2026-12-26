@@ -16,7 +16,10 @@ export type DraftDisplay = {
   topic?: string;
   behavior?: string[];
   performance?: string;
+  /** The teacher's own follow-ups. Always empty until the teacher writes one. */
   followUps: string[];
+  /** ClassTrace's prompts. Shown as hints and never saved with evidence. */
+  suggestedFollowUps: string[];
   needsReview: boolean;
   cleanText: string;
   summaryLine: string;
@@ -131,7 +134,8 @@ export function draftToDisplay(
     topic,
     behavior,
     performance,
-    followUps: draft.suggestedFollowUps,
+    followUps: [],
+    suggestedFollowUps: draft.suggestedFollowUps,
     needsReview: draft.needsTeacherValidation || hasUnresolved,
     cleanText: buildEvidenceNotePrefill(draft.parsed.rawNote),
   };

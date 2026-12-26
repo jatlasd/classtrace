@@ -29,6 +29,17 @@ function buildPhotoOnlyDisplay() {
   return resolveCaptureDisplay(buildNoteDraft(""), undefined, roster);
 }
 
+const REVIEW_SUGGESTIONS =
+  "Add a specific observation (what happened, when, outcome) · Consider reteach or small-group support";
+
+function buildDisplayWithSuggestions() {
+  return resolveCaptureDisplay(
+    buildNoteDraft("@Mary struggled with multiplying fractions"),
+    undefined,
+    roster
+  );
+}
+
 type PanelHarnessProps = {
   display?: ReturnType<typeof buildDisplay>;
   hasPhoto?: boolean;
@@ -246,6 +257,69 @@ describe("InterpretationReviewPanel", () => {
     });
     expect(saveInput).not.toHaveProperty("rawNote");
     expect(saveInput).not.toHaveProperty("originalCapture");
+  });
+
+  it("shows follow-up suggestions as hints and never saves them", async () => {
+    const onConfirm = vi.fn().mockResolvedValue({
+      success: true,
+      evidenceId: "evidence_1",
+      isFirstWorkspaceEvidence: false,
+    });
+    render(
+      <PanelHarness display={buildDisplayWithSuggestions()} onConfirm={onConfirm} />
+    );
+
+    expect(
+      screen.getByText("Suggestion, not saved").parentElement?.textContent
+    ).toContain(REVIEW_SUGGESTIONS);
+    expect(screen.queryByText("Follow up")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Approve and save" }));
+
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledOnce());
+    expect(onConfirm.mock.calls[0][1].followUpNotes).toEqual([]);
+    expect(JSON.stringify(onConfirm.mock.calls[0])).not.toMatch(
+      /reteach|specific observation/i
+    );
+  });
+
+  it("saves only the follow-up the teacher writes", async () => {
+    const onConfirm = vi.fn().mockResolvedValue({
+      success: true,
+      evidenceId: "evidence_1",
+      isFirstWorkspaceEvidence: false,
+    });
+    render(
+      <PanelHarness display={buildDisplayWithSuggestions()} onConfirm={onConfirm} />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit note or details" }));
+    const followUp = screen.getByLabelText("Follow-up notes");
+    expect(followUp).toHaveProperty("value", "");
+    fireEvent.change(followUp, { target: { value: "Try fraction strips Monday" } });
+    expect(screen.getByText("Suggestion, not saved")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show prepared record" }));
+    expect(screen.getByText("Follow up").parentElement?.textContent).toContain(
+      "Try fraction strips Monday"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Approve and save" }));
+
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledOnce());
+    expect(onConfirm.mock.calls[0][1].followUpNotes).toEqual([
+      "Try fraction strips Monday",
+    ]);
+  });
+
+  it.each([
+    ["Evidence note", "Mary multiplied two fractions, then stopped at the third."],
+    ["Performance", "independent"],
+  ])("drops suggestions once the teacher changes the %s", (label, value) => {
+    render(<PanelHarness display={buildDisplayWithSuggestions()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit note or details" }));
+    expect(screen.getByText("Suggestion, not saved")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+    expect(screen.queryByText("Suggestion, not saved")).toBeNull();
   });
 
   it("does not force detailed editing for parser confidence alone", () => {

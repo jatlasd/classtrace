@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 
 vi.mock("server-only", () => ({}));
@@ -13,11 +13,16 @@ vi.mock("@/lib/db/prisma", () => ({
   },
 }));
 
+vi.mock("@/lib/monitoring/capture-operational-error", () => ({
+  captureOperationalError: vi.fn(),
+}));
+
 import {
   saveValidatedEvidenceForWorkspace as saveValidatedEvidenceForWorkspaceDomain,
   type SaveValidatedEvidenceDatabase,
 } from "@/lib/evidence/save-validated-evidence";
 import { SAVED_EVIDENCE_CLASSIFICATION_LABELS } from "@/lib/evidence/evidence-classifications";
+import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 const now = new Date("2026-06-16T14:00:00.000Z");
@@ -26,12 +31,12 @@ type DomainArgs = Parameters<typeof saveValidatedEvidenceForWorkspaceDomain>[0];
 type TestDomainArgs = Omit<DomainArgs, "workspaceCreatedAt" | "input"> & {
   input: Omit<
     DomainArgs["input"],
-    "evidenceDate" | "evidenceDateOffsetMinutes"
+    "sourceDraftId" | "evidenceDate" | "evidenceDateOffsetMinutes"
   > &
     Partial<
       Pick<
         DomainArgs["input"],
-        "evidenceDate" | "evidenceDateOffsetMinutes"
+        "sourceDraftId" | "evidenceDate" | "evidenceDateOffsetMinutes"
       >
     >;
 };
@@ -46,6 +51,7 @@ function saveValidatedEvidenceForWorkspace(
       workspaceCreatedAt,
       input: {
         ...args.input,
+        sourceDraftId: args.input.sourceDraftId ?? "draft_1",
         evidenceDate: args.input.evidenceDate ?? "2026-06-16",
         evidenceDateOffsetMinutes:
           args.input.evidenceDateOffsetMinutes ?? 240,
@@ -126,6 +132,7 @@ function buildDatabase(options?: {
       },
     },
     evidenceRecord: {
+      findBySourceDraft: async () => null,
       create: async (args) => {
         calls.create.push(args);
 
@@ -368,6 +375,7 @@ describe("saveValidatedEvidenceForWorkspace", () => {
         tags: ["reading", "check-in"],
         followUpNeeded: true,
         followUpNotes: "Review comprehension tomorrow",
+        sourceDraftId: "draft_1",
         validatedAt: now,
       },
       select: { id: true },
@@ -860,6 +868,7 @@ describe("saveValidatedEvidenceForWorkspace", () => {
         workspaceId: "workspace_1",
         workspaceCreatedAt,
         input: {
+          sourceDraftId: "draft_1",
           rosterStudentId: "student_mary",
           evidenceDate: undefined as unknown as string,
           evidenceDateOffsetMinutes: 240,
@@ -913,6 +922,247 @@ describe("saveValidatedEvidenceForWorkspace", () => {
       });
       expect(calls.findFirst).toEqual([]);
       expect(calls.create).toEqual([]);
+    }
+  );
+});
+
+describe("retrying the save of one approved draft", () => {
+  type CreateArgs = Parameters<
+    SaveValidatedEvidenceDatabase["evidenceRecord"]["create"]
+  >[0];
+
+  const approved = {
+    sourceDraftId: "draft_1",
+    rosterStudentId: "student_mary",
+    evidenceNote: "Mary worked through the reading passage.",
+    summary: "Mary - reading",
+    evidenceType: "Academic check-in",
+    topic: "reading",
+    performance: "independent",
+    behavior: ["used a strategy"],
+    tags: ["reading"],
+    followUpNotes: ["Review comprehension tomorrow"],
+  };
+
+  /** Stores records the way the unique workspace and draft key does. */
+  function buildStore() {
+    const records = new Map<string, CreateArgs["data"] & { id: string }>();
+    const key = (workspaceId: string, draftId: string) =>
+      `${workspaceId}/${draftId}`;
+    const state = {
+      records,
+      student: buildStudent() as ReturnType<typeof buildStudent> | null,
+      beforeCreate: undefined as undefined | (() => Promise<unknown>),
+      loseReplyAfterCommit: false,
+      failLookups: false,
+    };
+    const database = {
+      rosterStudent: {
+        findFirst: async (args) =>
+          state.student && {
+            ...state.student,
+            workspaceId: args.where.workspaceId,
+            classGroup: state.student.classGroup && {
+              ...state.student.classGroup,
+              workspaceId: args.where.workspaceId,
+            },
+          },
+      },
+      evidenceRecord: {
+        findBySourceDraft: async ({ workspaceId, sourceDraftId }) => {
+          if (state.failLookups) throw new Error("lookup unavailable");
+          const saved = records.get(key(workspaceId, sourceDraftId));
+          if (!saved) return null;
+          return {
+            id: saved.id,
+            isFirstWorkspaceEvidence: records.size === 1,
+            rosterStudentId: saved.rosterStudentId,
+            evidenceDate: saved.evidenceDate,
+            evidenceNote: saved.evidenceNote ?? null,
+            evidenceType: saved.evidenceType ?? null,
+            topic: saved.topic ?? null,
+            performance: saved.performance ?? null,
+            behavior: saved.behavior ?? null,
+            tags: saved.tags,
+            followUpNotes: saved.followUpNotes ?? null,
+            photo: saved.photo
+              ? { imageData: saved.photo.create.imageData }
+              : null,
+          };
+        },
+        create: async ({ data }) => {
+          const beforeCreate = state.beforeCreate;
+          state.beforeCreate = undefined;
+          await beforeCreate?.();
+          const recordKey = key(data.workspaceId, data.sourceDraftId);
+          if (records.has(recordKey)) {
+            throw Object.assign(new Error("unique"), { code: "P2002" });
+          }
+          const id = `evidence_${records.size + 1}`;
+          records.set(recordKey, { ...data, id });
+          if (state.loseReplyAfterCommit) throw new Error("connection closed");
+          return { id, isFirstWorkspaceEvidence: records.size === 1 };
+        },
+      },
+    } satisfies SaveValidatedEvidenceDatabase;
+
+    const save = (
+      changes: Partial<TestDomainArgs["input"]> = {},
+      workspaceId = "workspace_1"
+    ) =>
+      saveValidatedEvidenceForWorkspace(
+        { workspaceId, input: { ...approved, ...changes }, now },
+        database
+      );
+    return { state, save };
+  }
+
+  beforeEach(() => {
+    vi.mocked(captureOperationalError).mockClear();
+  });
+
+  it("returns the original record for an identical retry", async () => {
+    const { state, save } = buildStore();
+
+    const first = await save();
+    const retry = await save();
+
+    expect(first).toEqual({
+      success: true,
+      evidenceId: "evidence_1",
+      isFirstWorkspaceEvidence: true,
+    });
+    expect(retry).toEqual(first);
+    expect(state.records.size).toBe(1);
+  });
+
+  it("still confirms the save after the student is archived, moved or renamed", async () => {
+    const { state, save } = buildStore();
+    const first = await save();
+
+    state.student = null;
+    expect(await save()).toEqual(first);
+
+    state.student = buildStudent({ classGroupId: "class_group_2" });
+    expect(await save({ summary: "Mary B. - reading" })).toEqual(first);
+    expect(state.records.size).toBe(1);
+  });
+
+  it("reports success when the commit landed but its reply was lost", async () => {
+    const { state, save } = buildStore();
+    state.loseReplyAfterCommit = true;
+
+    expect(await save()).toMatchObject({
+      success: true,
+      evidenceId: "evidence_1",
+    });
+    expect(state.records.size).toBe(1);
+    expect(captureOperationalError).not.toHaveBeenCalled();
+  });
+
+  it("returns the winning record when two requests save the draft at once", async () => {
+    const { state, save } = buildStore();
+    let winner: unknown;
+    state.beforeCreate = async () => {
+      winner = await save();
+    };
+
+    const loser = await save();
+
+    expect(winner).toMatchObject({ success: true, evidenceId: "evidence_1" });
+    expect(loser).toEqual(winner);
+    expect(state.records.size).toBe(1);
+  });
+
+  it.each([
+    ["student", { rosterStudentId: "student_jeff" }],
+    ["date", { evidenceDate: "2026-06-15" }],
+    ["note", { evidenceNote: "Mary read the passage twice." }],
+    ["type", { evidenceType: "Progress monitoring" }],
+    ["topic", { topic: "fluency" }],
+    ["performance", { performance: undefined }],
+    ["behavior", { behavior: [] }],
+    ["tags", { tags: ["reading", "fluency"] }],
+    ["follow-up", { followUpNotes: [] }],
+  ])(
+    "keeps the saved record and says so when the %s changed before the retry",
+    async (_field, changes) => {
+      const { state, save } = buildStore();
+      await save();
+      const before = structuredClone([...state.records.values()]);
+
+      const retry = await save(changes);
+
+      expect(retry).toMatchObject({ success: false, alreadySaved: true });
+      expect(!retry.success && retry.error).toMatch(/already saved/i);
+      expect([...state.records.values()]).toEqual(before);
+    }
+  );
+
+  it("treats the same photo as a retry and a replaced photo as a change", async () => {
+    const { state, save } = buildStore();
+    const photoBytes = await onePixelPng();
+    const otherPhoto = await sharp({
+      create: { width: 1, height: 1, channels: 3, background: "black" },
+    })
+      .png()
+      .toBuffer();
+
+    const first = await save({ photoBytes });
+
+    expect(await save({ photoBytes })).toEqual(first);
+    for (const changed of [otherPhoto, undefined]) {
+      expect(await save({ photoBytes: changed })).toMatchObject({
+        success: false,
+        alreadySaved: true,
+      });
+    }
+    expect(state.records.size).toBe(1);
+  });
+
+  it("keeps separate drafts and separate workspaces apart", async () => {
+    const { state, save } = buildStore();
+
+    await save();
+    await save({ sourceDraftId: "draft_2" });
+    await save({}, "workspace_2");
+
+    expect([...state.records.keys()]).toEqual([
+      "workspace_1/draft_1",
+      "workspace_1/draft_2",
+      "workspace_2/draft_1",
+    ]);
+  });
+
+  it("reports the original failure when nothing can be confirmed", async () => {
+    const { state, save } = buildStore();
+    const failure = new Error("database unavailable");
+    state.beforeCreate = async () => {
+      state.failLookups = true;
+      throw failure;
+    };
+
+    expect(await save()).toEqual({
+      success: false,
+      error: "Failed to save evidence.",
+    });
+    expect(captureOperationalError).toHaveBeenCalledWith(
+      "evidence.save",
+      failure
+    );
+    expect(state.records.size).toBe(0);
+  });
+
+  it.each([" ", "d".repeat(INPUT_LIMITS.identifier + 1), 7])(
+    "rejects an unusable draft ID before database access",
+    async (sourceDraftId) => {
+      const { state, save } = buildStore();
+      state.failLookups = true;
+
+      expect(await save({ sourceDraftId: sourceDraftId as string })).toEqual({
+        success: false,
+        error: "Review the evidence and try again.",
+      });
     }
   );
 });

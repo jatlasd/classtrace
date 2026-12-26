@@ -33,10 +33,14 @@ export default async function PrivacyPage() {
       title="Privacy, in plain language"
       description="ClassTrace is a small teacher-first beta. This page describes what the product handles today, what it deliberately does not collect, and where its privacy limits still are."
       sections={sections}
-      lastUpdated="December 22, 2026"
+      lastUpdated="December 26, 2026"
     >
       <PublicInfoSection id="short-version" title="The short version">
         <ul>
+          <li>
+            This beta is for made-up students and made-up information only. Do
+            not enter or upload anything about a real student.
+          </li>
           <li>
             Nothing becomes a permanent record until you review and approve it.
           </li>
@@ -67,8 +71,8 @@ export default async function PrivacyPage() {
 
       <PublicNote>
         ClassTrace does not claim FERPA compliance, district approval, legal
-        de-identification, or production safety. Your school or district may
-        require its own review before you enter student information.
+        de-identification, or production safety. Being invited to the beta does
+        not mean your school or district has approved it.
       </PublicNote>
 
       <PublicInfoSection id="what-we-handle" title="What ClassTrace handles">
@@ -133,9 +137,9 @@ export default async function PrivacyPage() {
           capture text. ClassTrace does not keep a copy of the ZIP.
         </p>
         <p>
-          The ZIP is unencrypted and contains private student information. Once
-          you download it, you are responsible for storing it only in a location
-          approved for that information.
+          The ZIP is unencrypted and contains every student name, note, and
+          photo in your workspace. Once you download it, you are responsible for
+          storing it only in a location approved for that information.
         </p>
       </PublicInfoSection>
 
@@ -204,11 +208,14 @@ export default async function PrivacyPage() {
         title="Your responsibilities as a teacher"
       >
         <p>
-          Use ClassTrace only when you are authorized to enter the information.
-          Follow your school&apos;s or district&apos;s rules, limit entries to
+          During this beta, use made-up students and made-up information only.
+          Do not enter real names, initials, student IDs, academic records, or
+          anything else that could identify a real student, and do not
+          photograph or upload real student work. Follow your school&apos;s or
+          district&apos;s rules about the tools you use, limit entries to
           what is needed for student evidence, and review every draft before
-          saving. Before saving a photo, check the visible image for other
-          students, names, or identifying classroom details; removing embedded
+          saving. Before saving a photo, check the visible image for real
+          people, names, or identifying classroom details; removing embedded
           metadata cannot remove information visible inside the picture. Do not
           use the product for emergencies or as the only copy of
           a record your role requires you to preserve elsewhere.

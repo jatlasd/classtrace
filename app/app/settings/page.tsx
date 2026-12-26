@@ -99,8 +99,8 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
               saved photos. Temporary drafts are excluded.
             </p>
             <p id="export-privacy" className="my-3 text-sm font-medium leading-relaxed">
-              This ZIP contains private student information and is unencrypted.
-              Save it only in an approved location.
+              This ZIP is unencrypted and contains every student name, note and
+              photo in your workspace. Save it only in an approved location.
             </p>
             {query.exportError === "1" && (
               <p role="alert" className="mb-3 text-sm text-danger">

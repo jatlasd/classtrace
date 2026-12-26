@@ -103,6 +103,26 @@ describe("Unit 23 privacy and safety copy guardrails", () => {
     expect(findPatternHits(files, bannedOverclaims)).toEqual([]);
   });
 
+  it("does not invite real student information while the beta is fictional-only", () => {
+    const files = collectSourceFiles(teacherFacingRoots);
+    const agreement = files.find((file) =>
+      file.relativePath.endsWith("beta-acknowledgement-flow.tsx")
+    );
+
+    expect(agreement?.content).toMatch(
+      /only fictional or synthetic student information/
+    );
+    // Permission or a school policy check does not make real information
+    // acceptable under the agreement above. Change both together.
+    expect(
+      findPatternHits(files, [
+        /\bbefore\s+(you\s+)?enter(ing)?\s+student\s+information\b/i,
+        /\bauthorized\s+(and\s+required\s+)?to\s+(enter|handle|keep)\b/i,
+        /\bcontains\s+private\s+student\s+information\b/i,
+      ])
+    ).toEqual([]);
+  });
+
   it("keeps teacher-facing copy away from AI marketing and automatic-record claims", () => {
     const files = collectSourceFiles(teacherFacingRoots);
     const bannedAiClaims = [

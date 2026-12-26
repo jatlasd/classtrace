@@ -89,6 +89,11 @@ type EvidenceFeedProps = {
   initialCaptureStudentError?: string;
 };
 
+type ReviewedEvidenceInput = Omit<
+  SaveValidatedEvidenceActionInput,
+  "sourceDraftId"
+>;
+
 type FeedAction = "search" | "clear" | "page" | "refresh";
 
 type FeedRequest = {
@@ -602,17 +607,22 @@ export function EvidenceFeed({
 
   async function handleValidate(
     id: string,
-    saveInput: SaveValidatedEvidenceActionInput,
+    saveInput: ReviewedEvidenceInput,
     reviewedPhoto?: PhotoDraft
   ): Promise<SaveValidatedEvidenceActionResult> {
     const formData = new FormData();
-    formData.set("evidence", JSON.stringify(saveInput));
+    const input: SaveValidatedEvidenceActionInput = {
+      ...saveInput,
+      sourceDraftId: id,
+    };
+    formData.set("evidence", JSON.stringify(input));
     if (reviewedPhoto) {
       formData.set("photo", reviewedPhoto.blob);
     }
     const result = await saveValidatedEvidence(formData);
 
     if (!result.success) {
+      if (result.alreadySaved) refreshFeedAfterMutation();
       return result;
     }
 
@@ -626,7 +636,7 @@ export function EvidenceFeed({
     id: string,
     result: Extract<SaveValidatedEvidenceActionResult, { success: true }>,
     fields: InterpretationFields,
-    saveInput: SaveValidatedEvidenceActionInput
+    saveInput: ReviewedEvidenceInput
   ): void {
     const studentName = fields.students[0];
     markDraftRemovalIntent("user");
