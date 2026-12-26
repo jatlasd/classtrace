@@ -76,6 +76,7 @@ const savedRecord = {
   evidenceType: "General observation",
   topic: "reading",
   performance: "independent",
+  hasPhoto: false,
   tags: ["reading"],
   followUpNeeded: false,
   validatedAt: "2026-09-11T12:00:00.000Z",
@@ -132,12 +133,15 @@ afterEach(() => {
 });
 
 describe("EvidenceFeed capture review", () => {
-  function feedElement(initialFeed = feedResult().feed) {
+  function feedElement(
+    initialFeed = feedResult().feed,
+    rosterStudents = roster
+  ) {
     return (
       <EvidenceFeed
         workspaceId="workspace_test"
         workspaceCreatedAt="2026-06-01T12:00:00.000Z"
-        rosterStudents={roster}
+        rosterStudents={rosterStudents}
         classGroups={[{ id: "class_reading", name: "Reading" }]}
         initialFeed={initialFeed}
         tagSuggestions={["reading", "independent"]}
@@ -284,6 +288,8 @@ describe("EvidenceFeed capture review", () => {
     await capture("@Mary used a reading strategy independently #reading");
     await capture("@Mary explained the next step clearly #reading");
 
+    const stored = window.sessionStorage.getItem(SESSION_DRAFT_STORAGE_KEY);
+    expect(stored).toBeTruthy();
     const dialog = await openQueueFromToast();
     editNote(dialog, "Mary reviewed the strategy carefully.");
     correct(dialog, "topic", "Topic", "fractions");
@@ -300,6 +306,7 @@ describe("EvidenceFeed capture review", () => {
         .textContent
     ).toContain("Progress monitoring · fractions");
 
+    expect(window.sessionStorage.getItem(SESSION_DRAFT_STORAGE_KEY)).toBe(stored);
     fireEvent.click(queueRows(dialog)[1]);
     expect(queueRows(dialog)[1].getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(queueRows(dialog)[0]);
@@ -338,6 +345,56 @@ describe("EvidenceFeed capture review", () => {
       target: { value: "2026-05-31" },
     });
     expect(queueRows(dialog)[0].textContent).toContain("Needs a date");
+  });
+
+  it("never saves to the original student while a student change is open", async () => {
+    render(
+      feedElement(undefined, [
+        ...roster,
+        {
+          id: "student_jeff",
+          displayName: "Jeff",
+          mentionHandle: "jeff",
+          classGroupName: "Reading",
+        },
+      ])
+    );
+    await finishDraftHydration();
+    await capture("@Mary explained the next step clearly #reading");
+    await capture("@Mary used a reading strategy independently #reading");
+    const dialog = await openQueueFromToast();
+    const search = () =>
+      within(dialog).getByRole("combobox", { name: "Choose roster student" });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change student" }));
+    fireEvent.change(search(), { target: { value: "no one" } });
+    fireEvent.keyDown(search(), { key: "Enter", ctrlKey: true });
+    fireEvent.keyDown(dialog, { key: "Enter", metaKey: true });
+    expect(queueRows(dialog)[0].textContent).toContain("Changing student");
+
+    // Leaving and coming back does not quietly settle it.
+    fireEvent.click(queueRows(dialog)[1]);
+    fireEvent.click(queueRows(dialog)[0]);
+    fireEvent.keyDown(dialog, { key: "Enter", ctrlKey: true });
+    expect(
+      within(dialog).queryByRole("button", { name: "Approve and save" })
+    ).toBeNull();
+    expect(mocks.saveValidatedEvidence).not.toHaveBeenCalled();
+
+    fireEvent.change(search(), { target: { value: "jeff" } });
+    fireEvent.keyDown(search(), { key: "Enter", ctrlKey: true });
+    expect(mocks.saveValidatedEvidence).not.toHaveBeenCalled();
+    expect(queueRows(dialog)[0].textContent).toContain("Jeff");
+    expect(queueRows(dialog)[0].textContent).not.toContain("Changing");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Approve and save" }));
+    await waitFor(() => expect(mocks.saveValidatedEvidence).toHaveBeenCalledOnce());
+    const formData = mocks.saveValidatedEvidence.mock.calls[0][0] as FormData;
+    expect(JSON.parse(String(formData.get("evidence")))).toMatchObject({
+      rosterStudentId: "student_jeff",
+      evidenceNote: "used a reading strategy independently #reading",
+    });
+    expect(await screen.findByText("Saved to Jeff’s trace.")).toBeTruthy();
   });
 
   it("returns focus to the composer after deleting the sole draft", async () => {

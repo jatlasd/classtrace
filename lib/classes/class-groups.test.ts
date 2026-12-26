@@ -11,7 +11,6 @@ vi.mock("@/lib/db/prisma", () => ({
     },
     rosterStudent: {
       count: vi.fn(),
-      findMany: vi.fn(),
     },
   },
 }));
@@ -19,9 +18,7 @@ vi.mock("@/lib/db/prisma", () => ({
 import {
   archiveClassGroupForWorkspace,
   createClassGroupForWorkspace,
-  getClassRosterReadinessForWorkspace,
   listActiveClassGroupsForWorkspace,
-  listActiveRosterStudentsForClass,
   normalizeClassName,
   renameClassGroupForWorkspace,
   restoreClassGroupForWorkspace,
@@ -54,7 +51,6 @@ function buildDatabase(options?: {
   classGroups?: ReturnType<typeof buildClassGroup>[];
   findFirstClassGroups?: Array<ReturnType<typeof buildClassGroup> | null>;
   activeStudentCount?: number;
-  readinessCounts?: number[];
 }) {
   const calls: {
     findMany: unknown[];
@@ -62,17 +58,14 @@ function buildDatabase(options?: {
     create: unknown[];
     updateMany: unknown[];
     count: unknown[];
-    rosterFindMany: unknown[];
   } = {
     findMany: [],
     findFirst: [],
     create: [],
     updateMany: [],
     count: [],
-    rosterFindMany: [],
   };
   const findFirstQueue = [...(options?.findFirstClassGroups ?? [])];
-  const readinessCountQueue = [...(options?.readinessCounts ?? [])];
 
   const database = {
     classGroup: {
@@ -101,24 +94,7 @@ function buildDatabase(options?: {
     rosterStudent: {
       count: async (args) => {
         calls.count.push(args);
-        if (readinessCountQueue.length > 0) {
-          return readinessCountQueue.shift() ?? 0;
-        }
-
         return options?.activeStudentCount ?? 0;
-      },
-      findMany: async (args) => {
-        calls.rosterFindMany.push(args);
-        return [
-          {
-            id: "student_mary",
-            displayName: "Mary",
-            mentionHandle: "mary",
-            schoolLocalId: null,
-            classGroupId: "class_reading",
-            createdAt,
-          },
-        ];
       },
     },
   } satisfies ClassGroupsDatabase;
@@ -349,110 +325,6 @@ describe("class group domain helpers", () => {
     expect(result).toEqual({
       success: true,
       classGroupId: "class_reading",
-    });
-  });
-
-  it("lists active students inside one active owned class", async () => {
-    const { database, calls } = buildDatabase({
-      findFirstClassGroups: [buildClassGroup()],
-    });
-
-    const result = await listActiveRosterStudentsForClass(
-      {
-        workspaceId: "workspace_1",
-        classGroupId: "class_reading",
-      },
-      database
-    );
-
-    expect(calls.findFirst).toEqual([
-      {
-        where: {
-          id: "class_reading",
-          workspaceId: "workspace_1",
-          archivedAt: null,
-        },
-      },
-    ]);
-    expect(calls.rosterFindMany).toEqual([
-      {
-        where: {
-          workspaceId: "workspace_1",
-          classGroupId: "class_reading",
-          archivedAt: null,
-        },
-        orderBy: [{ displayName: "asc" }, { createdAt: "asc" }],
-        select: {
-          id: true,
-          displayName: true,
-          mentionHandle: true,
-          schoolLocalId: true,
-          classGroupId: true,
-          createdAt: true,
-        },
-      },
-    ]);
-    expect(result).toEqual([
-      {
-        id: "student_mary",
-        displayName: "Mary",
-        mentionHandle: "mary",
-        schoolLocalId: null,
-        classGroupId: "class_reading",
-        createdAt,
-      },
-    ]);
-  });
-
-  it("detects active legacy students without an active class", async () => {
-    const { database, calls } = buildDatabase({
-      readinessCounts: [4, 2],
-    });
-
-    const result = await getClassRosterReadinessForWorkspace(
-      "workspace_1",
-      database
-    );
-
-    expect(calls.count).toEqual([
-      {
-        where: {
-          workspaceId: "workspace_1",
-          archivedAt: null,
-        },
-      },
-      {
-        where: {
-          workspaceId: "workspace_1",
-          archivedAt: null,
-          OR: [
-            { classGroupId: null },
-            { classGroup: { archivedAt: { not: null } } },
-          ],
-        },
-      },
-    ]);
-    expect(result).toEqual({
-      activeStudentCount: 4,
-      activeStudentsWithoutActiveClassCount: 2,
-      readyForClassFirstRoster: false,
-    });
-  });
-
-  it("does not mark an empty roster as class-first ready", async () => {
-    const { database } = buildDatabase({
-      readinessCounts: [0, 0],
-    });
-
-    const result = await getClassRosterReadinessForWorkspace(
-      "workspace_1",
-      database
-    );
-
-    expect(result).toEqual({
-      activeStudentCount: 0,
-      activeStudentsWithoutActiveClassCount: 0,
-      readyForClassFirstRoster: false,
     });
   });
 });

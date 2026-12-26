@@ -13,10 +13,11 @@ import { prisma } from "@/lib/db/prisma";
 import { withSerializableTransactionRetry } from "@/lib/db/serializable-transaction";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
+import { normalizeIdentifier } from "@/lib/validation/normalize-identifier";
 
 const WORKSPACE_DELETE_ACTION = "WORKSPACE_DATA_DELETE";
 const CLERK_DELETE_ACTION = "CLERK_USER_DELETE";
-export const OPERATOR_DIRECTORY_PAGE_SIZE = 20;
+const OPERATOR_DIRECTORY_PAGE_SIZE = 20;
 const MAX_DIRECTORY_OFFSET = 10_000;
 
 type DirectoryUser = {
@@ -38,7 +39,6 @@ export type OperatorIdentityDirectory = {
     offset: number;
     query?: string;
   }): Promise<{ data: DirectoryUser[]; totalCount: number }>;
-  findUsersByEmail(email: string): Promise<DirectoryUser[]>;
   getUser(userId: string): Promise<DirectoryUser>;
   deleteUser(userId: string): Promise<void>;
 };
@@ -100,10 +100,6 @@ export type OperatorAccount = {
   } | null;
 };
 
-export type SearchOperatorAccountResult =
-  | { success: true; account: OperatorAccount }
-  | { success: false; error: string };
-
 export type DeleteWorkspaceDataResult =
   | { success: true; deletedCounts: WorkspaceCounts }
   | { success: false; error: string };
@@ -145,14 +141,6 @@ const operatorIdentityDirectory: OperatorIdentityDirectory = {
     });
     return { data: response.data, totalCount: response.totalCount };
   },
-  async findUsersByEmail(email) {
-    const client = await clerkClient();
-    const response = await client.users.getUserList({
-      emailAddress: [email],
-      limit: 10,
-    });
-    return response.data;
-  },
   async getUser(userId) {
     const client = await clerkClient();
     return client.users.getUser(userId);
@@ -163,68 +151,45 @@ const operatorIdentityDirectory: OperatorIdentityDirectory = {
   },
 };
 
+const databaseAccountSelect = {
+  id: true,
+  clerkUserId: true,
+  displayName: true,
+  createdAt: true,
+  betaAgreementAcceptances: {
+    where: {
+      agreementVersion: CURRENT_BETA_AGREEMENT.agreementVersion,
+    },
+    select: { teacherProfileId: true },
+  },
+  workspace: {
+    select: {
+      id: true,
+      name: true,
+      createdAt: true,
+      _count: {
+        select: {
+          classGroups: true,
+          rosterStudents: true,
+          evidenceRecords: true,
+        },
+      },
+    },
+  },
+} as const;
+
 const operatorAccountDatabase: OperatorAccountDatabase = {
   getAccountByClerkUserId: (clerkUserId) =>
     prisma.teacherProfile.findUnique({
       where: { clerkUserId },
-      select: {
-        id: true,
-        clerkUserId: true,
-        displayName: true,
-        createdAt: true,
-        betaAgreementAcceptances: {
-          where: {
-            agreementVersion: CURRENT_BETA_AGREEMENT.agreementVersion,
-          },
-          select: { teacherProfileId: true },
-        },
-        workspace: {
-          select: {
-            id: true,
-            name: true,
-            createdAt: true,
-            _count: {
-              select: {
-                classGroups: true,
-                rosterStudents: true,
-                evidenceRecords: true,
-              },
-            },
-          },
-        },
-      },
+      select: databaseAccountSelect,
     }),
   getAccountsByClerkUserIds: (clerkUserIds) =>
     clerkUserIds.length === 0
       ? Promise.resolve([])
       : prisma.teacherProfile.findMany({
           where: { clerkUserId: { in: clerkUserIds } },
-          select: {
-            id: true,
-            clerkUserId: true,
-            displayName: true,
-            createdAt: true,
-            betaAgreementAcceptances: {
-              where: {
-                agreementVersion: CURRENT_BETA_AGREEMENT.agreementVersion,
-              },
-              select: { teacherProfileId: true },
-            },
-            workspace: {
-              select: {
-                id: true,
-                name: true,
-                createdAt: true,
-                _count: {
-                  select: {
-                    classGroups: true,
-                    rosterStudents: true,
-                    evidenceRecords: true,
-                  },
-                },
-              },
-            },
-          },
+          select: databaseAccountSelect,
         }),
   deleteWorkspaceDataWithAudit: (input) =>
     withSerializableTransactionRetry(() =>
@@ -323,12 +288,6 @@ function normalizeEmail(value: unknown): string {
   return email;
 }
 
-function normalizeIdentifier(value: unknown): string {
-  if (typeof value !== "string") return "";
-  const identifier = value.trim();
-  return identifier.length <= INPUT_LIMITS.identifier ? identifier : "";
-}
-
 function normalizeDirectoryQuery(value: unknown): string | null {
   if (typeof value !== "string") return "";
   const query = value.trim();
@@ -344,11 +303,10 @@ function normalizeDirectoryOffset(value: unknown): number {
     : 0;
 }
 
-function getUserEmail(user: DirectoryUser, email: string): string | null {
-  const match = user.emailAddresses.find(
+function userHasEmail(user: DirectoryUser, email: string): boolean {
+  return user.emailAddresses.some(
     (address) => address.emailAddress.trim().toLowerCase() === email
   );
-  return match?.emailAddress.trim() ?? null;
 }
 
 function getDirectoryEmail(user: DirectoryUser): string | null {
@@ -368,10 +326,9 @@ function getDisplayName(user: DirectoryUser): string {
 function buildOperatorAccount(
   user: DirectoryUser,
   account: DatabaseAccount | null,
-  operatorClerkUserId: string,
-  preferredEmail?: string
+  operatorClerkUserId: string
 ): OperatorAccount | null {
-  const email = preferredEmail ?? getDirectoryEmail(user);
+  const email = getDirectoryEmail(user);
   if (!email) return null;
 
   return {
@@ -474,74 +431,18 @@ async function resolveConfirmedTarget(
   confirmationEmail: unknown,
   directory: OperatorIdentityDirectory,
   operation: "operator.workspace-delete" | "operator.clerk-user-delete"
-): Promise<{ userId: string; email: string } | null> {
+): Promise<{ userId: string } | null> {
   const userId = normalizeIdentifier(targetClerkUserId);
   const email = normalizeEmail(confirmationEmail);
   if (!userId || !email) return null;
 
   try {
     const user = await directory.getUser(userId);
-    if (!getUserEmail(user, email)) return null;
-    return { userId: user.id, email };
+    if (!userHasEmail(user, email)) return null;
+    return { userId: user.id };
   } catch (error) {
     captureOperationalError(operation, error);
     return null;
-  }
-}
-
-export async function searchOperatorAccount(
-  input: {
-    operatorClerkUserId: string;
-    email: unknown;
-  },
-  dependencies: {
-    directory: OperatorIdentityDirectory;
-    database: OperatorAccountDatabase;
-  } = {
-    directory: operatorIdentityDirectory,
-    database: operatorAccountDatabase,
-  }
-): Promise<SearchOperatorAccountResult> {
-  const email = normalizeEmail(input.email);
-  if (!email) {
-    return { success: false, error: "Enter a complete email address." };
-  }
-
-  try {
-    const users = await dependencies.directory.findUsersByEmail(email);
-    const exactMatches = users.filter((user) => getUserEmail(user, email));
-
-    if (exactMatches.length === 0) {
-      return {
-        success: false,
-        error: "No Clerk account matches that exact email address.",
-      };
-    }
-
-    if (exactMatches.length !== 1) {
-      return {
-        success: false,
-        error: "More than one Clerk account matched. No account was selected.",
-      };
-    }
-
-    const user = exactMatches[0];
-    const account = await dependencies.database.getAccountByClerkUserId(user.id);
-
-    const operatorAccount = buildOperatorAccount(
-      user,
-      account,
-      input.operatorClerkUserId,
-      getUserEmail(user, email) ?? email
-    );
-    if (!operatorAccount) {
-      return { success: false, error: "The Clerk account has no email address." };
-    }
-
-    return { success: true, account: operatorAccount };
-  } catch (error) {
-    captureOperationalError("operator.account-search", error);
-    return { success: false, error: "Account search failed. Try again." };
   }
 }
 
@@ -613,8 +514,7 @@ export async function seedOperatorDemoWorkspace(
     const account = buildOperatorAccount(
       user,
       databaseAccount,
-      input.operatorClerkUserId,
-      getDirectoryEmail(user) ?? targetEmail
+      input.operatorClerkUserId
     );
     if (!account?.classTrace?.workspaceId) {
       captureOperationalError(

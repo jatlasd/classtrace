@@ -39,6 +39,7 @@ const record = {
   id: "evidence_1",
   evidenceDate: "2026-06-16T14:00:00.000Z",
   evidenceNote: "Read the passage with one prompt.",
+  hasPhoto: false,
   tags: ["reading"],
   followUpNeeded: false,
   validatedAt: "2026-06-16T14:05:00.000Z",

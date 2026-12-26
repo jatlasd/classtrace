@@ -118,4 +118,30 @@ test.describe("capture review queue focus", () => {
       )
     ).toBe(true);
   });
+
+  test("withholds approval while a student change is unfinished", async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    await clearDraftsAndOpenCapture(page);
+    await captureDraft(page, "@Mary explained the next step clearly #reading");
+    await page.getByRole("button", { name: "Review", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Drafts to review" });
+    const approve = dialog.getByRole("button", { name: "Approve and save" });
+    await expect(approve).toBeVisible();
+
+    await dialog.getByRole("button", { name: "Change student" }).click();
+    const search = dialog.getByRole("combobox", { name: "Choose roster student" });
+    await expect(search).toBeFocused();
+    await search.fill("no one by this name");
+    await search.press("Control+Enter");
+    await dialog.getByRole("button", { name: "Choose a student" }).click();
+    await expect(search).toBeFocused();
+    await expect(approve).toHaveCount(0);
+
+    await search.press("Escape");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Change student" })).toBeFocused();
+    await expect(approve).toBeVisible();
+  });
 });

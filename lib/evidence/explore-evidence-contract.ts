@@ -1,3 +1,5 @@
+import type { StudentSavedEvidenceRecord } from "@/lib/evidence/saved-evidence-record";
+
 export const EXPLORE_QUERY_VERSION = 2 as const;
 
 export const EXPLORE_EVIDENCE_PAGE_SIZE = 25;
@@ -57,29 +59,6 @@ export type ExploreSupportingEvidenceRequest = {
   dateContext: ExploreDateExecutionContext;
 };
 
-export type ExploreEvidenceRecord = {
-  id: string;
-  rosterStudentId: string;
-  studentDisplayName: string;
-  studentMentionHandle: string;
-  classGroupName?: string;
-  evidenceDate: string;
-  evidenceNote?: string;
-  summary?: string;
-  evidenceType?: string;
-  hasPhoto: boolean;
-  photoWidth?: number;
-  photoHeight?: number;
-  topic?: string;
-  performance?: string;
-  behavior?: string;
-  tags: string[];
-  followUpNeeded: boolean;
-  followUpNotes?: string;
-  validatedAt: string;
-  createdAt: string;
-};
-
 export type ExploreResultCounts = {
   evidence: number;
   students: number;
@@ -88,7 +67,7 @@ export type ExploreResultCounts = {
 export type ExploreEvidenceResults = {
   view: "evidence";
   counts: ExploreResultCounts;
-  records: ExploreEvidenceRecord[];
+  records: StudentSavedEvidenceRecord[];
   page: number;
   hasNewer: boolean;
   hasOlder: boolean;
@@ -122,7 +101,7 @@ export type ExploreQueryActionResult =
 export type ExploreReportActionResult =
   | {
       success: true;
-      records: ExploreEvidenceRecord[];
+      records: StudentSavedEvidenceRecord[];
       totalCount: number;
     }
   | { success: false; error: string };
@@ -131,7 +110,7 @@ export type ExploreSupportingEvidenceActionResult =
   | {
       success: true;
       studentId: string;
-      records: ExploreEvidenceRecord[];
+      records: StudentSavedEvidenceRecord[];
       page: number;
       hasNewer: boolean;
       hasOlder: boolean;

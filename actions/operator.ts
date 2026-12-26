@@ -8,29 +8,12 @@ import {
   deleteOperatorWorkspaceData,
   listOperatorAccounts,
   seedOperatorDemoWorkspace,
-  searchOperatorAccount,
   type DeleteClerkUserResult,
   type DeleteWorkspaceDataResult,
   type ListOperatorAccountsResult,
   type SeedDemoWorkspaceResult,
-  type SearchOperatorAccountResult,
 } from "@/lib/operator/operator-accounts";
 import { routes } from "@/lib/routes";
-
-export async function searchOperatorAccountAction(input: {
-  email: string;
-}): Promise<SearchOperatorAccountResult> {
-  try {
-    const operator = await requireOperator();
-    return searchOperatorAccount({
-      operatorClerkUserId: operator.clerkUserId,
-      email: input.email,
-    });
-  } catch (error) {
-    captureOperationalError("operator.account-search", error);
-    return { success: false, error: "Account search is not available." };
-  }
-}
 
 export async function listOperatorAccountsAction(input: {
   query?: string;

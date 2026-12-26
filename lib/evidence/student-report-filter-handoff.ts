@@ -1,8 +1,10 @@
 import {
   hasStudentTimelineFilters,
+  isStudentTimelineFilters,
   normalizeStudentTimelineFilters,
   type StudentTimelineFilters,
 } from "@/lib/evidence/student-timeline-query";
+import { isObject } from "@/lib/validation/is-object";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 export const STUDENT_REPORT_FILTER_HANDOFF_KEY =
@@ -11,29 +13,8 @@ export const STUDENT_REPORT_FILTER_HANDOFF_TTL_MS = 5 * 60 * 1000;
 
 type HandoffStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function validId(id: string): boolean {
   return id.trim().length > 0 && id.length <= INPUT_LIMITS.identifier;
-}
-
-function validFilters(value: unknown): value is StudentTimelineFilters {
-  if (!isObject(value)) return false;
-
-  return (
-    typeof value.query === "string" &&
-    Array.isArray(value.tags) &&
-    value.tags.every((tag) => typeof tag === "string") &&
-    [value.evidenceType, value.topic, value.from, value.to].every(
-      (field) => field === undefined || typeof field === "string"
-    ) &&
-    [value.fromOffsetMinutes, value.toOffsetMinutes].every(
-      (offset) => offset === undefined ||
-        (typeof offset === "number" && Number.isFinite(offset))
-    )
-  );
 }
 
 export function saveStudentReportFilterHandoff(
@@ -89,7 +70,7 @@ export function consumeStudentReportFilterHandoff(
       typeof payload.expiresAt !== "number" ||
       !Number.isFinite(payload.expiresAt) ||
       payload.expiresAt <= now ||
-      !validFilters(payload.filters)
+      !isStudentTimelineFilters(payload.filters)
     ) {
       return null;
     }

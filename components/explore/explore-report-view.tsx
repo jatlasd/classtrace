@@ -8,7 +8,7 @@ import {
 } from "@/components/reports/evidence-report-body";
 import { StudentReportPrintAction } from "@/components/students/student-report-print-action";
 import { Button } from "@/components/ui/button";
-import type { ExploreEvidenceRecord } from "@/lib/evidence/explore-evidence-contract";
+import type { StudentSavedEvidenceRecord } from "@/lib/evidence/saved-evidence-record";
 
 export function ExploreReportView({
   question,
@@ -17,7 +17,7 @@ export function ExploreReportView({
   onBack,
 }: {
   question: string;
-  records: ExploreEvidenceRecord[];
+  records: StudentSavedEvidenceRecord[];
   totalCount: number;
   onBack: () => void;
 }): ReactElement {

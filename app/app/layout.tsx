@@ -3,7 +3,7 @@ import { SiteFooter } from "@/components/layout/site-footer";
 import { ClassTraceClerkProvider } from "@/components/auth/class-trace-clerk-provider";
 import { StudentQuickJumpProvider } from "@/components/students/student-quick-jump";
 import { getCurrentAppWorkspace } from "@/lib/auth/get-current-workspace";
-import { listActiveRosterStudentsForWorkspace } from "@/lib/students/roster-students";
+import { getActiveRosterForWorkspace } from "@/lib/students/roster-students";
 
 export default async function AppLayout({
   children,
@@ -11,7 +11,7 @@ export default async function AppLayout({
   children: React.ReactNode;
 }>) {
   const workspace = await getCurrentAppWorkspace();
-  const students = await listActiveRosterStudentsForWorkspace(
+  const { students } = await getActiveRosterForWorkspace(
     workspace.workspaceId
   );
   const quickJumpStudents = students

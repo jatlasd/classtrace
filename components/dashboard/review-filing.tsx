@@ -2,10 +2,11 @@
 
 import { useId, useRef, useState, type Ref } from "react";
 import { ChevronDown, Pencil, Plus } from "lucide-react";
+import { EvidenceTypeMark } from "@/components/evidence/evidence-classification";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { formatTagLabel } from "@/lib/format-tag";
-import { parseTags } from "@/lib/evidence/capture-validation";
+import { parseCommaSeparated, parseTags } from "@/lib/evidence/capture-validation";
 import {
   getSavedEvidenceClassificationByLabel,
   SAVED_EVIDENCE_CLASSIFICATION_LABELS,
@@ -113,16 +114,9 @@ function describeCorrection(previous: string): string {
   return previous ? `You changed this from ${previous}` : "Added by you";
 }
 
-function splitChoices(value: string): string[] {
-  return value
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
-}
-
 function tidyValue(key: TextFilingKey, value: string): string {
   if (key === "tags") return parseTags(value).map(formatTagLabel).join(", ");
-  if (key === "behavior") return splitChoices(value).join(", ");
+  if (key === "behavior") return parseCommaSeparated(value).join(", ");
   return value.trim();
 }
 
@@ -179,6 +173,7 @@ export function ReviewFiling({
   const dateId = `${idPrefix}-date`;
   const [openKey, setOpenKey] = useState<TextFilingKey | null>(null);
   const valueWhenOpenedRef = useRef("");
+  const savedType = getSavedEvidenceClassificationByLabel(values.evidenceType);
   const typeChanged = values.evidenceType !== readValues.evidenceType;
   const dateChanged = date.value !== date.initialValue;
   const emptyFields = TEXT_FIELDS.filter(
@@ -221,7 +216,7 @@ export function ReviewFiling({
   function renderEditor({ key, label, choices, hint }: (typeof TEXT_FIELDS)[number]) {
     const inputId = `${idPrefix}-${key}-input`;
     const hintId = `${idPrefix}-${key}-hint`;
-    const selected = splitChoices(values[key]);
+    const selected = parseCommaSeparated(values[key]);
     const inputProps = {
       id: inputId,
       value: values[key],
@@ -372,19 +367,25 @@ export function ReviewFiling({
             <label htmlFor={typeId} className="label text-fg-2">
               Evidence type
             </label>
+            {savedType ? (
+              <EvidenceTypeMark
+                label={values.evidenceType}
+                size="sm"
+                className="pointer-events-none col-start-2 row-start-1"
+              />
+            ) : null}
             <select
               ref={typeRef}
               id={typeId}
               value={values.evidenceType}
               disabled={disabled}
               onChange={(event) => onChange("evidenceType", event.target.value)}
-              className={`${ROW_FOCUS_CLASS} col-start-2 col-end-4 row-start-1 ${VALUE_CLASS} min-h-11 w-full cursor-pointer appearance-none truncate bg-transparent pr-7 font-semibold text-fg sm:col-end-3`}
+              className={`${ROW_FOCUS_CLASS} col-start-2 col-end-4 row-start-1 ${VALUE_CLASS} min-h-11 w-full cursor-pointer appearance-none truncate bg-transparent pr-7 font-semibold text-fg sm:col-end-3 ${savedType ? "pl-8" : ""}`}
             >
               {!values.evidenceType || photoOnly ? (
                 <option value="">{photoOnly ? "None" : "Choose a type"}</option>
               ) : null}
-              {values.evidenceType &&
-              !getSavedEvidenceClassificationByLabel(values.evidenceType) ? (
+              {values.evidenceType && !savedType ? (
                 <option value={values.evidenceType}>
                   {values.evidenceType}
                 </option>

@@ -1,9 +1,8 @@
 import {
-  mentionDisplayLabel,
+  resolveStudentMentions,
+  type CaptureRosterStudent,
   type StudentMentionRef,
-} from "@/lib/students/student-mention-display";
-import { resolveStudentMentionsFromRoster } from "@/lib/students/roster-display-bridge";
-import type { CaptureRosterStudent } from "@/lib/students/resolve-capture-students";
+} from "@/lib/students/resolve-capture-students";
 import { getSavedEvidenceClassificationByParserKey } from "@/lib/evidence/evidence-classifications";
 import { ACADEMIC_DOMAINS, isFieldApplicable } from "./field-applicability";
 import { buildEvidenceNotePrefill } from "./build-evidence-note-prefill";
@@ -32,7 +31,6 @@ export type DraftDisplay = {
   reasons: FilingReasons;
   needsReview: boolean;
   cleanText: string;
-  summaryLine: string;
 };
 
 function formatValue(value: string): string {
@@ -89,36 +87,12 @@ function resolveTopicMatch(draft: NoteDraft): MatchResult | undefined {
   return undefined;
 }
 
-function buildSummaryLine(display: Omit<DraftDisplay, "summaryLine">): string {
-  const parts: string[] = [];
-
-  if (display.studentMentions.length > 0) {
-    parts.push(display.studentMentions.map(mentionDisplayLabel).join(", "));
-  }
-
-  if (display.topic) {
-    parts.push(display.topic);
-  }
-
-  if (display.performance) {
-    parts.push(display.performance);
-  }
-
-  if (display.behavior && display.behavior.length > 0) {
-    parts.push(display.behavior.join(", "));
-  }
-
-  parts.push(display.evidenceType);
-
-  return parts.join(" · ");
-}
-
 export function draftToDisplay(
   draft: NoteDraft,
   roster: CaptureRosterStudent[]
 ): DraftDisplay {
   const applicable = new Set(draft.applicableFields);
-  const studentMentions = resolveStudentMentionsFromRoster(
+  const studentMentions = resolveStudentMentions(
     draft.parsed.mentions,
     roster
   );
@@ -159,7 +133,7 @@ export function draftToDisplay(
     }
   }
 
-  const display: Omit<DraftDisplay, "summaryLine"> = {
+  return {
     studentMentions,
     tags,
     evidenceType,
@@ -171,10 +145,5 @@ export function draftToDisplay(
     reasons,
     needsReview: draft.needsTeacherValidation || hasUnresolved,
     cleanText: buildEvidenceNotePrefill(draft.parsed.rawNote),
-  };
-
-  return {
-    ...display,
-    summaryLine: buildSummaryLine(display),
   };
 }

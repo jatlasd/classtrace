@@ -5,9 +5,6 @@ import { ImagePlus, Trash2, X } from "lucide-react";
 import {
   InterpretationReviewPanel,
   type DraftReviewProjection,
-  type ValidatedEvidenceSaveInput,
-  type ValidatedEvidenceSaveResult,
-  type ValidatedEvidenceSaveSuccess,
 } from "@/components/dashboard/interpretation-review-panel";
 import type {
   CreateStudentFromReviewInput,
@@ -18,13 +15,15 @@ import { LocalPhotoPreview } from "@/components/evidence/local-photo-preview";
 import { Button } from "@/components/ui/button";
 import { ConfirmationPanel } from "@/components/ui/confirmation-panel";
 import {
-  resolveCaptureDisplay,
-  type InterpretationFields,
-} from "@/lib/evidence/capture-validation";
-import {
   normalizeEvidencePhoto,
   type PhotoDraft,
 } from "@/lib/evidence/photo-draft-storage";
+import type {
+  ReviewedEvidenceInput,
+  SaveValidatedEvidenceResult,
+  SaveValidatedEvidenceSuccess,
+} from "@/lib/evidence/save-validated-evidence";
+import { draftToDisplay } from "@/lib/note-processing/draft-to-display";
 import type { NoteDraft } from "@/lib/note-processing/types";
 import type { CaptureRosterStudent } from "@/lib/students/resolve-capture-students";
 
@@ -36,16 +35,14 @@ type EvidenceCaptureCardProps = {
   rosterStudents: CaptureRosterStudent[];
   classGroups: StudentResolutionClassOption[];
   onValidate: (
-    saveInput: ValidatedEvidenceSaveInput,
+    reviewed: ReviewedEvidenceInput,
     reviewedPhoto?: PhotoDraft
-  ) => Promise<ValidatedEvidenceSaveResult>;
+  ) => Promise<SaveValidatedEvidenceResult>;
   onDelete: () => void;
   onSaved: (
-    result: ValidatedEvidenceSaveSuccess,
-    fields: InterpretationFields,
-    saveInput: ValidatedEvidenceSaveInput
+    result: SaveValidatedEvidenceSuccess,
+    student: CaptureRosterStudent
   ) => void;
-  onResolvedStudentChange?: (student: CaptureRosterStudent) => void;
   onReviewProjectionChange?: (projection: DraftReviewProjection) => void;
   onCreateStudent: (
     input: CreateStudentFromReviewInput
@@ -67,7 +64,6 @@ export function EvidenceCaptureCard({
   onValidate,
   onDelete,
   onSaved,
-  onResolvedStudentChange,
   onReviewProjectionChange,
   onCreateStudent,
   photo,
@@ -230,7 +226,7 @@ export function EvidenceCaptureCard({
 
   return (
     <InterpretationReviewPanel
-      display={resolveCaptureDisplay(draft, undefined, rosterStudents)}
+      display={draftToDisplay(draft, rosterStudents)}
       capturedAt={capturedAt}
       timestamp={timestamp}
       workspaceCreatedAt={workspaceCreatedAt}
@@ -272,11 +268,10 @@ export function EvidenceCaptureCard({
           />
         ) : null
       }
-      onConfirm={(saveInput) => onValidate(saveInput, photo)}
+      onConfirm={(reviewed) => onValidate(reviewed, photo)}
       onSaved={onSaved}
       onCreateStudent={onCreateStudent}
       onSavePendingChange={setIsReviewSavePending}
-      onResolvedStudentChange={onResolvedStudentChange}
       onReviewProjectionChange={onReviewProjectionChange}
     />
   );

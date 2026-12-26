@@ -1,14 +1,18 @@
 import type { StudentTimelineResult } from "@/lib/evidence/student-timeline-records";
+import {
+  isDateKey,
+  isTimezoneOffset,
+  shiftDateKey,
+  startOfDateKey,
+} from "@/lib/evidence/date-key";
 import { getSavedEvidenceClassificationByLabel } from "@/lib/evidence/evidence-classifications";
 import { normalizeTag } from "@/lib/format-tag";
+import { isObject } from "@/lib/validation/is-object";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 export const STUDENT_TIMELINE_PAGE_SIZE = 20;
-export const MAX_STUDENT_TIMELINE_PAGE = 10_000;
+const MAX_STUDENT_TIMELINE_PAGE = 10_000;
 export const MAX_STUDENT_TIMELINE_TAGS = 10;
-export const MAX_TIMEZONE_OFFSET_MINUTES = 14 * 60;
-
-const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export type StudentTimelineFilters = {
   query: string;
@@ -25,18 +29,20 @@ export type StudentTimelineInput = StudentTimelineFilters & {
   page: number;
 };
 
-export function isValidStudentTimelineDate(value: string): boolean {
-  const match = DATE_ONLY_PATTERN.exec(value);
-  if (!match) return false;
+export function isStudentTimelineFilters(filters: unknown): filters is StudentTimelineFilters {
+  if (!isObject(filters)) return false;
 
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const date = new Date(Date.UTC(year, month - 1, day));
   return (
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day
+    typeof filters.query === "string" &&
+    Array.isArray(filters.tags) &&
+    filters.tags.every((tag) => typeof tag === "string") &&
+    [filters.evidenceType, filters.topic, filters.from, filters.to].every(
+      (field) => field === undefined || typeof field === "string"
+    ) &&
+    [filters.fromOffsetMinutes, filters.toOffsetMinutes].every(
+      (offset) => offset === undefined ||
+        (typeof offset === "number" && Number.isFinite(offset))
+    )
   );
 }
 
@@ -50,12 +56,7 @@ function normalizePage(value: unknown): number {
 }
 
 function normalizeOffset(value: unknown): number | undefined {
-  return typeof value === "number" &&
-    Number.isInteger(value) &&
-    value >= -MAX_TIMEZONE_OFFSET_MINUTES &&
-    value <= MAX_TIMEZONE_OFFSET_MINUTES
-    ? value
-    : undefined;
+  return isTimezoneOffset(value) ? value : undefined;
 }
 
 function normalizeTags(values: string[]): string[] {
@@ -85,10 +86,10 @@ export function normalizeStudentTimelineFilters(
     : undefined;
   const topic = input.topic?.trim().slice(0, INPUT_LIMITS.evidenceField);
   const tags = normalizeTags(input.tags);
-  const from = input.from && isValidStudentTimelineDate(input.from)
+  const from = input.from && isDateKey(input.from)
     ? input.from
     : undefined;
-  const to = input.to && isValidStudentTimelineDate(input.to)
+  const to = input.to && isDateKey(input.to)
     ? input.to
     : undefined;
   const fromOffsetMinutes = normalizeOffset(input.fromOffsetMinutes);
@@ -135,26 +136,13 @@ export function hasStudentTimelineFilters(
   );
 }
 
-function shiftDateKey(value: string, days: number): string {
-  const [year, month, day] = value.split("-").map(Number);
-  const shifted = new Date(Date.UTC(year, month - 1, day + days));
-  return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}-${String(shifted.getUTCDate()).padStart(2, "0")}`;
-}
-
-function dateBoundary(value: string, offsetMinutes: number): Date {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(
-    Date.UTC(year, month - 1, day) + offsetMinutes * 60_000
-  );
-}
-
 export function studentTimelineDateRange(filters: StudentTimelineFilters) {
   return {
     ...(filters.from && filters.fromOffsetMinutes !== undefined
-      ? { gte: dateBoundary(filters.from, filters.fromOffsetMinutes) }
+      ? { gte: startOfDateKey(filters.from, filters.fromOffsetMinutes) }
       : {}),
     ...(filters.to && filters.toOffsetMinutes !== undefined
-      ? { lt: dateBoundary(shiftDateKey(filters.to, 1), filters.toOffsetMinutes) }
+      ? { lt: startOfDateKey(shiftDateKey(filters.to, 1), filters.toOffsetMinutes) }
       : {}),
   };
 }

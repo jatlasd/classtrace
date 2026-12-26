@@ -2,13 +2,10 @@
 
 import { SlidersHorizontal } from "lucide-react";
 import {
-  createContext,
-  useContext,
   useId,
   useState,
   type FormEvent,
   type ReactElement,
-  type ReactNode,
 } from "react";
 import {
   draftDateError,
@@ -26,59 +23,6 @@ import {
 } from "@/lib/evidence/student-timeline-query";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
-type UnappliedFiltersState = {
-  unapplied: boolean;
-  setUnapplied: (unapplied: boolean) => void;
-};
-
-const UnappliedFiltersContext = createContext<UnappliedFiltersState>({
-  unapplied: false,
-  setUnapplied: () => {},
-});
-
-export function StudentReportUnappliedFiltersProvider({
-  appliedKey,
-  initiallyUnapplied = false,
-  children,
-}: {
-  appliedKey: string;
-  initiallyUnapplied?: boolean;
-  children: ReactNode;
-}): ReactElement {
-  const [unapplied, setUnapplied] = useState(initiallyUnapplied);
-  const [previousAppliedKey, setPreviousAppliedKey] = useState(appliedKey);
-
-  if (previousAppliedKey !== appliedKey) {
-    setPreviousAppliedKey(appliedKey);
-    setUnapplied(false);
-  }
-
-  return (
-    <UnappliedFiltersContext value={{ unapplied, setUnapplied }}>
-      {children}
-      {unapplied ? (
-        <div className="evidence-report-unapplied-print">
-          <p className="font-display text-2xl font-semibold">
-            This report was not printed.
-          </p>
-          <p className="mt-2 text-sm">
-            Its filters were changed but not applied. Apply or clear the filter
-            changes in ClassTrace, then print again.
-          </p>
-        </div>
-      ) : null}
-    </UnappliedFiltersContext>
-  );
-}
-
-export function useStudentReportUnappliedFilters(): boolean {
-  return useContext(UnappliedFiltersContext).unapplied;
-}
-
-export function useSetStudentReportUnappliedFilters(): UnappliedFiltersState["setUnapplied"] {
-  return useContext(UnappliedFiltersContext).setUnapplied;
-}
-
 function draftKey(query: string, draft: StudentEvidenceFilterDraft): string {
   return JSON.stringify([
     query.trim(),
@@ -95,12 +39,16 @@ export function StudentReportFilters({
   options,
   isPending,
   draftOverride,
+  unapplied,
+  onUnappliedChange,
   onApplyFilters,
   onClearFilters,
 }: {
   filters: StudentTimelineFilters;
   options: StudentEvidenceFilterOptionLists;
   isPending: boolean;
+  unapplied: boolean;
+  onUnappliedChange: (unapplied: boolean) => void;
   draftOverride: StudentTimelineFilters | null;
   onApplyFilters: (filters: StudentTimelineFilters) => void;
   onClearFilters: () => void;
@@ -108,7 +56,6 @@ export function StudentReportFilters({
   const searchId = useId();
   const formId = useId();
   const [open, setOpen] = useState(false);
-  const { unapplied, setUnapplied } = useContext(UnappliedFiltersContext);
   const draftSource = draftOverride ?? filters;
   const [query, setQuery] = useState(draftSource.query);
   const [draft, setDraft] = useState(() => filterDraftFrom(draftSource));
@@ -130,7 +77,7 @@ export function StudentReportFilters({
   ): void {
     setQuery(nextQuery);
     setDraft(nextDraft);
-    setUnapplied(
+    onUnappliedChange(
       Boolean(draftOverride) || draftKey(nextQuery, nextDraft) !==
         draftKey(filters.query, filterDraftFrom(filters))
     );

@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   requireOperator: vi.fn(),
   listOperatorAccounts: vi.fn(),
-  searchOperatorAccount: vi.fn(),
   seedOperatorDemoWorkspace: vi.fn(),
   deleteOperatorWorkspaceData: vi.fn(),
   deleteOperatorClerkUser: vi.fn(),
@@ -16,7 +15,6 @@ vi.mock("@/lib/operator/operator-auth", () => ({
 }));
 vi.mock("@/lib/operator/operator-accounts", () => ({
   listOperatorAccounts: mocks.listOperatorAccounts,
-  searchOperatorAccount: mocks.searchOperatorAccount,
   seedOperatorDemoWorkspace: mocks.seedOperatorDemoWorkspace,
   deleteOperatorWorkspaceData: mocks.deleteOperatorWorkspaceData,
   deleteOperatorClerkUser: mocks.deleteOperatorClerkUser,
@@ -27,28 +25,12 @@ import {
   deleteOperatorWorkspaceDataAction,
   listOperatorAccountsAction,
   seedOperatorDemoWorkspaceAction,
-  searchOperatorAccountAction,
 } from "@/actions/operator";
 
 describe("operator actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.requireOperator.mockResolvedValue({ clerkUserId: "owner_1" });
-  });
-
-  it("reauthorizes and delegates exact account search", async () => {
-    mocks.searchOperatorAccount.mockResolvedValue({
-      success: false,
-      error: "No account.",
-    });
-
-    await searchOperatorAccountAction({ email: "stacy@example.com" });
-
-    expect(mocks.requireOperator).toHaveBeenCalledTimes(1);
-    expect(mocks.searchOperatorAccount).toHaveBeenCalledWith({
-      operatorClerkUserId: "owner_1",
-      email: "stacy@example.com",
-    });
   });
 
   it("authorizes the user directory before listing any accounts", async () => {

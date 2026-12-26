@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getCurrentAppWorkspace: vi.fn(),
-  listActiveRosterStudentsForWorkspace: vi.fn(),
+  getActiveRosterForWorkspace: vi.fn(),
 }));
 
 vi.mock("@/components/dashboard/app-shell-navigation", () => ({
@@ -19,8 +19,8 @@ vi.mock("@/lib/auth/get-current-workspace", () => ({
   getCurrentAppWorkspace: mocks.getCurrentAppWorkspace,
 }));
 vi.mock("@/lib/students/roster-students", () => ({
-  listActiveRosterStudentsForWorkspace:
-    mocks.listActiveRosterStudentsForWorkspace,
+  getActiveRosterForWorkspace:
+    mocks.getActiveRosterForWorkspace,
 }));
 
 import AppLayout from "@/app/app/layout";
@@ -35,7 +35,7 @@ describe("authenticated app layout", () => {
       teacherProfileId: "teacher_1",
       workspaceId: "workspace_1",
     });
-    mocks.listActiveRosterStudentsForWorkspace.mockResolvedValue([]);
+    mocks.getActiveRosterForWorkspace.mockResolvedValue({ students: [] });
   });
 
   it("keeps the shared footer after a flexing main region", async () => {
@@ -62,7 +62,7 @@ describe("authenticated app layout", () => {
     ).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
     expect(mocks.getCurrentAppWorkspace).toHaveBeenCalledTimes(1);
-    expect(mocks.listActiveRosterStudentsForWorkspace).toHaveBeenCalledWith(
+    expect(mocks.getActiveRosterForWorkspace).toHaveBeenCalledWith(
       "workspace_1"
     );
   });

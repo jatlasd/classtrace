@@ -13,6 +13,10 @@ import { PrismaClient } from "@/lib/generated/prisma/client";
 import { archiveClassGroupForWorkspace } from "@/lib/classes/class-groups";
 import { deleteEvidenceForWorkspace } from "@/lib/evidence/delete-evidence";
 import { saveValidatedEvidenceForWorkspace } from "@/lib/evidence/save-validated-evidence";
+import {
+  ActiveClassChangedError,
+  writeWithActiveClass,
+} from "@/lib/students/active-class-transaction";
 import { createRosterStudentForWorkspace } from "@/lib/students/roster-students";
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
@@ -408,6 +412,42 @@ describe("database ownership constraints", () => {
     ]);
 
     expect(storedClass?.archivedAt !== null && activeStudents > 0).toBe(false);
+  });
+
+  it("rechecks the class when PostgreSQL rejects the write at commit", async () => {
+    const scope = {
+      workspaceId: fixture.workspaceA.id,
+      classGroupId: (
+        await database.classGroup.create({
+          data: {
+            workspaceId: fixture.workspaceA.id,
+            name: "History",
+            nameKey: "history",
+          },
+        })
+      ).id,
+    };
+
+    // Archiving commits while the student insert is still open, so each transaction
+    // has read what the other wrote and only the insert's COMMIT can fail.
+    const write = vi.fn(
+      async (transaction: Parameters<Parameters<typeof writeWithActiveClass>[1]>[0]) => {
+        await transaction.rosterStudent.create({
+          data: { ...scope, displayName: "Nina", mentionHandle: "nina" },
+        });
+        await expect(archiveClassGroupForWorkspace(scope)).resolves.toMatchObject({
+          success: true,
+        });
+      }
+    );
+
+    await expect(writeWithActiveClass(scope, write)).rejects.toBeInstanceOf(
+      ActiveClassChangedError
+    );
+    expect(write).toHaveBeenCalledTimes(1);
+    await expect(
+      database.rosterStudent.count({ where: { classGroupId: scope.classGroupId } })
+    ).resolves.toBe(0);
   });
 });
 

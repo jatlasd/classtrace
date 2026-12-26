@@ -29,6 +29,7 @@ const record = {
   evidenceNote: "Used a reading strategy after one prompt.",
   summary: "Mary - reading - Academic check-in",
   evidenceType: "Academic check-in",
+  hasPhoto: false,
   tags: ["reading"],
   followUpNeeded: false,
   validatedAt: "2026-06-16T14:05:00.000Z",
@@ -53,6 +54,24 @@ describe("SavedEvidenceRow management", () => {
     expect(screen.queryByText(/Structured details:/)).toBeNull();
     expect(screen.getByLabelText(/Saved evidence for Mary on/)).toBeTruthy();
     expect(screen.getByText("Academic check-in")).toBeTruthy();
+  });
+
+  it("leads with the evidence type before the note and states it once", () => {
+    const { container } = render(
+      <SavedEvidenceRow
+        record={{ ...record, evidenceType: "Behavior observation" }}
+        evidenceTimeZone="America/New_York"
+      />
+    );
+
+    const type = screen.getByText("Behavior observation");
+    const note = screen.getByText(record.evidenceNote);
+    expect(
+      type.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      container.querySelectorAll('[data-evidence-type-mark="behavior"]')
+    ).toHaveLength(1);
   });
 
   it("uses the teacher-local calendar date in its accessible name", () => {

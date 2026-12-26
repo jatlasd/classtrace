@@ -14,6 +14,7 @@ function record(
   return {
     id,
     evidenceDate,
+    hasPhoto: false,
     tags: [],
     followUpNeeded: false,
     ...fields,

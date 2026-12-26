@@ -2,11 +2,9 @@
 
 import { useState } from "react";
 import { Download } from "lucide-react";
-import {
-  exportStudentEvidence,
-  type ExportStudentEvidenceActionResult,
-} from "@/actions/evidence";
+import { exportStudentEvidence } from "@/actions/evidence";
 import { Button } from "@/components/ui/button";
+import type { ExportStudentEvidenceResult } from "@/lib/evidence/export-student-evidence";
 
 type ExportStatus =
   | { state: "idle" }
@@ -20,7 +18,7 @@ type StudentEvidenceExportActionProps = {
   evidenceCount: number;
 };
 
-function downloadCsv(result: Extract<ExportStudentEvidenceActionResult, { success: true }>): void {
+function downloadCsv(result: Extract<ExportStudentEvidenceResult, { success: true }>): void {
   const blob = new Blob([result.content], { type: result.mimeType });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
@@ -69,7 +67,7 @@ export function StudentEvidenceExportAction({
     }
 
     setStatus({ state: "pending" });
-    let result: ExportStudentEvidenceActionResult;
+    let result: ExportStudentEvidenceResult;
     try {
       result = await exportStudentEvidence({ studentId });
     } catch {

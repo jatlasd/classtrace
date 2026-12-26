@@ -11,8 +11,41 @@ export type CaptureStudentResolution =
   | { status: "multiple_students"; students: CaptureRosterStudent[] }
   | { status: "resolved_one_student"; student: CaptureRosterStudent };
 
+export type StudentMentionRef =
+  | { status: "resolved"; student: CaptureRosterStudent }
+  | { status: "unresolved"; mention: string };
+
 function normalizeMention(value: string): string {
   return value.replace(/^@/, "").trim().toLowerCase();
+}
+
+function indexByHandle(
+  roster: CaptureRosterStudent[]
+): Map<string, CaptureRosterStudent> {
+  return new Map(
+    roster.map((student) => [normalizeMention(student.mentionHandle), student])
+  );
+}
+
+export function resolveStudentMentions(
+  mentions: string[],
+  roster: CaptureRosterStudent[]
+): StudentMentionRef[] {
+  const studentsByHandle = indexByHandle(roster);
+  const resolvedStudentIds = new Set<string>();
+  const refs: StudentMentionRef[] = [];
+
+  for (const mention of mentions) {
+    const student = studentsByHandle.get(normalizeMention(mention));
+    if (!student) {
+      refs.push({ status: "unresolved", mention });
+    } else if (!resolvedStudentIds.has(student.id)) {
+      resolvedStudentIds.add(student.id);
+      refs.push({ status: "resolved", student });
+    }
+  }
+
+  return refs;
 }
 
 export function resolveCaptureStudents(
@@ -23,12 +56,7 @@ export function resolveCaptureStudents(
     return { status: "no_student_mentioned" };
   }
 
-  const studentsByHandle = new Map(
-    roster.map((student) => [
-      normalizeMention(student.mentionHandle),
-      student,
-    ])
-  );
+  const studentsByHandle = indexByHandle(roster);
   const distinctMentions = new Map<string, string>();
   const resolvedStudents = new Map<string, CaptureRosterStudent>();
 

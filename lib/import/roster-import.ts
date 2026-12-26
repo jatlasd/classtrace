@@ -1,16 +1,22 @@
 import "server-only";
 
-import { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
-import { withSerializableTransactionRetry } from "@/lib/db/serializable-transaction";
+import { isUniqueConstraintError } from "@/lib/db/prisma-error";
 import {
   parseRosterImport,
   type ExistingRosterImportStudent,
   type RosterImportPreview,
 } from "@/lib/import/parse-roster-import";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
-import { type RosterStudentDisplay } from "@/lib/students/roster-students";
-import { INPUT_LIMITS } from "@/lib/validation/input-limits";
+import {
+  ActiveClassChangedError,
+  writeWithActiveClass,
+} from "@/lib/students/active-class-transaction";
+import {
+  toRosterStudentDisplay,
+  type RosterStudentDisplay,
+} from "@/lib/students/roster-students";
+import { normalizeIdentifier } from "@/lib/validation/normalize-identifier";
 
 type RosterStudentImportRecord = {
   id: string;
@@ -81,86 +87,29 @@ export type ImportRosterStudentsResult =
       error: string;
     };
 
-type UniqueConstraintError = {
-  code: "P2002";
-  meta?: unknown;
-};
-
-class ActiveImportClassChangedError extends Error {}
-
 const rosterImportDatabase: RosterImportDatabase = {
   listExistingStudents: (args) => prisma.rosterStudent.findMany(args),
   findActiveClassGroup: (args) => prisma.classGroup.findFirst(args),
-  createStudentsAtomically: (input) =>
-    withSerializableTransactionRetry(() =>
-      prisma.$transaction(
-        async (transaction) => {
-          const firstStudent = input[0];
-          if (!firstStudent) {
-            return [];
-          }
+  createStudentsAtomically: async (input) => {
+    const [firstStudent] = input;
+    if (!firstStudent) return [];
 
-          const classGroup = await transaction.classGroup.findFirst({
-            where: {
-              id: firstStudent.classGroupId,
-              workspaceId: firstStudent.workspaceId,
-              archivedAt: null,
+    return writeWithActiveClass(firstStudent, async (transaction) => {
+      const students: RosterStudentImportRecord[] = [];
+      for (const student of input) {
+        students.push(
+          await transaction.rosterStudent.create({
+            data: student,
+            include: {
+              classGroup: { select: { name: true, archivedAt: true } },
             },
-            select: { id: true },
-          });
-
-          if (!classGroup) {
-            throw new ActiveImportClassChangedError();
-          }
-
-          const students: RosterStudentImportRecord[] = [];
-          for (const student of input) {
-            students.push(
-              await transaction.rosterStudent.create({
-                data: student,
-                include: {
-                  classGroup: {
-                    select: {
-                      name: true,
-                      archivedAt: true,
-                    },
-                  },
-                },
-              })
-            );
-          }
-
-          return students;
-        },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
-      )
-    ),
+          })
+        );
+      }
+      return students;
+    });
+  },
 };
-
-function isUniqueConstraintError(error: unknown): error is UniqueConstraintError {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === "P2002"
-  );
-}
-
-function toRosterStudentDisplay(record: RosterStudentImportRecord): RosterStudentDisplay {
-  return {
-    id: record.id,
-    displayName: record.displayName,
-    mentionHandle: record.mentionHandle,
-    schoolLocalId: record.schoolLocalId,
-    classGroupId: record.classGroupId,
-    classGroupName:
-      record.classGroup && record.classGroup.archivedAt === null
-        ? record.classGroup.name
-        : null,
-    hasActiveClass: Boolean(record.classGroupId && record.classGroup?.archivedAt === null),
-    createdAt: record.createdAt,
-  };
-}
 
 function buildImportFailure(
   preview: RosterImportPreview,
@@ -185,9 +134,8 @@ export async function importRosterStudentsForWorkspace(
     );
   }
 
-  const classGroupId = input.classGroupId.trim();
-  const classGroup =
-    classGroupId && classGroupId.length <= INPUT_LIMITS.identifier
+  const classGroupId = normalizeIdentifier(input.classGroupId);
+  const classGroup = classGroupId
     ? await database.findActiveClassGroup({
         where: {
           id: classGroupId,
@@ -238,7 +186,7 @@ export async function importRosterStudentsForWorkspace(
       importedCount: students.length,
     };
   } catch (error) {
-    if (error instanceof ActiveImportClassChangedError) {
+    if (error instanceof ActiveClassChangedError) {
       return buildImportFailure(
         preview,
         "Choose a class before importing students."
@@ -255,14 +203,4 @@ export async function importRosterStudentsForWorkspace(
     captureOperationalError("roster.import", error);
     return buildImportFailure(preview, "Failed to import roster.");
   }
-}
-
-export async function listExistingRosterImportStudentsForWorkspace(
-  workspaceId: string,
-  database: RosterImportDatabase = rosterImportDatabase
-): Promise<ExistingRosterImportStudent[]> {
-  return database.listExistingStudents({
-    where: { workspaceId },
-    select: { mentionHandle: true, schoolLocalId: true },
-  });
 }

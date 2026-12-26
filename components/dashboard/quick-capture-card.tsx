@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ChangeEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { MentionsInput, Mention } from "react-mentions";
 import type { MentionsInputStyle } from "react-mentions";
 import { Button } from "@/components/ui/button";
 import { LocalPhotoPreview } from "@/components/evidence/local-photo-preview";
-import { buildNoteDraft } from "@/lib/note-processing";
+import { buildNoteDraft } from "@/lib/note-processing/build-note-draft";
 import { buildCapturePlaceholder } from "@/lib/students/build-capture-placeholder";
 import type { NoteDraft } from "@/lib/note-processing/types";
 import { parseRawNote } from "@/lib/note-processing/parse-raw-note";
@@ -330,6 +330,20 @@ export function QuickCaptureCard({
     void handlePost();
   }
 
+  const photoInputProps = {
+    type: "file",
+    accept: "image/jpeg,image/png,image/webp,image/avif",
+    className: "sr-only",
+    tabIndex: -1,
+    "aria-invalid": Boolean(photoError),
+    "aria-describedby": photoError ? photoErrorId : undefined,
+    disabled,
+    onChange(event: ChangeEvent<HTMLInputElement>) {
+      void handlePhotoFile(event.target.files?.[0]);
+      event.target.value = "";
+    },
+  };
+
   return (
     <section className="relative min-w-0 rounded-3xl bg-fg p-4 sm:p-6">
       <label
@@ -448,36 +462,12 @@ export function QuickCaptureCard({
       </div>
 
       <input
+        {...photoInputProps}
         ref={takePhotoRef}
-        type="file"
-        accept="image/jpeg,image/png,image/webp,image/avif"
         capture="environment"
-        className="sr-only"
-        tabIndex={-1}
         aria-label="Take photo"
-        aria-invalid={Boolean(photoError)}
-        aria-describedby={photoError ? photoErrorId : undefined}
-        disabled={disabled}
-        onChange={(event) => {
-          void handlePhotoFile(event.target.files?.[0]);
-          event.target.value = "";
-        }}
       />
-      <input
-        ref={choosePhotoRef}
-        type="file"
-        accept="image/jpeg,image/png,image/webp,image/avif"
-        className="sr-only"
-        tabIndex={-1}
-        aria-label="Choose photo"
-        aria-invalid={Boolean(photoError)}
-        aria-describedby={photoError ? photoErrorId : undefined}
-        disabled={disabled}
-        onChange={(event) => {
-          void handlePhotoFile(event.target.files?.[0]);
-          event.target.value = "";
-        }}
-      />
+      <input {...photoInputProps} ref={choosePhotoRef} aria-label="Choose photo" />
 
       {photo ? (
         <div className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-lg border border-line bg-well p-3">

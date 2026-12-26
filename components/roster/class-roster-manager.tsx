@@ -9,14 +9,13 @@ import {
   type ActiveClassOption,
 } from "@/components/roster/roster-student-row";
 import { RosterImportForm } from "@/components/roster/roster-import-form";
-import type { ClassRosterStudentDisplay } from "@/lib/classes/class-groups";
 import type { ExistingRosterImportStudent } from "@/lib/import/parse-roster-import";
 import type { RosterStudentDisplay } from "@/lib/students/roster-students";
 
 type ClassRosterManagerProps = {
   classGroupId: string;
   className: string;
-  initialStudents: ClassRosterStudentDisplay[];
+  initialStudents: RosterStudentDisplay[];
   activeClasses: ActiveClassOption[];
   existingImportStudents: ExistingRosterImportStudent[];
 };
@@ -41,19 +40,10 @@ export function ClassRosterManager({
   );
 
   function handleStudentCreated(student: RosterStudentDisplay): void {
-    const createdStudent: ClassRosterStudentDisplay = {
-      id: student.id,
-      displayName: student.displayName,
-      mentionHandle: student.mentionHandle,
-      schoolLocalId: student.schoolLocalId,
-      classGroupId,
-      createdAt: student.createdAt,
-    };
-
     setStudents((currentStudents) =>
       currentStudents.some((currentStudent) => currentStudent.id === student.id)
         ? currentStudents
-        : [...currentStudents, createdStudent]
+        : [...currentStudents, student]
     );
   }
 

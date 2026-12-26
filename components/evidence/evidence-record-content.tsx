@@ -25,6 +25,7 @@ type EvidenceRecordContentProps = {
   compact?: boolean;
   presentation?: "default" | "journal";
   includeClassGroup?: boolean;
+  showEvidenceType?: boolean;
   showStructuredSummary?: boolean;
   textClassName?: string;
   showPhoto?: boolean;
@@ -56,6 +57,7 @@ export function EvidenceRecordContent({
   compact = false,
   presentation = "default",
   includeClassGroup = false,
+  showEvidenceType = true,
   showStructuredSummary = true,
   textClassName = "mt-1",
   showPhoto = true,
@@ -65,7 +67,7 @@ export function EvidenceRecordContent({
   const primaryEvidenceText = record.evidenceNote ?? record.summary;
   const hasStructuredDetails = Boolean(
     (includeClassGroup && record.classGroupName) ||
-      record.evidenceType ||
+      (showEvidenceType && record.evidenceType) ||
       record.topic ||
       record.performance ||
       record.behavior ||
@@ -100,7 +102,7 @@ export function EvidenceRecordContent({
 
       {hasStructuredDetails ? (
         <div className={`evidence-details ${compact ? "mt-2 gap-x-2.5 gap-y-1.5" : "mt-3 gap-x-3 gap-y-1.5"} flex flex-wrap items-center`}>
-          {record.evidenceType ? (
+          {showEvidenceType && record.evidenceType ? (
             <EvidenceClassification label={record.evidenceType} />
           ) : null}
           {includeClassGroup && record.classGroupName ? (

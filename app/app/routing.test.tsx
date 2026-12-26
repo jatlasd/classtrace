@@ -9,9 +9,8 @@ const mocks = vi.hoisted(() => ({
     throw new Error(`redirect:${href}`);
   }),
   getCurrentAppWorkspace: vi.fn(),
-  getClassRosterReadinessForWorkspace: vi.fn(),
   listActiveClassGroupsForWorkspace: vi.fn(),
-  listActiveRosterStudentsForWorkspace: vi.fn(),
+  getActiveRosterForWorkspace: vi.fn(),
   getEvidenceFeedPageForWorkspace: vi.fn(),
   listExistingEvidenceTagsForWorkspace: vi.fn(),
 }));
@@ -21,13 +20,10 @@ vi.mock("@/lib/auth/get-current-workspace", () => ({
   getCurrentAppWorkspace: mocks.getCurrentAppWorkspace,
 }));
 vi.mock("@/lib/classes/class-groups", () => ({
-  getClassRosterReadinessForWorkspace:
-    mocks.getClassRosterReadinessForWorkspace,
   listActiveClassGroupsForWorkspace: mocks.listActiveClassGroupsForWorkspace,
 }));
 vi.mock("@/lib/students/roster-students", () => ({
-  listActiveRosterStudentsForWorkspace:
-    mocks.listActiveRosterStudentsForWorkspace,
+  getActiveRosterForWorkspace: mocks.getActiveRosterForWorkspace,
 }));
 vi.mock("@/lib/evidence/evidence-feed-records", () => ({
   getEvidenceFeedPageForWorkspace: mocks.getEvidenceFeedPageForWorkspace,
@@ -73,15 +69,18 @@ describe("authenticated app routing", () => {
       workspaceId: "workspace_1",
       workspaceCreatedAt: new Date("2026-06-01T12:00:00.000Z"),
     });
-    mocks.listActiveRosterStudentsForWorkspace.mockResolvedValue([
-      {
-        id: "student_1",
-        displayName: "Mary",
-        mentionHandle: "mary",
-        classGroupName: "Reading",
-        hasActiveClass: true,
-      },
-    ]);
+    mocks.getActiveRosterForWorkspace.mockResolvedValue({
+      readyForCapture: true,
+      students: [
+        {
+          id: "student_1",
+          displayName: "Mary",
+          mentionHandle: "mary",
+          classGroupName: "Reading",
+          hasActiveClass: true,
+        },
+      ],
+    });
     mocks.listActiveClassGroupsForWorkspace.mockResolvedValue([
       { id: "class_1", name: "Reading" },
     ]);
@@ -99,8 +98,9 @@ describe("authenticated app routing", () => {
   });
 
   it("routes app entry to roster until class-first setup is ready", async () => {
-    mocks.getClassRosterReadinessForWorkspace.mockResolvedValue({
-      readyForClassFirstRoster: false,
+    mocks.getActiveRosterForWorkspace.mockResolvedValue({
+      students: [],
+      readyForCapture: false,
     });
 
     await expect(AppEntryPage()).rejects.toThrow("redirect:/app/roster");
@@ -108,17 +108,14 @@ describe("authenticated app routing", () => {
   });
 
   it("routes app entry to the capture feed when the roster is ready", async () => {
-    mocks.getClassRosterReadinessForWorkspace.mockResolvedValue({
-      readyForClassFirstRoster: true,
-    });
-
     await expect(AppEntryPage()).rejects.toThrow("redirect:/app/feed");
     expect(mocks.redirect).toHaveBeenCalledWith("/app/feed");
   });
 
   it("blocks direct feed access when class-first setup is incomplete", async () => {
-    mocks.getClassRosterReadinessForWorkspace.mockResolvedValue({
-      readyForClassFirstRoster: false,
+    mocks.getActiveRosterForWorkspace.mockResolvedValue({
+      students: [],
+      readyForCapture: false,
     });
 
     await expect(FeedPage({ searchParams: Promise.resolve({}) })).rejects.toThrow(
@@ -129,9 +126,6 @@ describe("authenticated app routing", () => {
   it.each(["?q=sensitive", "?q=sensitive&page=4"])(
     "opens an unfiltered first page with roster data for legacy Feed URL %s",
     async (search) => {
-      mocks.getClassRosterReadinessForWorkspace.mockResolvedValue({
-        readyForClassFirstRoster: true,
-      });
       const searchParams = {
         student: undefined,
         ...Object.fromEntries(new URLSearchParams(search)),
@@ -163,10 +157,6 @@ describe("authenticated app routing", () => {
   );
 
   it("validates student-scoped capture against the active roster alongside ignored feed filters", async () => {
-    mocks.getClassRosterReadinessForWorkspace.mockResolvedValue({
-      readyForClassFirstRoster: true,
-    });
-
     const searchParams = { student: "student_1", q: "sensitive", page: "4" };
     const page = await FeedPage({ searchParams: Promise.resolve(searchParams) });
     render(page);
@@ -174,7 +164,7 @@ describe("authenticated app routing", () => {
     const feed = screen.getByTestId("evidence-feed");
     expect(feed.getAttribute("data-capture-student-id")).toBe("student_1");
     expect(feed.getAttribute("data-capture-student-error")).toBeNull();
-    expect(mocks.listActiveRosterStudentsForWorkspace).toHaveBeenCalledWith(
+    expect(mocks.getActiveRosterForWorkspace).toHaveBeenCalledWith(
       "workspace_1"
     );
     expect(mocks.getEvidenceFeedPageForWorkspace).toHaveBeenCalledWith(
@@ -187,10 +177,6 @@ describe("authenticated app routing", () => {
   });
 
   it("discards an unavailable student-scoped capture with a safe message", async () => {
-    mocks.getClassRosterReadinessForWorkspace.mockResolvedValue({
-      readyForClassFirstRoster: true,
-    });
-
     render(
       await FeedPage({
         searchParams: Promise.resolve({ student: "student_outside_workspace" }),
@@ -205,9 +191,6 @@ describe("authenticated app routing", () => {
   });
 
   it("keys the Feed's client state to the authenticated workspace", async () => {
-    mocks.getClassRosterReadinessForWorkspace.mockResolvedValue({
-      readyForClassFirstRoster: true,
-    });
     const firstWorkspace = await FeedPage({});
 
     mocks.getCurrentAppWorkspace.mockResolvedValueOnce({

@@ -8,7 +8,6 @@ import type {
   ExploreDateExecutionContext,
   ExploreEvidenceOptions,
   ExploreEvidenceQuery,
-  ExploreEvidenceRecord,
   ExploreQueryActionResult,
   ExploreQueryRequest,
   ExploreReportActionResult,
@@ -25,36 +24,26 @@ import {
   EXPLORE_SUPPORTING_PAGE_SIZE,
   MAX_EXPLORE_PAGE,
 } from "@/lib/evidence/explore-evidence-contract";
+import { exploreDateBounds } from "./explore-dates";
+import {
+  dateKeyAtOffset,
+  isDateKey,
+  isTimezoneOffset,
+  startOfDateKey,
+} from "@/lib/evidence/date-key";
 import { getSavedEvidenceClassificationByLabel } from "@/lib/evidence/evidence-classifications";
+import {
+  presentText,
+  studentSavedEvidenceSelect,
+  toStudentSavedEvidenceRecord,
+  type StudentSavedEvidenceFromDatabase,
+} from "@/lib/evidence/saved-evidence-record";
 import { normalizeTopicOptions } from "@/lib/evidence/topic-options";
 import { normalizeTag } from "@/lib/format-tag";
+import { isObject } from "@/lib/validation/is-object";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 type EvidenceWhere = Prisma.EvidenceRecordWhereInput;
-
-type EvidenceRecordFromDatabase = {
-  id: string;
-  rosterStudentId: string;
-  evidenceDate: Date;
-  evidenceNote: string | null;
-  summary: string | null;
-  evidenceType: string | null;
-  topic: string | null;
-  performance: string | null;
-  behavior: string | null;
-  tags: string[];
-  followUpNeeded: boolean;
-  followUpNotes: string | null;
-  validatedAt: Date;
-  createdAt: Date;
-  rosterStudent: {
-    id: string;
-    displayName: string;
-    mentionHandle: string;
-  };
-  classGroup: { name: string } | null;
-  photo: { id: string; width: number; height: number } | null;
-};
 
 type StudentGroupFromDatabase = {
   id: string;
@@ -83,7 +72,7 @@ export type ExploreEvidenceDatabase = {
     where: EvidenceWhere,
     skip: number,
     take: number
-  ): Promise<EvidenceRecordFromDatabase[]>;
+  ): Promise<StudentSavedEvidenceFromDatabase[]>;
   countStudentGroups(workspaceId: string, where: EvidenceWhere): Promise<number>;
   listStudentGroups(
     workspaceId: string,
@@ -101,34 +90,8 @@ export type ExploreEvidenceDatabase = {
   listReportEvidence(
     where: EvidenceWhere,
     take: number
-  ): Promise<EvidenceRecordFromDatabase[]>;
+  ): Promise<StudentSavedEvidenceFromDatabase[]>;
 };
-
-const evidenceSelect = {
-  id: true,
-  rosterStudentId: true,
-  evidenceDate: true,
-  evidenceNote: true,
-  summary: true,
-  evidenceType: true,
-  topic: true,
-  performance: true,
-  behavior: true,
-  tags: true,
-  followUpNeeded: true,
-  followUpNotes: true,
-  validatedAt: true,
-  createdAt: true,
-  rosterStudent: {
-    select: {
-      id: true,
-      displayName: true,
-      mentionHandle: true,
-    },
-  },
-  classGroup: { select: { name: true } },
-  photo: { select: { id: true, width: true, height: true } },
-} as const;
 
 const exploreEvidenceDatabase: ExploreEvidenceDatabase = {
   countEvidence: (where) => prisma.evidenceRecord.count({ where }),
@@ -138,7 +101,7 @@ const exploreEvidenceDatabase: ExploreEvidenceDatabase = {
       skip,
       take,
       orderBy: [{ evidenceDate: "desc" }, { createdAt: "desc" }],
-      select: evidenceSelect,
+      select: studentSavedEvidenceSelect,
     }),
   countStudentGroups: (workspaceId, where) =>
     prisma.rosterStudent.count({
@@ -227,7 +190,7 @@ const exploreEvidenceDatabase: ExploreEvidenceDatabase = {
       where,
       take,
       orderBy: [{ evidenceDate: "asc" }, { createdAt: "asc" }, { id: "asc" }],
-      select: evidenceSelect,
+      select: studentSavedEvidenceSelect,
     }),
 };
 
@@ -240,14 +203,6 @@ type NormalizedExploreRequest = {
 type ValidationResult =
   | { success: true; request: NormalizedExploreRequest }
   | { success: false; error: string };
-
-const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
-const MIN_TIMEZONE_OFFSET_MINUTES = -14 * 60;
-const MAX_TIMEZONE_OFFSET_MINUTES = 14 * 60;
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function hasOnlyKeys(
   value: Record<string, unknown>,
@@ -291,29 +246,11 @@ function normalizeStringList(
 }
 
 function normalizeOffset(value: unknown): number | null {
-  return typeof value === "number" &&
-    Number.isInteger(value) &&
-    value >= MIN_TIMEZONE_OFFSET_MINUTES &&
-    value <= MAX_TIMEZONE_OFFSET_MINUTES
-    ? value
-    : null;
+  return isTimezoneOffset(value) ? value : null;
 }
 
 function validDateKey(value: unknown): value is string {
-  if (typeof value !== "string" || value.length > INPUT_LIMITS.evidenceDate) {
-    return false;
-  }
-  const match = DATE_ONLY_PATTERN.exec(value);
-  if (!match) return false;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return (
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day
-  );
+  return typeof value === "string" && isDateKey(value);
 }
 
 function normalizeDateCondition(value: unknown): ExploreDateCondition | null {
@@ -447,60 +384,18 @@ function normalizeExploreRequest(input: unknown): ValidationResult {
   };
 }
 
-function dateKeyFromDate(value: Date, offsetMinutes: number): string {
-  const local = new Date(value.getTime() - offsetMinutes * 60_000);
-  return `${local.getUTCFullYear()}-${String(local.getUTCMonth() + 1).padStart(2, "0")}-${String(local.getUTCDate()).padStart(2, "0")}`;
-}
-
-function shiftDateKey(value: string, days: number): string {
-  const match = DATE_ONLY_PATTERN.exec(value);
-  if (!match) return value;
-  const shifted = new Date(
-    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days)
-  );
-  return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}-${String(shifted.getUTCDate()).padStart(2, "0")}`;
-}
-
-function dateBoundary(value: string, offsetMinutes: number): Date {
-  const match = DATE_ONLY_PATTERN.exec(value);
-  if (!match) return new Date(Number.NaN);
-  return new Date(
-    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])) +
-      offsetMinutes * 60_000
-  );
-}
-
 export function resolveExploreDateRange(
   condition: ExploreDateCondition,
   context: ExploreDateExecutionContext,
   now = new Date()
 ): { gte: Date; lt: Date } | undefined {
-  if (condition.rule === "all") return undefined;
-
-  const today = dateKeyFromDate(now, context.currentOffsetMinutes);
-  let startDate: string;
-  let endDate: string;
-
-  if (condition.rule === "exact") {
-    startDate = condition.date;
-    endDate = condition.date;
-  } else if (condition.rule === "range") {
-    startDate = condition.startDate;
-    endDate = condition.endDate;
-  } else if (condition.rule === "last7") {
-    startDate = shiftDateKey(today, -6);
-    endDate = today;
-  } else if (condition.rule === "last30") {
-    startDate = shiftDateKey(today, -29);
-    endDate = today;
-  } else {
-    startDate = `${today.slice(0, 8)}01`;
-    endDate = today;
-  }
+  const today = dateKeyAtOffset(now, context.currentOffsetMinutes);
+  const bounds = exploreDateBounds(condition, today);
+  if (!bounds) return undefined;
 
   return {
-    gte: dateBoundary(startDate, context.startOffsetMinutes),
-    lt: dateBoundary(shiftDateKey(endDate, 1), context.endOffsetMinutes),
+    gte: startOfDateKey(bounds.start, context.startOffsetMinutes),
+    lt: startOfDateKey(bounds.endExclusive, context.endOffsetMinutes),
   };
 }
 
@@ -550,59 +445,12 @@ export function buildExploreEvidenceWhere(
   };
 }
 
-function optionalText(value: string | null): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed || undefined;
-}
-
-function toExploreRecord(
-  record: EvidenceRecordFromDatabase
-): ExploreEvidenceRecord {
-  const result: ExploreEvidenceRecord = {
-    id: record.id,
-    rosterStudentId: record.rosterStudentId,
-    studentDisplayName: record.rosterStudent.displayName,
-    studentMentionHandle: record.rosterStudent.mentionHandle,
-    evidenceDate: record.evidenceDate.toISOString(),
-    hasPhoto: Boolean(record.photo),
-    tags: [...record.tags],
-    followUpNeeded: record.followUpNeeded,
-    validatedAt: record.validatedAt.toISOString(),
-    createdAt: record.createdAt.toISOString(),
-  };
-
-  const optionalFields = {
-    classGroupName: optionalText(record.classGroup?.name ?? null),
-    evidenceNote: optionalText(record.evidenceNote),
-    summary: optionalText(record.summary),
-    evidenceType: optionalText(record.evidenceType),
-    topic: optionalText(record.topic),
-    performance: optionalText(record.performance),
-    behavior: optionalText(record.behavior),
-    followUpNotes: optionalText(record.followUpNotes),
-  };
-  Object.assign(
-    result,
-    Object.fromEntries(
-      Object.entries(optionalFields).filter((entry) => entry[1] !== undefined)
-    )
-  );
-  if (record.photo) {
-    result.photoWidth = record.photo.width;
-    result.photoHeight = record.photo.height;
-  }
-
-  return result;
-}
-
 function toStudentGroup(record: StudentGroupFromDatabase): ExploreStudentGroup {
   return {
     id: record.id,
     displayName: record.displayName,
     mentionHandle: record.mentionHandle,
-    ...(optionalText(record.classGroup?.name ?? null)
-      ? { classGroupName: record.classGroup?.name.trim() }
-      : {}),
+    ...presentText({ classGroupName: record.classGroup?.name }),
     matchingEvidenceCount: record._count.evidenceRecords,
   };
 }
@@ -644,7 +492,7 @@ export async function queryExploreEvidenceForWorkspace(
         counts,
         records: records
           .slice(0, EXPLORE_EVIDENCE_PAGE_SIZE)
-          .map(toExploreRecord),
+          .map(toStudentSavedEvidenceRecord),
         page,
         hasNewer: page > 1,
         hasOlder: records.length > EXPLORE_EVIDENCE_PAGE_SIZE,
@@ -663,7 +511,7 @@ export async function queryExploreEvidenceForWorkspace(
     success: true,
     results: {
       view: "students",
-      counts: { evidence: evidenceCount, students: studentCount },
+      counts,
       students: studentGroups
         .slice(0, EXPLORE_STUDENT_PAGE_SIZE)
         .map(toStudentGroup),
@@ -720,7 +568,7 @@ export async function queryExploreSupportingEvidenceForWorkspace(
     studentId,
     records: records
       .slice(0, EXPLORE_SUPPORTING_PAGE_SIZE)
-      .map(toExploreRecord),
+      .map(toStudentSavedEvidenceRecord),
     page: normalized.request.page,
     hasNewer: normalized.request.page > 1,
     hasOlder: records.length > EXPLORE_SUPPORTING_PAGE_SIZE,
@@ -759,7 +607,7 @@ export async function queryExploreReportForWorkspace(
 
   return {
     success: true,
-    records: records.map(toExploreRecord),
+    records: records.map(toStudentSavedEvidenceRecord),
     totalCount,
   };
 }
@@ -785,7 +633,7 @@ export async function getExploreEvidenceOptionsForWorkspace(
       label: student.displayName,
       description: [
         `@${student.mentionHandle}`,
-        optionalText(student.classGroup?.name ?? null),
+        student.classGroup?.name.trim(),
       ]
         .filter(Boolean)
         .join(" · "),

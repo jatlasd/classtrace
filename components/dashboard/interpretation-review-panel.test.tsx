@@ -9,9 +9,9 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resolveCaptureDisplay } from "@/lib/evidence/capture-validation";
 import { SAVED_EVIDENCE_CLASSIFICATION_LABELS } from "@/lib/evidence/evidence-classifications";
 import { buildNoteDraft } from "@/lib/note-processing/build-note-draft";
+import { draftToDisplay } from "@/lib/note-processing/draft-to-display";
 import { InterpretationReviewPanel } from "./interpretation-review-panel";
 
 const roster = [
@@ -46,7 +46,7 @@ function renderPanel(
   const onConfirm = props.onConfirm ?? saved();
   render(
     <InterpretationReviewPanel
-      display={resolveCaptureDisplay(buildNoteDraft(capture), undefined, roster)}
+      display={draftToDisplay(buildNoteDraft(capture), roster)}
       rosterStudents={roster}
       classGroups={[{ id: "class_reading", name: "Reading" }]}
       onCreateStudent={vi.fn()}
@@ -322,9 +322,9 @@ describe("InterpretationReviewPanel", () => {
   });
 
   it("lets the teacher move a matched draft to a different student", async () => {
-    const onResolvedStudentChange = vi.fn();
+    const onReviewProjectionChange = vi.fn();
     const onConfirm = renderPanel("@Mary finished one paragraph", {
-      onResolvedStudentChange,
+      onReviewProjectionChange,
     });
     fireEvent.click(screen.getByRole("button", { name: "Change student" }));
     fireEvent.click(screen.getByRole("button", { name: "Keep student" }));
@@ -338,13 +338,72 @@ describe("InterpretationReviewPanel", () => {
     fireEvent.keyDown(search, { key: "Enter" });
 
     expect(screen.getByRole("heading", { name: "Jeremy" })).toBeTruthy();
-    expect(onResolvedStudentChange).toHaveBeenCalledWith(roster[1]);
+    expect(onReviewProjectionChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ student: roster[1], attention: "" })
+    );
     approve();
     await waitFor(() => expect(onConfirm).toHaveBeenCalledOnce());
     expect(vi.mocked(onConfirm).mock.calls[0][0]).toMatchObject({
       rosterStudentId: "student_jeremy",
       summary: expect.stringMatching(/^Jeremy/),
     });
+  });
+
+  it("cannot approve for the original student while a change is unfinished", async () => {
+    const onReviewProjectionChange = vi.fn();
+    const onConfirm = renderPanel("@Mary finished one paragraph", {
+      onReviewProjectionChange,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Change student" }));
+
+    const search = screen.getByRole("combobox", { name: "Choose roster student" });
+    fireEvent.change(search, { target: { value: "someone not listed" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+
+    expect(screen.queryByRole("button", { name: "Approve and save" })).toBeNull();
+    expect(screen.queryByText(/Saves to Mary/)).toBeNull();
+    expect(onReviewProjectionChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ attention: "Changing student" })
+    );
+    const next = screen.getByRole("button", { name: "Choose a student" });
+    next.focus();
+    fireEvent.click(next);
+    expect(document.activeElement).toBe(search);
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    // Escape keeps the student, and is handled so it does not also close review.
+    expect(fireEvent.keyDown(search, { key: "Escape" })).toBe(false);
+    approve();
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledOnce());
+    expect(vi.mocked(onConfirm).mock.calls[0][0].rosterStudentId).toBe(
+      "student_mary"
+    );
+  });
+
+  it("asks again, and never falls back, when the chosen student leaves the roster", () => {
+    const panel = (rosterStudents: typeof roster) => (
+      <InterpretationReviewPanel
+        display={draftToDisplay(
+          buildNoteDraft("@Mary finished one paragraph"),
+          rosterStudents
+        )}
+        rosterStudents={rosterStudents}
+        classGroups={[]}
+        onCreateStudent={vi.fn()}
+        workspaceCreatedAt="2026-06-01T12:00:00.000Z"
+        onConfirm={vi.fn()}
+      />
+    );
+    const { rerender } = render(panel(roster));
+    fireEvent.click(screen.getByRole("button", { name: "Change student" }));
+    const search = screen.getByRole("combobox", { name: "Choose roster student" });
+    fireEvent.change(search, { target: { value: "jer" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(screen.getByRole("button", { name: "Approve and save" })).toBeTruthy();
+
+    rerender(panel([roster[0]]));
+    expect(screen.getByRole("heading", { name: "Who is this about?" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve and save" })).toBeNull();
   });
 
   it("reports what a queued draft still needs", async () => {
@@ -354,6 +413,7 @@ describe("InterpretationReviewPanel", () => {
       note: "struggled with fractions #math",
       filing: "Academic check-in · fractions · struggling · #math",
       attention: "",
+      student: roster[0],
     });
 
     fireEvent.change(screen.getByLabelText("Evidence date"), {
@@ -444,11 +504,8 @@ describe("InterpretationReviewPanel", () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect(onSaved).toHaveBeenCalledWith(
       expect.objectContaining({ isFirstWorkspaceEvidence: true }),
-      expect.objectContaining({
-        students: ["Mary"],
-        evidenceType: "Progress monitoring",
-      }),
-      vi.mocked(onConfirm).mock.calls[1][0]
+      roster[0]
     );
+    expect(onConfirm.mock.calls[1][0].evidenceType).toBe("Progress monitoring");
   });
 });

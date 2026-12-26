@@ -1,28 +1,32 @@
 import "server-only";
 
-import { Prisma } from "@/lib/generated/prisma/client";
+import { cache } from "react";
 import { prisma } from "@/lib/db/prisma";
-import { withSerializableTransactionRetry } from "@/lib/db/serializable-transaction";
+import { isUniqueConstraintError } from "@/lib/db/prisma-error";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
+import {
+  ActiveClassChangedError,
+  writeWithActiveClass,
+} from "@/lib/students/active-class-transaction";
 import { normalizeMentionHandle } from "@/lib/students/normalize-mention-handle";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
-type SortOrder = "asc" | "desc";
+const classGroupInclude = {
+  classGroup: {
+    select: {
+      name: true,
+      archivedAt: true,
+    },
+  },
+} as const;
 
 type RosterStudentListArgs = {
   where: {
     workspaceId: string;
     archivedAt: null;
   };
-  orderBy: Array<Record<string, SortOrder>>;
-  include: {
-    classGroup: {
-      select: {
-        name: true;
-        archivedAt: true;
-      };
-    };
-  };
+  orderBy: [{ displayName: "asc" }, { createdAt: "asc" }];
+  include: typeof classGroupInclude;
 };
 
 type RosterStudentFindFirstArgs = {
@@ -33,21 +37,7 @@ type RosterStudentFindFirstArgs = {
     schoolLocalId?: string;
     archivedAt?: null;
   };
-  include: {
-    classGroup: {
-      select: {
-        name: true;
-        archivedAt: true;
-      };
-    };
-  };
-};
-
-type RosterStudentCountArgs = {
-  where: {
-    workspaceId: string;
-    archivedAt: null;
-  };
+  include: typeof classGroupInclude;
 };
 
 type ClassGroupFindFirstArgs = {
@@ -62,21 +52,8 @@ type ClassGroupFindFirstArgs = {
 };
 
 type RosterStudentCreateArgs = {
-  data: {
-    workspaceId: string;
-    displayName: string;
-    mentionHandle: string;
-    classGroupId: string;
-    schoolLocalId?: string;
-  };
-  include: {
-    classGroup: {
-      select: {
-        name: true;
-        archivedAt: true;
-      };
-    };
-  };
+  data: RosterStudentFields & { workspaceId: string };
+  include: typeof classGroupInclude;
 };
 
 type RosterStudentUpdateManyArgs = {
@@ -118,7 +95,6 @@ export type RosterStudentDatabase = {
   rosterStudent: {
     findMany(args: RosterStudentListArgs): Promise<RosterStudentRecord[]>;
     findFirst(args: RosterStudentFindFirstArgs): Promise<RosterStudentRecord | null>;
-    count(args: RosterStudentCountArgs): Promise<number>;
     create(args: RosterStudentCreateArgs): Promise<RosterStudentRecord>;
     updateMany(args: RosterStudentUpdateManyArgs): Promise<UpdateManyResult>;
   };
@@ -138,90 +114,32 @@ export type RosterStudentDisplay = {
   createdAt: Date;
 };
 
-export type CreateRosterStudentInput = {
-  workspaceId: string;
+export type RosterStudentFields = {
   displayName: string;
   mentionHandle: string;
   classGroupId: string;
   schoolLocalId?: string;
 };
 
-export type CreateRosterStudentResult =
+export type SaveRosterStudentResult =
   | { success: true; student: RosterStudentDisplay }
-  | { success: false; error: string };
-
-export type UpdateRosterStudentInput = {
-  workspaceId: string;
-  studentId: string;
-  displayName: string;
-  mentionHandle: string;
-  classGroupId: string;
-  schoolLocalId?: string;
-};
-
-export type UpdateRosterStudentResult =
-  | { success: true; student: RosterStudentDisplay }
-  | { success: false; error: string };
-
-const classGroupInclude = {
-  classGroup: {
-    select: {
-      name: true,
-      archivedAt: true,
-    },
-  },
-} as const;
-
-class ActiveClassChangedError extends Error {}
+  | RosterStudentFailure;
 
 const rosterStudentDatabase: RosterStudentDatabase = {
   rosterStudent: {
     findMany: (args) => prisma.rosterStudent.findMany(args),
     findFirst: (args) => prisma.rosterStudent.findFirst(args),
-    count: (args) => prisma.rosterStudent.count(args),
     create: (args) =>
-      withSerializableTransactionRetry(() =>
-        prisma.$transaction(
-          async (transaction) => {
-            const classGroup = await transaction.classGroup.findFirst({
-              where: {
-                id: args.data.classGroupId,
-                workspaceId: args.data.workspaceId,
-                archivedAt: null,
-              },
-              select: { id: true },
-            });
-
-            if (!classGroup) {
-              throw new ActiveClassChangedError();
-            }
-
-            return transaction.rosterStudent.create(args);
-          },
-          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
-        )
+      writeWithActiveClass(args.data, (transaction) =>
+        transaction.rosterStudent.create(args)
       ),
     updateMany: (args) =>
-      withSerializableTransactionRetry(() =>
-        prisma.$transaction(
-          async (transaction) => {
-            const classGroup = await transaction.classGroup.findFirst({
-              where: {
-                id: args.data.classGroupId,
-                workspaceId: args.where.workspaceId,
-                archivedAt: null,
-              },
-              select: { id: true },
-            });
-
-            if (!classGroup) {
-              throw new ActiveClassChangedError();
-            }
-
-            return transaction.rosterStudent.updateMany(args);
-          },
-          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
-        )
+      writeWithActiveClass(
+        {
+          workspaceId: args.where.workspaceId,
+          classGroupId: args.data.classGroupId,
+        },
+        (transaction) => transaction.rosterStudent.updateMany(args)
       ),
   },
   classGroup: {
@@ -229,7 +147,9 @@ const rosterStudentDatabase: RosterStudentDatabase = {
   },
 };
 
-function toRosterStudentDisplay(record: RosterStudentRecord): RosterStudentDisplay {
+export function toRosterStudentDisplay(
+  record: Omit<RosterStudentRecord, "workspaceId" | "updatedAt" | "archivedAt">
+): RosterStudentDisplay {
   return {
     id: record.id,
     displayName: record.displayName,
@@ -245,23 +165,21 @@ function toRosterStudentDisplay(record: RosterStudentRecord): RosterStudentDispl
   };
 }
 
+type RosterStudentFailure = { success: false; error: string };
+
+const CLASS_NOT_FOUND = "This class could not be found in your workspace.";
+const STUDENT_NOT_FOUND = "This student could not be found in your roster.";
+const DUPLICATE_HANDLE = "A student with this handle already exists on your roster.";
+const DUPLICATE_SCHOOL_LOCAL_ID =
+  "A student with this school/local ID already exists on your roster.";
+
+function failure(error: string): RosterStudentFailure {
+  return { success: false, error };
+}
+
 function normalizeOptionalInput(value: string | undefined): string | undefined {
   const normalized = value?.trim();
   return normalized || undefined;
-}
-
-type UniqueConstraintError = {
-  code: "P2002";
-  meta?: unknown;
-};
-
-function isUniqueConstraintError(error: unknown): error is UniqueConstraintError {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === "P2002"
-  );
 }
 
 function uniqueConstraintIncludes(error: unknown, field: string): boolean {
@@ -280,355 +198,224 @@ function uniqueConstraintIncludes(error: unknown, field: string): boolean {
   return Array.isArray(target) && target.includes(field);
 }
 
-export async function listActiveRosterStudentsForWorkspace(
-  workspaceId: string,
-  database: RosterStudentDatabase = rosterStudentDatabase
-): Promise<RosterStudentDisplay[]> {
-  const students = await database.rosterStudent.findMany({
-    where: { workspaceId, archivedAt: null },
-    orderBy: [{ displayName: "asc" }, { createdAt: "asc" }],
-    include: classGroupInclude,
-  });
-
-  return students.map(toRosterStudentDisplay);
-}
-
-export async function hasActiveRosterStudentsForWorkspace(
-  workspaceId: string,
-  database: RosterStudentDatabase = rosterStudentDatabase
-): Promise<boolean> {
-  const activeStudentCount = await database.rosterStudent.count({
-    where: { workspaceId, archivedAt: null },
-  });
-
-  return activeStudentCount > 0;
-}
-
-export async function getRosterStudentForWorkspace(
-  workspaceId: string,
-  studentId: string,
-  database: RosterStudentDatabase = rosterStudentDatabase
-): Promise<RosterStudentDisplay | null> {
-  if (!studentId.trim() || studentId.length > INPUT_LIMITS.identifier) {
-    return null;
-  }
-
-  const student = await database.rosterStudent.findFirst({
-    where: { workspaceId, id: studentId, archivedAt: null },
-    include: classGroupInclude,
-  });
-
-  return student ? toRosterStudentDisplay(student) : null;
-}
-
-export async function createRosterStudentForWorkspace(
-  input: CreateRosterStudentInput,
-  database: RosterStudentDatabase = rosterStudentDatabase
-): Promise<CreateRosterStudentResult> {
+function normalizeRosterStudentFields(
+  input: RosterStudentFields
+): { success: true; fields: RosterStudentFields } | RosterStudentFailure {
   const displayName = input.displayName.trim();
 
   if (!displayName) {
-    return { success: false, error: "Display name is required." };
+    return failure("Display name is required.");
   }
 
   if (displayName.length > INPUT_LIMITS.displayName) {
-    return {
-      success: false,
-      error: `Display name must be ${INPUT_LIMITS.displayName} characters or fewer.`,
-    };
+    return failure(
+      `Display name must be ${INPUT_LIMITS.displayName} characters or fewer.`
+    );
   }
 
   const normalizedHandle = normalizeMentionHandle(input.mentionHandle);
 
   if (!normalizedHandle.success) {
-    return { success: false, error: normalizedHandle.error };
+    return failure(normalizedHandle.error);
   }
 
   const classGroupId = normalizeOptionalInput(input.classGroupId);
   const schoolLocalId = normalizeOptionalInput(input.schoolLocalId);
 
   if (!classGroupId) {
-    return {
-      success: false,
-      error: "Choose a class before saving this student.",
-    };
+    return failure("Choose a class before saving this student.");
   }
 
   if (classGroupId.length > INPUT_LIMITS.identifier) {
-    return { success: false, error: "This class could not be found in your workspace." };
+    return failure(CLASS_NOT_FOUND);
   }
 
   if (schoolLocalId && schoolLocalId.length > INPUT_LIMITS.schoolLocalId) {
-    return {
-      success: false,
-      error: `School/local ID must be ${INPUT_LIMITS.schoolLocalId} characters or fewer.`,
-    };
+    return failure(
+      `School/local ID must be ${INPUT_LIMITS.schoolLocalId} characters or fewer.`
+    );
   }
 
+  return {
+    success: true,
+    fields: {
+      displayName,
+      mentionHandle: normalizedHandle.mentionHandle,
+      classGroupId,
+      schoolLocalId,
+    },
+  };
+}
+
+/** Checks the class and uniqueness rules. An updated student may keep its own values. */
+async function findRosterConflict(
+  workspaceId: string,
+  fields: RosterStudentFields,
+  database: RosterStudentDatabase,
+  updatedStudentId?: string
+): Promise<RosterStudentFailure | null> {
   const classGroup = await database.classGroup.findFirst({
-    where: { id: classGroupId, workspaceId: input.workspaceId, archivedAt: null },
+    where: { id: fields.classGroupId, workspaceId, archivedAt: null },
     select: { id: true },
   });
 
   if (!classGroup) {
-    return {
-      success: false,
-      error: "This class could not be found in your workspace.",
-    };
+    return failure(CLASS_NOT_FOUND);
   }
 
-  const duplicate = await database.rosterStudent.findFirst({
+  const handleOwner = await database.rosterStudent.findFirst({
     where: {
-      workspaceId: input.workspaceId,
-      mentionHandle: normalizedHandle.mentionHandle,
+      workspaceId,
+      mentionHandle: fields.mentionHandle,
       archivedAt: null,
     },
     include: classGroupInclude,
   });
 
-  if (duplicate) {
-    return {
-      success: false,
-      error: "A student with this handle already exists on your roster.",
-    };
+  if (handleOwner && handleOwner.id !== updatedStudentId) {
+    return failure(DUPLICATE_HANDLE);
   }
 
-  if (schoolLocalId) {
-    const duplicateSchoolLocalId = await database.rosterStudent.findFirst({
-      where: {
-        workspaceId: input.workspaceId,
-        schoolLocalId,
-      },
+  if (fields.schoolLocalId) {
+    const schoolLocalIdOwner = await database.rosterStudent.findFirst({
+      where: { workspaceId, schoolLocalId: fields.schoolLocalId },
       include: classGroupInclude,
     });
 
-    if (duplicateSchoolLocalId) {
-      return {
-        success: false,
-        error: "A student with this school/local ID already exists on your roster.",
-      };
+    if (schoolLocalIdOwner && schoolLocalIdOwner.id !== updatedStudentId) {
+      return failure(DUPLICATE_SCHOOL_LOCAL_ID);
     }
   }
 
+  return null;
+}
+
+function toSaveFailure(
+  operation: "roster.create" | "roster.update",
+  error: unknown
+): RosterStudentFailure {
+  if (error instanceof ActiveClassChangedError) {
+    return failure(CLASS_NOT_FOUND);
+  }
+
+  if (uniqueConstraintIncludes(error, "schoolLocalId")) {
+    return failure(DUPLICATE_SCHOOL_LOCAL_ID);
+  }
+
+  if (isUniqueConstraintError(error)) {
+    return failure(DUPLICATE_HANDLE);
+  }
+
+  captureOperationalError(operation, error);
+  return failure("Failed to save student.");
+}
+
+// Layout and page share this workspace snapshot only for the current request.
+export const getActiveRosterForWorkspace = cache(async (
+  workspaceId: string,
+  database: RosterStudentDatabase = rosterStudentDatabase
+) => {
+  const records = await database.rosterStudent.findMany({
+    where: { workspaceId, archivedAt: null },
+    orderBy: [{ displayName: "asc" }, { createdAt: "asc" }],
+    include: classGroupInclude,
+  });
+  const students = records.map(toRosterStudentDisplay);
+  return {
+    students,
+    readyForCapture: students.length > 0 && students.every((student) => student.hasActiveClass),
+  };
+});
+
+export async function createRosterStudentForWorkspace(
+  input: RosterStudentFields & { workspaceId: string },
+  database: RosterStudentDatabase = rosterStudentDatabase
+): Promise<SaveRosterStudentResult> {
+  const normalized = normalizeRosterStudentFields(input);
+  if (!normalized.success) return normalized;
+
+  const conflict = await findRosterConflict(
+    input.workspaceId,
+    normalized.fields,
+    database
+  );
+  if (conflict) return conflict;
+
   try {
     const student = await database.rosterStudent.create({
-      data: {
-        workspaceId: input.workspaceId,
-        displayName,
-        mentionHandle: normalizedHandle.mentionHandle,
-        classGroupId,
-        schoolLocalId,
-      },
+      data: { workspaceId: input.workspaceId, ...normalized.fields },
       include: classGroupInclude,
     });
 
     return { success: true, student: toRosterStudentDisplay(student) };
   } catch (error) {
-    if (error instanceof ActiveClassChangedError) {
-      return {
-        success: false,
-        error: "This class could not be found in your workspace.",
-      };
-    }
-
-    if (uniqueConstraintIncludes(error, "schoolLocalId")) {
-      return {
-        success: false,
-        error: "A student with this school/local ID already exists on your roster.",
-      };
-    }
-
-    if (uniqueConstraintIncludes(error, "mentionHandle") || isUniqueConstraintError(error)) {
-      return {
-        success: false,
-        error: "A student with this handle already exists on your roster.",
-      };
-    }
-
-    captureOperationalError("roster.create", error);
-    return { success: false, error: "Failed to save student." };
+    return toSaveFailure("roster.create", error);
   }
 }
 
 export async function updateRosterStudentForWorkspace(
-  input: UpdateRosterStudentInput,
+  input: RosterStudentFields & { workspaceId: string; studentId: string },
   database: RosterStudentDatabase = rosterStudentDatabase
-): Promise<UpdateRosterStudentResult> {
+): Promise<SaveRosterStudentResult> {
   const studentId = normalizeOptionalInput(input.studentId);
-  const displayName = input.displayName.trim();
 
   if (!studentId) {
-    return { success: false, error: "Choose a student before saving." };
+    return failure("Choose a student before saving.");
   }
 
   if (studentId.length > INPUT_LIMITS.identifier) {
-    return { success: false, error: "This student could not be found in your roster." };
+    return failure(STUDENT_NOT_FOUND);
   }
 
-  if (!displayName) {
-    return { success: false, error: "Display name is required." };
-  }
+  const normalized = normalizeRosterStudentFields(input);
+  if (!normalized.success) return normalized;
 
-  if (displayName.length > INPUT_LIMITS.displayName) {
-    return {
-      success: false,
-      error: `Display name must be ${INPUT_LIMITS.displayName} characters or fewer.`,
-    };
-  }
-
-  const normalizedHandle = normalizeMentionHandle(input.mentionHandle);
-
-  if (!normalizedHandle.success) {
-    return { success: false, error: normalizedHandle.error };
-  }
-
-  const classGroupId = normalizeOptionalInput(input.classGroupId);
-  const schoolLocalId = normalizeOptionalInput(input.schoolLocalId);
-
-  if (!classGroupId) {
-    return {
-      success: false,
-      error: "Choose a class before saving this student.",
-    };
-  }
-
-  if (classGroupId.length > INPUT_LIMITS.identifier) {
-    return { success: false, error: "This class could not be found in your workspace." };
-  }
-
-  if (schoolLocalId && schoolLocalId.length > INPUT_LIMITS.schoolLocalId) {
-    return {
-      success: false,
-      error: `School/local ID must be ${INPUT_LIMITS.schoolLocalId} characters or fewer.`,
-    };
-  }
-
+  const activeStudent = {
+    id: studentId,
+    workspaceId: input.workspaceId,
+    archivedAt: null,
+  };
   const existingStudent = await database.rosterStudent.findFirst({
-    where: {
-      id: studentId,
-      workspaceId: input.workspaceId,
-      archivedAt: null,
-    },
+    where: activeStudent,
     include: classGroupInclude,
   });
 
   if (!existingStudent) {
-    return {
-      success: false,
-      error: "This student could not be found in your roster.",
-    };
+    return failure(STUDENT_NOT_FOUND);
   }
 
-  const classGroup = await database.classGroup.findFirst({
-    where: { id: classGroupId, workspaceId: input.workspaceId, archivedAt: null },
-    select: { id: true },
-  });
-
-  if (!classGroup) {
-    return {
-      success: false,
-      error: "This class could not be found in your workspace.",
-    };
-  }
-
-  const duplicateHandle = await database.rosterStudent.findFirst({
-    where: {
-      workspaceId: input.workspaceId,
-      mentionHandle: normalizedHandle.mentionHandle,
-      archivedAt: null,
-    },
-    include: classGroupInclude,
-  });
-
-  if (duplicateHandle && duplicateHandle.id !== existingStudent.id) {
-    return {
-      success: false,
-      error: "A student with this handle already exists on your roster.",
-    };
-  }
-
-  if (schoolLocalId) {
-    const duplicateSchoolLocalId = await database.rosterStudent.findFirst({
-      where: {
-        workspaceId: input.workspaceId,
-        schoolLocalId,
-      },
-      include: classGroupInclude,
-    });
-
-    if (
-      duplicateSchoolLocalId &&
-      duplicateSchoolLocalId.id !== existingStudent.id
-    ) {
-      return {
-        success: false,
-        error: "A student with this school/local ID already exists on your roster.",
-      };
-    }
-  }
+  const conflict = await findRosterConflict(
+    input.workspaceId,
+    normalized.fields,
+    database,
+    existingStudent.id
+  );
+  if (conflict) return conflict;
 
   try {
     const result = await database.rosterStudent.updateMany({
-      where: {
-        id: existingStudent.id,
-        workspaceId: input.workspaceId,
-        archivedAt: null,
-      },
+      where: activeStudent,
       data: {
-        displayName,
-        mentionHandle: normalizedHandle.mentionHandle,
-        classGroupId,
-        schoolLocalId: schoolLocalId ?? null,
+        ...normalized.fields,
+        schoolLocalId: normalized.fields.schoolLocalId ?? null,
       },
     });
 
     if (result.count !== 1) {
-      return {
-        success: false,
-        error: "This student could not be found in your roster.",
-      };
+      return failure(STUDENT_NOT_FOUND);
     }
 
     const updatedStudent = await database.rosterStudent.findFirst({
-      where: {
-        id: existingStudent.id,
-        workspaceId: input.workspaceId,
-        archivedAt: null,
-      },
+      where: activeStudent,
       include: classGroupInclude,
     });
 
     if (!updatedStudent) {
-      return {
-        success: false,
-        error: "This student could not be found in your roster.",
-      };
+      return failure(STUDENT_NOT_FOUND);
     }
 
     return { success: true, student: toRosterStudentDisplay(updatedStudent) };
   } catch (error) {
-    if (error instanceof ActiveClassChangedError) {
-      return {
-        success: false,
-        error: "This class could not be found in your workspace.",
-      };
-    }
-
-    if (uniqueConstraintIncludes(error, "schoolLocalId")) {
-      return {
-        success: false,
-        error: "A student with this school/local ID already exists on your roster.",
-      };
-    }
-
-    if (uniqueConstraintIncludes(error, "mentionHandle") || isUniqueConstraintError(error)) {
-      return {
-        success: false,
-        error: "A student with this handle already exists on your roster.",
-      };
-    }
-
-    captureOperationalError("roster.update", error);
-    return { success: false, error: "Failed to save student." };
+    return toSaveFailure("roster.update", error);
   }
 }

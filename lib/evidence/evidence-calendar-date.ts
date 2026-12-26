@@ -1,3 +1,5 @@
+import { shiftDateKey } from "@/lib/evidence/date-key";
+
 const DATE_KEY_FORMAT_OPTIONS: Intl.DateTimeFormatOptions = {
   year: "numeric",
   month: "2-digit",
@@ -7,16 +9,6 @@ const DATE_KEY_FORMAT_OPTIONS: Intl.DateTimeFormatOptions = {
 function parseDate(value: string | Date): Date | null {
   const date = value instanceof Date ? value : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
-}
-
-function previousCalendarDayKey(value: string): string {
-  const [year, month, day] = value.split("-").map(Number);
-  const previous = new Date(Date.UTC(year, month - 1, day - 1));
-  return [
-    previous.getUTCFullYear(),
-    String(previous.getUTCMonth() + 1).padStart(2, "0"),
-    String(previous.getUTCDate()).padStart(2, "0"),
-  ].join("-");
 }
 
 export function evidenceCalendarDayKey(
@@ -62,7 +54,7 @@ export function formatEvidenceDayLabel(
     const todayKey = evidenceCalendarDayKey(now, timeZone);
     if (dayKey === todayKey) return "Today";
 
-    if (todayKey && dayKey === previousCalendarDayKey(todayKey)) {
+    if (todayKey && dayKey === shiftDateKey(todayKey, -1)) {
       return "Yesterday";
     }
   }

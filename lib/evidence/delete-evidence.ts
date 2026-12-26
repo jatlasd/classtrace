@@ -2,7 +2,7 @@ import "server-only";
 
 import { prisma } from "@/lib/db/prisma";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
-import { INPUT_LIMITS } from "@/lib/validation/input-limits";
+import { normalizeIdentifier } from "@/lib/validation/normalize-identifier";
 
 type EvidenceFindFirstArgs = {
   where: {
@@ -53,12 +53,6 @@ const deleteEvidenceDatabase: DeleteEvidenceDatabase = {
   },
 };
 
-function normalizeEvidenceId(value: unknown): string {
-  if (typeof value !== "string") return "";
-  const normalized = value.trim();
-  return normalized.length <= INPUT_LIMITS.identifier ? normalized : "";
-}
-
 export async function deleteEvidenceForWorkspace(
   {
     workspaceId,
@@ -69,7 +63,7 @@ export async function deleteEvidenceForWorkspace(
   },
   database: DeleteEvidenceDatabase = deleteEvidenceDatabase
 ): Promise<DeleteEvidenceResult> {
-  const evidenceId = normalizeEvidenceId(input.evidenceId);
+  const evidenceId = normalizeIdentifier(input.evidenceId);
 
   if (!evidenceId) {
     return {

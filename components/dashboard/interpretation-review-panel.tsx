@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Check, Pencil } from "lucide-react";
 import {
   StudentResolutionField,
@@ -24,10 +31,17 @@ import {
   parseCommaSeparated,
   parseFollowUpNotes,
   parseTags,
+  reviewDraft,
   validateSingleStudentForInterpretation,
+  type ApprovalBlocker,
   type InterpretationFields,
 } from "@/lib/evidence/capture-validation";
-import { formatEvidenceFiling } from "@/lib/evidence/format-evidence-filing";
+import { dateKeyAtOffset } from "@/lib/evidence/date-key";
+import type {
+  ReviewedEvidenceInput,
+  SaveValidatedEvidenceResult,
+  SaveValidatedEvidenceSuccess,
+} from "@/lib/evidence/save-validated-evidence";
 import { buildNoteDraft } from "@/lib/note-processing/build-note-draft";
 import {
   draftToDisplay,
@@ -40,7 +54,7 @@ type InterpretationReviewPanelProps = {
   display: DraftDisplay;
   capturedAt?: number;
   timestamp?: string;
-  workspaceCreatedAt?: string;
+  workspaceCreatedAt: string;
   rosterStudents: CaptureRosterStudent[];
   classGroups: StudentResolutionClassOption[];
   hasPhoto?: boolean;
@@ -52,18 +66,16 @@ type InterpretationReviewPanelProps = {
   interruption?: React.ReactNode;
   photo?: React.ReactNode;
   onConfirm: (
-    saveInput: ValidatedEvidenceSaveInput
-  ) => Promise<ValidatedEvidenceSaveResult>;
+    reviewed: ReviewedEvidenceInput
+  ) => Promise<SaveValidatedEvidenceResult>;
   onSaved?: (
-    result: ValidatedEvidenceSaveSuccess,
-    fields: InterpretationFields,
-    saveInput: ValidatedEvidenceSaveInput
+    result: SaveValidatedEvidenceSuccess,
+    student: CaptureRosterStudent
   ) => void;
   onCreateStudent: (
     input: CreateStudentFromReviewInput
   ) => Promise<CreateStudentFromReviewResult>;
   onSavePendingChange?: (isPending: boolean) => void;
-  onResolvedStudentChange?: (student: CaptureRosterStudent) => void;
   onReviewProjectionChange?: (projection: DraftReviewProjection) => void;
 };
 
@@ -72,60 +84,36 @@ export type DraftReviewProjection = {
   filing: string;
   /** What the teacher still has to settle, or empty when it can be approved. */
   attention: string;
+  /** Who approval would save to, or nobody while that is unsettled. */
+  student?: CaptureRosterStudent;
 };
 
-export type ValidatedEvidenceSaveInput = {
-  rosterStudentId: string;
-  evidenceDate: string;
-  evidenceDateOffsetMinutes: number;
-  evidenceNote?: string;
-  summary?: string;
-  evidenceType?: string;
-  topic?: string;
-  performance?: string;
-  behavior?: string[];
-  tags: string[];
-  followUpNotes?: string[];
-};
-
-export type ValidatedEvidenceSaveResult =
-  ValidatedEvidenceSaveSuccess | { success: false; error: string };
-
-export type ValidatedEvidenceSaveSuccess = {
-  success: true;
-  evidenceId: string;
-  isFirstWorkspaceEvidence: boolean;
-};
-
-type ApprovalBlocker =
-  "student" | "evidence_type" | "content" | "date" | "photo";
-
-const APPROVAL_BLOCKERS: Record<
+/** What approval says, and the step its button offers, while it is blocked. */
+const BLOCKED_APPROVAL: Record<
   ApprovalBlocker,
-  { attention: string; message: string; action: string }
+  { message: string; action: string }
 > = {
   student: {
-    attention: "Needs a student",
     message: "Evidence belongs to one student.",
     action: "Choose a student",
   },
+  student_change: {
+    message: "Choose the new student, or keep the current one.",
+    action: "Choose a student",
+  },
   photo: {
-    attention: "Photo missing",
     message: "Choose the photo again or continue without it.",
     action: "Go to the photo",
   },
   content: {
-    attention: "Needs a note",
     message: "Add an Evidence note or photo first.",
     action: "Add a note",
   },
   evidence_type: {
-    attention: "Needs a type",
     message: "Choose an evidence type first.",
     action: "Choose a type",
   },
   date: {
-    attention: "Needs a date",
     message:
       "Choose a date from when your workspace began through today.",
     action: "Fix the date",
@@ -152,12 +140,9 @@ const FILING_KEYS = Object.keys(FILING_NOUNS) as FilingKey[];
 
 const LONG_NOTE_LENGTH = 280;
 
-function localDateInputValue(timestamp = Date.now()): string {
+function localDateKey(timestamp = Date.now()): string {
   const date = new Date(timestamp);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  return dateKeyAtOffset(date, date.getTimezoneOffset());
 }
 
 function focusOnArrival(element: HTMLElement | null): void {
@@ -246,7 +231,7 @@ export function InterpretationReviewPanel({
   display,
   capturedAt,
   timestamp,
-  workspaceCreatedAt = "1970-01-01T00:00:00.000Z",
+  workspaceCreatedAt,
   rosterStudents,
   classGroups,
   hasPhoto = false,
@@ -259,7 +244,6 @@ export function InterpretationReviewPanel({
   onSaved,
   onCreateStudent,
   onSavePendingChange,
-  onResolvedStudentChange,
   onReviewProjectionChange,
 }: InterpretationReviewPanelProps) {
   const idPrefix = useId();
@@ -270,6 +254,7 @@ export function InterpretationReviewPanel({
   const photoRef = useRef<HTMLDivElement>(null);
   const noteInputRef = useRef<HTMLTextAreaElement>(null);
   const editNoteRef = useRef<HTMLButtonElement>(null);
+  const changeStudentRef = useRef<HTMLButtonElement>(null);
   const filingHeadingRef = useRef<HTMLHeadingElement>(null);
   const typeRef = useRef<HTMLSelectElement>(null);
   const dateRef = useRef<HTMLInputElement>(null);
@@ -281,10 +266,9 @@ export function InterpretationReviewPanel({
     display.cleanText.trim() ? readDisplay(display) : NOTHING_READ
   );
   const [corrections, setCorrections] = useState<Partial<FilingValues>>({});
-  const [capturedDate] = useState(() => localDateInputValue(capturedAt));
+  const [capturedDate] = useState(() => localDateKey(capturedAt));
   const [evidenceDate, setEvidenceDate] = useState(capturedDate);
-  const [chosenStudent, setChosenStudent] =
-    useState<CaptureRosterStudent | null>(null);
+  const [chosenStudentId, setChosenStudentId] = useState("");
   const [isChangingStudent, setIsChangingStudent] = useState(false);
   const [isResolvingStudent, setIsResolvingStudent] = useState(false);
   const [studentError, setStudentError] = useState("");
@@ -299,20 +283,21 @@ export function InterpretationReviewPanel({
     mentioned.studentNames.length === 1
       ? mentioned.studentNames[0]
       : "";
+  const chosenStudent = rosterStudents.find(({ id }) => id === chosenStudentId);
   const mentionedStudent =
-    mentioned.status === "valid_one_student"
-      ? (rosterStudents.find((student) => student.id === mentioned.studentId) ??
-        null)
-      : null;
-  const student = chosenStudent ?? mentionedStudent;
+    mentioned.status === "valid_one_student" ? mentioned.student : undefined;
+  // A choice that has left the roster must be made again. It never falls back
+  // to the student the teacher moved this record away from.
+  const student = chosenStudentId ? chosenStudent : mentionedStudent;
 
   const evidenceNote = note.trim();
   const photoOnly = hasPhoto && !evidenceNote;
   const values: FilingValues = { ...reading.values, ...corrections };
-  const minimumDate = localDateInputValue(
+  const fields = toInterpretationFields(values, student?.displayName ?? "");
+  const minimumDate = localDateKey(
     new Date(workspaceCreatedAt).getTime()
   );
-  const maximumDate = localDateInputValue();
+  const maximumDate = localDateKey();
   const isLocked = isSaving || isResolvingStudent || Boolean(savedEvidenceId);
 
   // Editing the note never changes its filing on its own. When the new wording
@@ -329,20 +314,15 @@ export function InterpretationReviewPanel({
     return changes.length > 0 ? { next, changes: changes.join(", ") } : null;
   }, [corrections, evidenceNote, reading]);
 
-  const blocker: ApprovalBlocker | null = !student
-    ? "student"
-    : photoResolutionRequired
-      ? "photo"
-      : !evidenceNote && !hasPhoto
-        ? "content"
-        : !photoOnly &&
-            (!values.evidenceType.trim() || values.evidenceType === "Unclear")
-          ? "evidence_type"
-          : !evidenceDate ||
-              evidenceDate < minimumDate ||
-              evidenceDate > maximumDate
-            ? "date"
-            : null;
+  const { blocker, filing, preview } = reviewDraft({
+    studentResolved: Boolean(student),
+    studentChanging: isChangingStudent,
+    photoMissing: photoResolutionRequired,
+    hasPhoto,
+    evidenceNote,
+    fields,
+    dateValid: evidenceDate >= minimumDate && evidenceDate <= maximumDate,
+  });
 
   // Suggestions respond to the capture as ClassTrace read it, so they go away
   // once the teacher changes the note or performance they were based on.
@@ -351,28 +331,19 @@ export function InterpretationReviewPanel({
       ? []
       : reading.suggestedFollowUps;
 
-  const projectionNote =
-    evidenceNote ||
-    (hasPhoto ? "Photo evidence without a note." : "Evidence note needed.");
-  const projectionFiling =
-    formatEvidenceFiling(toInterpretationFields(values, "")) ||
-    (photoOnly ? "Photo evidence" : "");
-  const projectionAttention = blocker
-    ? APPROVAL_BLOCKERS[blocker].attention
-    : "";
-  const projectionCallbackRef = useRef(onReviewProjectionChange);
+  const { note: previewNote, filing: previewFiling, attention } = preview;
+  const publishReview = useEffectEvent((projection: DraftReviewProjection) => {
+    onReviewProjectionChange?.(projection);
+  });
 
   useEffect(() => {
-    projectionCallbackRef.current = onReviewProjectionChange;
-  }, [onReviewProjectionChange]);
-
-  useEffect(() => {
-    projectionCallbackRef.current?.({
-      note: projectionNote,
-      filing: projectionFiling,
-      attention: projectionAttention,
+    publishReview({
+      note: previewNote,
+      filing: previewFiling,
+      attention,
+      student,
     });
-  }, [projectionAttention, projectionFiling, projectionNote]);
+  }, [attention, previewFiling, previewNote, student]);
 
   function focusSoon(target: React.RefObject<HTMLElement | null>): void {
     window.requestAnimationFrame(() => target.current?.focus());
@@ -414,26 +385,31 @@ export function InterpretationReviewPanel({
   }
 
   function handleStudentResolved(next: CaptureRosterStudent): void {
-    setChosenStudent(next);
+    setChosenStudentId(next.id);
     setIsChangingStudent(false);
     setStudentError("");
     setSaveError("");
-    onResolvedStudentChange?.(next);
     focusSoon(studentHeadingRef);
   }
 
-  function handleToggleStudentChange(): void {
+  function openStudentChange(): void {
     setStudentError("");
-    setIsChangingStudent(!isChangingStudent);
-    if (isChangingStudent) return;
+    setIsChangingStudent(true);
     window.requestAnimationFrame(() =>
       studentResolverRef.current?.querySelector<HTMLElement>("input")?.focus()
     );
   }
 
+  function keepStudent(): void {
+    setStudentError("");
+    setIsChangingStudent(false);
+    focusSoon(changeStudentRef);
+  }
+
   function goToBlocker(target: ApprovalBlocker): void {
     switch (target) {
       case "student":
+      case "student_change":
         studentResolverRef.current
           ?.querySelector<HTMLElement>("button, input")
           ?.focus();
@@ -459,10 +435,8 @@ export function InterpretationReviewPanel({
       return;
     }
 
-    const fields = toInterpretationFields(values, student.displayName);
-    const hasFiling =
-      Boolean(formatEvidenceFiling(fields)) || fields.followUpNotes.length > 0;
-    const saveInput: ValidatedEvidenceSaveInput = {
+    const hasFiling = Boolean(filing) || fields.followUpNotes.length > 0;
+    const reviewed: ReviewedEvidenceInput = {
       rosterStudentId: student.id,
       evidenceDate,
       evidenceDateOffsetMinutes: new Date().getTimezoneOffset(),
@@ -480,9 +454,9 @@ export function InterpretationReviewPanel({
     setIsSaving(true);
     onSavePendingChange?.(true);
 
-    let result: ValidatedEvidenceSaveResult;
+    let result: SaveValidatedEvidenceResult;
     try {
-      result = await onConfirm(saveInput);
+      result = await onConfirm(reviewed);
     } catch {
       // The request may have reached the server. Retrying reuses the draft ID.
       result = {
@@ -497,7 +471,7 @@ export function InterpretationReviewPanel({
 
     if (result.success) {
       setSavedEvidenceId(result.evidenceId);
-      onSaved?.(result, fields, saveInput);
+      onSaved?.(result, student);
       return;
     }
 
@@ -527,13 +501,14 @@ export function InterpretationReviewPanel({
           <div className="-mr-2 flex shrink-0 items-center">
             {student && !interruption ? (
               <Button
+                ref={changeStudentRef}
                 type="button"
                 variant="ghost"
                 size="sm"
                 aria-expanded={isChangingStudent}
                 className="h-11 px-2 hover:bg-transparent aria-expanded:bg-transparent lg:h-10"
                 disabled={isLocked}
-                onClick={handleToggleStudentChange}
+                onClick={isChangingStudent ? keepStudent : openStudentChange}
               >
                 {isChangingStudent ? "Keep student" : "Change student"}
               </Button>
@@ -563,6 +538,11 @@ export function InterpretationReviewPanel({
               ref={studentResolverRef}
               tabIndex={-1}
               className="space-y-3 rounded-lg bg-live-soft p-3 outline-none focus-visible:ring-2 focus-visible:ring-fg sm:p-4"
+              onKeyDown={(event) => {
+                if (event.key !== "Escape" || !isChangingStudent) return;
+                event.preventDefault();
+                keepStudent();
+              }}
             >
               <StudentResolutionField
                 key={isChangingStudent ? "change" : "match"}
@@ -769,7 +749,7 @@ export function InterpretationReviewPanel({
             ) : photoChangePending ? (
               <p>Finishing photo processing…</p>
             ) : blocker ? (
-              <p>{APPROVAL_BLOCKERS[blocker].message}</p>
+              <p>{BLOCKED_APPROVAL[blocker].message}</p>
             ) : student ? (
               <p>Saves to {student.displayName}’s trace.</p>
             ) : null}
@@ -783,7 +763,7 @@ export function InterpretationReviewPanel({
             onClick={handleApprove}
           >
             {blocker ? (
-              APPROVAL_BLOCKERS[blocker].action
+              BLOCKED_APPROVAL[blocker].action
             ) : (
               <>
                 <Check aria-hidden="true" />

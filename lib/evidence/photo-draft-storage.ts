@@ -379,14 +379,6 @@ export async function pruneExpiredPhotoDrafts(now = Date.now()): Promise<void> {
   }
 }
 
-export function clearPhotoDraftSessionKey(workspaceId: string): void {
-  try {
-    window.sessionStorage.removeItem(keyStorageName(workspaceId));
-  } catch {
-    // The current tab is already unable to use the recovery key.
-  }
-}
-
 export async function clearAllPhotoDrafts(): Promise<void> {
   try {
     const storage = window.sessionStorage;

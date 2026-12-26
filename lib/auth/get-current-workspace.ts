@@ -1,9 +1,11 @@
 import "server-only";
 
+import { cache } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { hasAcceptedCurrentBetaAgreement } from "@/lib/beta-agreement/beta-agreement";
 import { prisma } from "@/lib/db/prisma";
+import { isUniqueConstraintError } from "@/lib/db/prisma-error";
 import { markSafeOperationStage } from "@/lib/monitoring/safe-error-diagnostic";
 import { routes } from "@/lib/routes";
 
@@ -23,21 +25,6 @@ export type CurrentWorkspace = {
   workspaceId: string;
   workspaceCreatedAt: Date;
 };
-
-type UniqueConstraintError = {
-  code: "P2002";
-};
-
-function isUniqueConstraintError(
-  error: unknown
-): error is UniqueConstraintError {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === "P2002"
-  );
-}
 
 async function provisionCurrentWorkspace(
   clerkUserId: string
@@ -108,7 +95,8 @@ export async function getCurrentWorkspace(): Promise<CurrentWorkspace> {
   }
 }
 
-export async function getCurrentAppWorkspace(): Promise<CurrentWorkspace> {
+// Layout and page share provisioning and the agreement check within a render.
+export const getCurrentAppWorkspace = cache(async (): Promise<CurrentWorkspace> => {
   try {
     return await getCurrentWorkspace();
   } catch (error) {
@@ -121,4 +109,4 @@ export async function getCurrentAppWorkspace(): Promise<CurrentWorkspace> {
 
     throw error;
   }
-}
+});

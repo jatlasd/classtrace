@@ -7,7 +7,6 @@ import { useRef, useState } from "react";
 import { RosterStudentEditForm } from "@/components/roster/roster-student-edit-form";
 import { RosterStudentRowActions } from "@/components/roster/roster-student-row-actions";
 import { Button } from "@/components/ui/button";
-import type { ClassRosterStudentDisplay } from "@/lib/classes/class-groups";
 import { routes } from "@/lib/routes";
 import type { RosterStudentDisplay } from "@/lib/students/roster-students";
 
@@ -21,16 +20,13 @@ export function RosterStudentRow({
   activeClasses,
   showClassName,
 }: {
-  student: RosterStudentDisplay | ClassRosterStudentDisplay;
+  student: RosterStudentDisplay;
   activeClasses: ActiveClassOption[];
   showClassName: boolean;
 }) {
   const manageRef = useRef<HTMLButtonElement>(null);
   const [isManaging, setIsManaging] = useState(false);
-  const classGroupId = "classGroupId" in student ? student.classGroupId : null;
-  const classGroupName =
-    "classGroupName" in student ? student.classGroupName : null;
-  const schoolLocalId = student.schoolLocalId;
+  const { classGroupId, classGroupName, schoolLocalId } = student;
   const managementId = `roster-student-manage-${student.id}`;
 
   const metaParts = [`@${student.mentionHandle}`];

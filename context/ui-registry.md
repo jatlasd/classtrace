@@ -22,11 +22,12 @@ Source: `app/globals.css`
 | Attention | `live-bright` | Marigold action or state cue |
 | On-live text | `live-fg` | Petrol on marigold |
 | Provisional wash | `live-soft` | Sea glass tint for mentions, changed state and focus |
+| Evidence type | `behavior`, `support`, `contact` and `-soft` pairs | Type marks and labels only |
 | Invalid/destructive | `danger`, `danger-soft` | Errors and permanent deletion |
 | Strong elevation | `shadow-lift` | Overlays, menus, mobile sheet, landing screenshots |
 | Field | `.field` | White input, 44px mobile / 40px desktop, live focus halo |
 | Label | `.label` | 13px/18px semibold sentence-case context |
-| Evidence trace | `.trace`, `.trace-node` | Vertical rule and ink node; `data-live` supports marigold |
+| Evidence trace | `.trace`, `.trace-node` | Vertical rule positioned by `--trace-x`; `.trace-node` draws the landing sample's ink node, the student timeline uses type marks |
 | Dark surface | `bg-night` | Petrol with paper text and sea glass supporting copy |
 
 ## Typography
@@ -103,7 +104,7 @@ and divided rows for student lists and dense management.
 ## Buttons, fields, and state
 
 Files: `components/ui/button.tsx`, `components/ui/textarea.tsx`,
-`components/ui/badge.tsx`, `components/ui/confirmation-panel.tsx`
+`components/ui/confirmation-panel.tsx`
 
 ### Buttons
 
@@ -134,10 +135,8 @@ Visible labels use `.label text-fg-2`. Invalid fields add Danger and adjacent
 accessible error copy. Search may opt into full rounding. Multi-select values
 use Live Soft pills with named, keyboard-reachable removal controls.
 
-### Badges and confirmation
+### Confirmation
 
-Badges are full pills. `live` is marigold; `validated` is Ink on Base. Other
-variants use Line, Well, or supporting ink without introducing new colors.
 Inline confirmation uses a rounded panel with a semantic left rule: Well for
 ordinary confirmation, Danger Soft for destructive confirmation. Escape cancels
 and restores trigger focus. Student archive and deletion focus Cancel first.
@@ -179,17 +178,21 @@ Files: `components/dashboard/draft-review-queue.tsx`,
   edited in place.
 - Filed as uses ruled rows: label, value, reason. The reason quotes the note,
   as in `From “struggled”` or `Best guess from “prompt”`. The evidence type is
-  a native select and the date a native date input. Topic, Performance,
-  Behavior, Tags and Follow-up open one inline editor at a time; Performance
-  and Behavior add choice buttons. Escape restores the value and Enter keeps
-  it. A changed row reads “You changed this from …” or “Added by you” with
-  Undo.
+  a native select beside its type mark and the date a native date input. Topic,
+  Performance, Behavior, Tags and Follow-up open one inline editor at a time;
+  Performance and Behavior add choice buttons. Escape restores the value and
+  Enter keeps it. A changed row reads “You changed this from …” or “Added by
+  you” with Undo.
 - Editing the note leaves the filing alone. If the new wording reads
   differently, a Live Soft panel names the difference and offers Use new
   reading. It never offers to replace a corrected value.
 - An unmatched student shows “Who is @handle?” with up to three Did you mean
   matches. Someone else opens roster search and student creation. Nothing is
   matched until the teacher chooses.
+- Change student opens the same search under the current name. Until the
+  teacher chooses or presses Keep student or Escape, the draft reads “Changing
+  student” and cannot be approved. A chosen student who leaves the roster must
+  be chosen again; the draft never falls back to the student it was moved from.
 - Approve and save sits in a sticky bar. When a student, photo, note, type or
   date is unsettled, the same button is outlined, names the step and moves
   focus there. Ctrl/Command+Enter presses the visible button.
@@ -213,6 +216,7 @@ Files: `components/dashboard/draft-review-queue.tsx`,
 Files: `components/dashboard/evidence-feed.tsx`,
 `components/dashboard/evidence-feed-header.tsx`,
 `components/dashboard/evidence-feed-controls.tsx`,
+`components/dashboard/saved-evidence-section.tsx`,
 `components/dashboard/saved-evidence-row.tsx`
 
 - At `lg` the Feed uses a 1240px two-column layout. The sticky composer and
@@ -220,7 +224,8 @@ Files: `components/dashboard/evidence-feed.tsx`,
   them above Saved evidence within 44rem.
 - Search applies only on submission. Applied queries and pagination stay out
   of the URL. A visible Clear search action resets an applied query.
-- Sticky day headings separate ruled rows with a linked initial, name and class.
+- Sticky day headings separate ruled rows with a 36/40px evidence type mark in
+  the left gutter, then the linked name, type label and class.
   Below `lg` the headings include Back to capture. Each row leads with the
   approved note and supports details, tags, follow-up and an optional photo.
 - Saved feed rows do not repeat a Validated badge. Their location below the
@@ -244,9 +249,14 @@ Files: `components/evidence/evidence-record-content.tsx`,
   target: 15px compact, 16px default, or 17px journal with 1.5–1.55 leading.
 - Structured summary appears only where it adds information. Legacy-only copy is
   labeled honestly.
-- Evidence type is a small neutral bordered pill with an icon and visible label.
-  The seven saved classifications use stable concept icons; unknown historical
-  strings keep their original text with a neutral tag icon. Class, topic,
+- `EvidenceTypeMark` is a round icon colored by family; `EvidenceClassification`
+  adds the visible label. Feed and timeline rows place the mark in the gutter
+  and the label before the note. Explore shows both above the note. Reports and
+  draft review keep the type with the other details. Draft review shows the
+  mark beside the type and print omits it.
+- The seven saved classifications use stable concept icons. Unknown historical
+  strings keep their original text with a neutral tag icon. Records without a
+  type use a neutral camera mark in the gutter. Class, topic,
   performance, behavior, and tags use compact system sans text; tags
   are not colored chips.
 - Follow-up is 13px supporting copy with a marigold left rule and live label.
@@ -283,7 +293,7 @@ Files: `components/explore/explore-evidence-page.tsx`,
   Applied filters reopen the corresponding editor. Records align name and
   class, note and photo, and date on desktop. On phones the note follows the
   name and date. Alphabetical student rows expand via the matching record
-  count to show supporting evidence in a Well. When a student has moved
+  count to show supporting evidence in a white bordered panel. When a student has moved
   classes, distinguish the class recorded at capture from the current class.
 - Explore state is transient. View changes and pagination use the applied
   query. Applying filters closes the editor and focuses results. Failures
@@ -355,8 +365,8 @@ Files: `components/students/student-timeline-page.tsx`,
   in the Capture URL. The feed validates that value within the current
   workspace, selects the mention in the composer, and focuses the composer; an
   unavailable value falls back to generic Capture with a safe message.
-- Evidence is grouped by sticky month labels and uses the open trace with Ink
-  nodes. Dates sit beside notes on wider screens and above them on phones.
+- Evidence is grouped by sticky month labels and uses the open trace with
+  evidence type marks as nodes. Dates sit beside notes on wider screens and above them on phones.
   Entries show compact details, uncropped work samples and follow-up.
   As on the Feed, the saved trace itself establishes permanence.
 - A student with no history retains the capture-oriented empty state without

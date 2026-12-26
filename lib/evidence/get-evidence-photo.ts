@@ -1,7 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/db/prisma";
-import { INPUT_LIMITS } from "@/lib/validation/input-limits";
+import { normalizeIdentifier } from "@/lib/validation/normalize-identifier";
 
 export type EvidencePhotoRead = {
   imageData: Uint8Array;
@@ -34,13 +34,8 @@ export async function getEvidencePhotoForWorkspace(
   evidenceId: string,
   database: EvidencePhotoReadDatabase = evidencePhotoReadDatabase
 ): Promise<EvidencePhotoRead | null> {
-  const normalizedEvidenceId = evidenceId.trim();
-  if (
-    !normalizedEvidenceId ||
-    normalizedEvidenceId.length > INPUT_LIMITS.identifier
-  ) {
-    return null;
-  }
+  const normalizedEvidenceId = normalizeIdentifier(evidenceId);
+  if (!normalizedEvidenceId) return null;
 
   return database.evidencePhoto.findFirst({
     where: {

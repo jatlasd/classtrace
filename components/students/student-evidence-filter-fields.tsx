@@ -4,10 +4,8 @@ import { useId } from "react";
 import type { ReactElement } from "react";
 import { ExploreMultiSelect } from "@/components/explore/explore-multi-select";
 import { SAVED_EVIDENCE_CLASSIFICATION_LABELS } from "@/lib/evidence/evidence-classifications";
-import {
-  isValidStudentTimelineDate,
-  type StudentTimelineFilters,
-} from "@/lib/evidence/student-timeline-query";
+import { isDateKey, localMidnightOffset, shiftDateKey } from "@/lib/evidence/date-key";
+import type { StudentTimelineFilters } from "@/lib/evidence/student-timeline-query";
 
 export type StudentEvidenceFilterDraft = {
   evidenceType: string;
@@ -26,18 +24,12 @@ export function dateBoundaryOffset(
   value: string,
   endExclusive: boolean
 ): number | undefined {
-  if (!value || !isValidStudentTimelineDate(value)) return undefined;
-  const [year, month, day] = value.split("-").map(Number);
-  const boundary = new Date(year, month - 1, day);
-  if (endExclusive) boundary.setDate(boundary.getDate() + 1);
-  return boundary.getTimezoneOffset();
+  if (!value || !isDateKey(value)) return undefined;
+  return localMidnightOffset(endExclusive ? shiftDateKey(value, 1) : value);
 }
 
 export function draftDateError(from: string, to: string): string | null {
-  if (
-    (from && !isValidStudentTimelineDate(from)) ||
-    (to && !isValidStudentTimelineDate(to))
-  ) {
+  if ((from && !isDateKey(from)) || (to && !isDateKey(to))) {
     return "Choose valid From and To dates.";
   }
   if (from && to && from > to) {

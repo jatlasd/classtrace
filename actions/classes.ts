@@ -14,34 +14,11 @@ import {
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
 import { routes } from "@/lib/routes";
 
-export type CreateClassGroupActionInput = {
-  name: string;
-};
-
-export type CreateClassGroupActionResult = ClassGroupMutationResult;
-
-export type RenameClassGroupActionInput = {
-  classGroupId: string;
-  name: string;
-};
-
-export type RenameClassGroupActionResult = ClassGroupMutationResult;
-
-export type ArchiveClassGroupActionInput = {
-  classGroupId: string;
-};
-
-export type ArchiveClassGroupActionResult = ArchiveClassGroupResult;
-
-export type RestoreClassGroupActionInput = {
-  classGroupId: string;
-};
-
-export type RestoreClassGroupActionResult = RestoreClassGroupResult;
+type ClassGroupIdInput = { classGroupId: string };
 
 export async function createClassGroup(
-  input: CreateClassGroupActionInput
-): Promise<CreateClassGroupActionResult> {
+  input: { name: string }
+): Promise<ClassGroupMutationResult> {
   try {
     const workspace = await getCurrentWorkspace();
     const result = await createClassGroupForWorkspace({
@@ -61,8 +38,8 @@ export async function createClassGroup(
 }
 
 export async function renameClassGroup(
-  input: RenameClassGroupActionInput
-): Promise<RenameClassGroupActionResult> {
+  input: ClassGroupIdInput & { name: string }
+): Promise<ClassGroupMutationResult> {
   try {
     const workspace = await getCurrentWorkspace();
     const result = await renameClassGroupForWorkspace({
@@ -83,8 +60,8 @@ export async function renameClassGroup(
 }
 
 export async function archiveClassGroup(
-  input: ArchiveClassGroupActionInput
-): Promise<ArchiveClassGroupActionResult> {
+  input: ClassGroupIdInput
+): Promise<ArchiveClassGroupResult> {
   try {
     const workspace = await getCurrentWorkspace();
     const result = await archiveClassGroupForWorkspace({
@@ -104,8 +81,8 @@ export async function archiveClassGroup(
 }
 
 export async function restoreClassGroup(
-  input: RestoreClassGroupActionInput
-): Promise<RestoreClassGroupActionResult> {
+  input: ClassGroupIdInput
+): Promise<RestoreClassGroupResult> {
   try {
     const workspace = await getCurrentWorkspace();
     const result = await restoreClassGroupForWorkspace({
