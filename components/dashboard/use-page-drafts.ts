@@ -13,6 +13,8 @@ const STALE_AFTER_MS = 30_000;
 const BEFORE_LOADING: DraftsSnapshot = {
   status: "loading",
   drafts: [],
+  connection: "unknown",
+  lockedDrafts: 0,
   keepsUnsyncedWork: true,
 };
 

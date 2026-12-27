@@ -175,6 +175,17 @@ export function resolveDraftStudent(
     : { status: "missing" };
 }
 
+/** Whether a draft is about this student, and could not be about another. */
+export function isDraftAbout(
+  content: DraftContent,
+  student: Pick<CaptureRosterStudent, "id" | "displayName" | "mentionHandle">
+): boolean {
+  return (
+    resolveDraftStudent(content, [{ ...student, classGroupName: null }])
+      .status === "resolved"
+  );
+}
+
 function toInterpretationFields(
   values: FilingValues,
   studentName: string

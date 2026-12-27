@@ -21,7 +21,7 @@ import {
   saveValidatedEvidenceForWorkspace as saveValidatedEvidenceForWorkspaceDomain,
   type SaveValidatedEvidenceDatabase,
 } from "@/lib/evidence/save-validated-evidence";
-import type { DraftVersion } from "@/lib/drafts/draft-content";
+import type { SealedVersion } from "@/lib/drafts/draft-sync";
 import { DraftNotCurrentError } from "@/lib/drafts/evidence-drafts";
 import { SAVED_EVIDENCE_CLASSIFICATION_LABELS } from "@/lib/evidence/evidence-classifications";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
@@ -1172,7 +1172,7 @@ describe("retrying the save of one approved draft", () => {
       "changed",
       {
         status: "changed",
-        draft: { id: "draft_1", revision: 4 } as DraftVersion,
+        draft: { id: "draft_1", revision: 4 } as SealedVersion,
       },
       /changed on another device/,
     ],

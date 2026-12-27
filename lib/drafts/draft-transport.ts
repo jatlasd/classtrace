@@ -1,25 +1,35 @@
-import type {
-  DiscardDraftRequest,
-  DraftListing,
-  DraftMoved,
-  SaveDraftRequest,
-  SaveDraftResult,
-} from "@/lib/drafts/draft-content";
+import {
+  DRAFT_WORKSPACE_HEADER,
+  type DiscardDraftRequest,
+  type DraftMoved,
+  type ReplaceDraftKeyRequest,
+  type SealedListing,
+  type SealedSaveRequest,
+  type SealedSaveResult,
+  type SealedVersion,
+} from "@/lib/drafts/draft-sync";
 import { routes } from "@/lib/routes";
 
-/** Which workspace the page was opened for. The server checks it, never trusts it. */
-export const DRAFT_WORKSPACE_HEADER = "x-classtrace-workspace";
+/**
+ * The only network calls that carry unapproved work. Every request here takes
+ * sealed values, which only `sealed-draft.ts` can make.
+ */
 
 const REQUEST_TIMEOUT_MS = 15_000;
+/** Browsers refuse a request that outlives its page if it is larger than this. */
+const KEEPALIVE_LIMIT = 60_000;
 
 export type DraftTransport = {
-  list(): Promise<DraftListing>;
+  list(): Promise<SealedListing>;
   /** `keepalive` lets the request finish after the page is hidden or closed. */
   save(
-    request: SaveDraftRequest,
+    request: SealedSaveRequest,
     options?: { keepalive?: boolean }
-  ): Promise<SaveDraftResult>;
-  discard(request: DiscardDraftRequest): Promise<DraftMoved>;
+  ): Promise<SealedSaveResult>;
+  discard(request: DiscardDraftRequest): Promise<DraftMoved<SealedVersion>>;
+  replaceKey(
+    request: ReplaceDraftKeyRequest
+  ): Promise<{ keyId: string | null }>;
 };
 
 /** `refused` cannot succeed by retrying. `other_account` needs a page reload. */
@@ -31,10 +41,11 @@ export class DraftTransportError extends Error {
 
 export function createDraftTransport(workspaceId: string): DraftTransport {
   async function send<Result>(
-    method: "GET" | "PUT" | "DELETE",
-    body?: object,
+    method: "GET" | "PUT" | "POST" | "DELETE",
+    request?: object,
     keepalive = false
   ): Promise<Result> {
+    const body = request && JSON.stringify(request);
     let response: Response;
     try {
       response = await fetch(routes.drafts, {
@@ -43,9 +54,9 @@ export function createDraftTransport(workspaceId: string): DraftTransport {
           [DRAFT_WORKSPACE_HEADER]: workspaceId,
           ...(body ? { "Content-Type": "application/json" } : undefined),
         },
-        body: body && JSON.stringify(body),
+        body,
         cache: "no-store",
-        keepalive,
+        keepalive: keepalive && (body?.length ?? 0) < KEEPALIVE_LIMIT,
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       if (response.ok) return (await response.json()) as Result;
@@ -66,5 +77,6 @@ export function createDraftTransport(workspaceId: string): DraftTransport {
     list: () => send("GET"),
     save: (request, options) => send("PUT", request, options?.keepalive),
     discard: (request) => send("DELETE", request),
+    replaceKey: (request) => send("POST", request),
   };
 }

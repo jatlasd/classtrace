@@ -15,20 +15,31 @@ function countOf(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
-/** What only this device has, or empty when signing out loses nothing. */
+/** What signing out here would lose, or empty when it loses nothing. */
 function describeLoss(): string {
-  const { drafts, photos } = getOpenDraftStore()?.atRisk ?? {
+  const { drafts, photos, lockedOut } = getOpenDraftStore()?.atRisk ?? {
     drafts: 0,
     photos: 0,
+    lockedOut: 0,
   };
-  const losses = [
+  const onlyHere = [
     drafts > 0 && `${countOf(drafts, "draft")} with unsaved changes`,
     photos > 0 && countOf(photos, "draft photo"),
   ].filter(Boolean);
-  if (losses.length === 0) return "";
-  return `Only this device has ${losses.join(" and ")}. Signing out deletes ${
-    drafts + photos === 1 ? "it" : "them"
-  }. Drafts already saved to your account stay for you to finish.`;
+  const warnings = [];
+  if (onlyHere.length > 0) {
+    warnings.push(
+      `Only this device has ${onlyHere.join(" and ")}. Signing out deletes ${
+        drafts + photos === 1 ? "it" : "them"
+      }.`
+    );
+  }
+  if (lockedOut > 0) {
+    warnings.push(
+      `Signing out also removes your draft code. If you haven’t connected another device, the ${countOf(lockedOut, "draft")} saved to your account can’t be opened again. Settings shows the code.`
+    );
+  }
+  return warnings.join(" ");
 }
 
 /**

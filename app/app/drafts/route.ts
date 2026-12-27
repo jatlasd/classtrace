@@ -3,18 +3,20 @@ import {
   getCurrentWorkspace,
 } from "@/lib/auth/get-current-workspace";
 import {
+  DRAFT_WORKSPACE_HEADER,
   isDraftIdentifier,
   isDraftRevision,
-  parseDraftContent,
   type DiscardDraftRequest,
-  type SaveDraftRequest,
-} from "@/lib/drafts/draft-content";
-import { DRAFT_WORKSPACE_HEADER } from "@/lib/drafts/draft-transport";
+  type ReplaceDraftKeyRequest,
+  type SealedSaveRequest,
+} from "@/lib/drafts/draft-sync";
 import {
   discardDraftForWorkspace,
   listDraftsForWorkspace,
+  replaceDraftKeyForWorkspace,
   saveDraftForWorkspace,
 } from "@/lib/drafts/evidence-drafts";
+import { isSealedDraft } from "@/lib/drafts/sealed-form";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
 import {
   isSameOriginRequest,
@@ -23,7 +25,11 @@ import {
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 import { isObject } from "@/lib/validation/is-object";
 
-type DraftOperation = "draft.list" | "draft.save" | "draft.discard";
+type DraftOperation =
+  | "draft.list"
+  | "draft.save"
+  | "draft.discard"
+  | "draft.key";
 
 class InvalidDraftRequestError extends Error {}
 
@@ -85,23 +91,44 @@ function readDraftReference({
   return { id, revision };
 }
 
-function readSaveRequest(body: Record<string, unknown>): SaveDraftRequest {
-  const { writeId, ageMs } = body;
-  const content = parseDraftContent(body.content);
+/** Anything that is not sealed is refused before it goes any further. */
+function readSaveRequest(body: Record<string, unknown>): SealedSaveRequest {
+  const { writeId, keyId, ageMs, content } = body;
   if (
-    !content ||
+    !isSealedDraft(content) ||
     !isDraftIdentifier(writeId) ||
+    !isDraftIdentifier(keyId) ||
     typeof ageMs !== "number" ||
     !Number.isFinite(ageMs)
   ) {
     throw new InvalidDraftRequestError();
   }
-  return { ...readDraftReference(body), writeId, ageMs, content };
+  return { ...readDraftReference(body), writeId, keyId, ageMs, content };
+}
+
+function readKeyRequest({
+  from,
+  to,
+}: Record<string, unknown>): ReplaceDraftKeyRequest {
+  if ((from !== null && !isDraftIdentifier(from)) || !isDraftIdentifier(to)) {
+    throw new InvalidDraftRequestError();
+  }
+  return { from, to };
 }
 
 export async function GET(request: Request): Promise<Response> {
   return handle(request, "draft.list", (workspaceId) =>
     listDraftsForWorkspace(workspaceId)
+  );
+}
+
+/** Sets which draft code this teacher's devices use, by its one-way label. */
+export async function POST(request: Request): Promise<Response> {
+  return handle(request, "draft.key", async (workspaceId) =>
+    replaceDraftKeyForWorkspace(
+      workspaceId,
+      readKeyRequest(await readBody(request))
+    )
   );
 }
 

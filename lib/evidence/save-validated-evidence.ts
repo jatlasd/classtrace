@@ -8,7 +8,8 @@ import {
   isDraftIdentifier,
   isDraftRevision,
   type DraftMoved,
-} from "@/lib/drafts/draft-content";
+  type SealedVersion,
+} from "@/lib/drafts/draft-sync";
 import {
   closeApprovedDraft,
   DraftNotCurrentError,
@@ -160,7 +161,7 @@ export type SaveValidatedEvidenceResult =
       success: false;
       error: string;
       /** The draft changed or ended somewhere else, so nothing was saved. */
-      draft?: DraftMoved;
+      draft?: DraftMoved<SealedVersion>;
     };
 
 type SaveValidatedEvidenceForWorkspaceArgs = {

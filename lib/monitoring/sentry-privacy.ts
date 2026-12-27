@@ -19,6 +19,7 @@ const SAFE_OPERATIONS = [
   "class.rename",
   "class.restore",
   "draft.discard",
+  "draft.key",
   "draft.list",
   "draft.save",
   "evidence.delete",

@@ -2,7 +2,7 @@
 
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
-import type { DraftEnding } from "@/lib/drafts/draft-content";
+import type { DraftEnding } from "@/lib/drafts/draft-sync";
 
 const PANEL_CLASS =
   "space-y-4 rounded-lg bg-live-soft p-4 outline-none focus-visible:ring-2 focus-visible:ring-fg";

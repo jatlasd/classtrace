@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   createDraftContent,
-  isDraftIdentifier,
-  isDraftRevision,
   parseDraftContent,
   sameDraftContent,
 } from "@/lib/drafts/draft-content";
+import { isDraftIdentifier, isDraftRevision } from "@/lib/drafts/draft-sync";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 const content = {
@@ -70,7 +69,7 @@ describe("draft content", () => {
     expect(parseDraftContent({ ...content, photoBytes: "AAAA" })).toEqual(content);
   });
 
-  it("removes characters the database cannot store", () => {
+  it("removes characters that approved evidence cannot hold", () => {
     expect(
       parseDraftContent({ ...content, evidenceNote: "Solved\u0000 it \ud83d" })
     ).toMatchObject({ evidenceNote: "Solved it \ufffd" });

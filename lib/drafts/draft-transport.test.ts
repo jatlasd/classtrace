@@ -1,9 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createDraftContent } from "@/lib/drafts/draft-content";
-import {
-  createDraftTransport,
-  DRAFT_WORKSPACE_HEADER,
-} from "@/lib/drafts/draft-transport";
+import { DRAFT_WORKSPACE_HEADER } from "@/lib/drafts/draft-sync";
+import { createDraftTransport } from "@/lib/drafts/draft-transport";
+import type { SealedDraft } from "@/lib/drafts/sealed-form";
 
 const transport = createDraftTransport("workspace_1");
 const request = {
@@ -11,12 +9,8 @@ const request = {
   revision: 0,
   writeId: "write_1",
   ageMs: 10,
-  content: createDraftContent({
-    rawNote: "@Mary solved it",
-    capturedAt: 0,
-    rosterStudentId: null,
-    photoId: null,
-  }),
+  keyId: "key_1",
+  content: "v1.AAAA" as SealedDraft,
 };
 
 function answerWith(response: Response | Error) {
@@ -51,6 +45,16 @@ describe("draft transport", () => {
     );
   });
 
+  it("does not ask a closing page to send more than browsers allow", async () => {
+    const fetch = answerWith(Response.json({ status: "saved" }));
+    const content = `v1.${"A".repeat(70_000)}` as SealedDraft;
+    await transport.save({ ...request, content }, { keepalive: true });
+    expect(fetch).toHaveBeenCalledWith(
+      "/app/drafts",
+      expect.objectContaining({ keepalive: false })
+    );
+  });
+
   it.each([
     [400, "refused"],
     [403, "unreachable"],
@@ -68,6 +72,6 @@ describe("draft transport", () => {
     answerWith(answer);
     const error = await transport.save(request).catch((caught: Error) => caught);
     expect(error).toMatchObject({ kind: "unreachable" });
-    expect(String(error)).not.toContain("Mary");
+    expect(String(error)).not.toContain("AAAA");
   });
 });

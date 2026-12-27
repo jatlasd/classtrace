@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   signOut: vi.fn(),
   clearLocalStudentWork: vi.fn(),
   store: {
-    atRisk: { drafts: 0, photos: 0 },
+    atRisk: { drafts: 0, photos: 0, lockedOut: 0 },
     flush: vi.fn(),
     start: vi.fn(),
   },
@@ -46,7 +46,7 @@ const pressSignOut = () =>
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.store.atRisk = { drafts: 0, photos: 0 };
+  mocks.store.atRisk = { drafts: 0, photos: 0, lockedOut: 0 };
   mocks.store.flush.mockResolvedValue(undefined);
   mocks.clearLocalStudentWork.mockResolvedValue(undefined);
   render(<SignOut />);
@@ -70,7 +70,7 @@ describe("useSignOut", () => {
   });
 
   it("asks before deleting work that only this device has", async () => {
-    mocks.store.atRisk = { drafts: 2, photos: 1 };
+    mocks.store.atRisk = { drafts: 2, photos: 1, lockedOut: 0 };
     pressSignOut();
 
     const question = await screen.findByRole("alertdialog", {
@@ -89,8 +89,18 @@ describe("useSignOut", () => {
     expect(mocks.signOut).not.toHaveBeenCalled();
   });
 
+  it("asks before removing what may be the only draft code", async () => {
+    mocks.store.atRisk = { drafts: 0, photos: 0, lockedOut: 3 };
+    pressSignOut();
+    const warning = await screen.findByRole("alertdialog");
+    expect(warning.textContent).toContain(
+      "If you haven’t connected another device, the 3 drafts saved to your account can’t be opened again."
+    );
+    expect(mocks.signOut).not.toHaveBeenCalled();
+  });
+
   it("signs out anyway when the teacher chooses to", async () => {
-    mocks.store.atRisk = { drafts: 0, photos: 1 };
+    mocks.store.atRisk = { drafts: 0, photos: 1, lockedOut: 0 };
     pressSignOut();
     fireEvent.click(await screen.findByRole("button", { name: "Sign out anyway" }));
     await waitFor(() => expect(mocks.signOut).toHaveBeenCalledOnce());

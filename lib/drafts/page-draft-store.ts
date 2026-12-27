@@ -4,6 +4,7 @@ import {
 } from "@/lib/drafts/device-draft-store";
 import { DraftStore } from "@/lib/drafts/draft-store";
 import { createDraftTransport } from "@/lib/drafts/draft-transport";
+import { SealingDraftVault } from "@/lib/drafts/draft-vault";
 import { clearStudentReportFilterHandoff } from "@/lib/evidence/student-report-filter-handoff";
 
 const SIGNED_OUT_KEY = "classtrace:temporary-draft-cleanup";
@@ -23,8 +24,14 @@ export function getPageDraftStore(workspaceId: string): DraftStore {
     clearFromTab((storage) => storage.removeItem(EARLIER_DRAFTS_KEY));
     open = {
       workspaceId,
-      store: new DraftStore(createDraftTransport(workspaceId), () =>
-        createDeviceDraftStore(workspaceId)
+      store: new DraftStore(
+        (device) =>
+          new SealingDraftVault(
+            workspaceId,
+            createDraftTransport(workspaceId),
+            device
+          ),
+        () => createDeviceDraftStore(workspaceId)
       ),
     };
   }

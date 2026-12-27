@@ -102,10 +102,12 @@ function feedResult(
 
 let server: ReturnType<typeof createDraftServer>;
 let storage: ReturnType<typeof createBrowserStorage>;
+let device: ReturnType<typeof server.connect>;
 
 /** Opens or reloads the page on the same device. */
 function openPage(): void {
-  page.store = new DraftStore(server.connect().transport, storage.openPage);
+  device = server.connect();
+  page.store = new DraftStore(device.openVault, storage.openPage);
 }
 
 beforeEach(() => {
@@ -547,7 +549,7 @@ describe("EvidenceFeed capture review", () => {
     await syncDrafts();
 
     const other = new DraftStore(
-      server.connect().transport,
+      server.connect().openVault,
       createBrowserStorage().openPage
     );
     await other.refresh();
@@ -579,7 +581,7 @@ describe("EvidenceFeed capture review", () => {
     await syncDrafts();
 
     const other = new DraftStore(
-      server.connect().transport,
+      server.connect().openVault,
       createBrowserStorage().openPage
     );
     await other.refresh();
@@ -603,6 +605,60 @@ describe("EvidenceFeed capture review", () => {
       )
     ).toBeTruthy();
     await other.close();
+  });
+
+  it("asks once for the draft code, while capture keeps working", async () => {
+    const phone = new DraftStore(
+      server.connect().openVault,
+      createBrowserStorage().openPage
+    );
+    await phone.start();
+    phone.capture({ rawNote: "@Mary read aloud", rosterStudentId: "student_mary" });
+    await phone.flush(1_000);
+    Object.assign(device.access, { connection: "needed", held: null });
+    renderFeed();
+    await syncDrafts();
+
+    const connect = screen.getByRole("region", {
+      name: "Connect this browser to your drafts",
+    });
+    expect(connect.textContent).toContain("1 draft from your other devices");
+    expect(screen.queryByText("No drafts to review")).toBeNull();
+    await capture("@Mary used a reading strategy independently.");
+    expect(
+      screen.getByRole("button", { name: "Drafts to review, 1" })
+    ).toBeTruthy();
+
+    const field = within(connect).getByRole("textbox", { name: "Draft code" });
+    // Nothing may carry the code out of this page.
+    expect(field.getAttribute("name")).toBeNull();
+    expect(field.getAttribute("type")).toBe("text");
+    fireEvent.change(field, { target: { value: "WRONG" } });
+    fireEvent.click(within(connect).getByRole("button", { name: "Connect" }));
+    expect((await within(connect).findByRole("alert")).textContent).toContain(
+      "doesn’t open your drafts"
+    );
+
+    fireEvent.change(field, { target: { value: phone.code } });
+    fireEvent.click(within(connect).getByRole("button", { name: "Connect" }));
+    await screen.findByRole("button", { name: "Drafts to review, 2" });
+    expect(connect.isConnected).toBe(false);
+    await phone.close();
+  });
+
+  it("explains what starting over deletes before doing it", async () => {
+    Object.assign(device.access, { connection: "needed", held: null });
+    renderFeed();
+    await syncDrafts();
+    fireEvent.click(screen.getByRole("button", { name: "No device has the code" }));
+    const confirmation = screen.getByRole("alertdialog");
+    expect(confirmation.textContent).toContain("Saved evidence is not affected");
+    fireEvent.click(
+      within(confirmation).getByRole("button", { name: "Delete drafts and start over" })
+    );
+    await waitFor(() =>
+      expect(screen.getByText("No drafts to review")).toBeTruthy()
+    );
   });
 
   it("loads the roster again, once, for a student added on another device", async () => {

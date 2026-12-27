@@ -708,6 +708,8 @@ describe("workspace export", () => {
     const { imageData, ...metadata } = photo;
     expect(json).toEqual(JSON.parse(JSON.stringify({
       ...workspaceB,
+      // Names the code that opens drafts, which the export leaves out.
+      draftKeyId: undefined,
       teacherProfile,
       classGroups: [classB, historical].sort((a, b) => a.id.localeCompare(b.id)),
       rosterStudents: [student],

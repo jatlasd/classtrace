@@ -5,6 +5,7 @@ import {
   type UnsyncedDraft,
 } from "@/lib/drafts/device-draft-store";
 import { createDraftContent } from "@/lib/drafts/draft-content";
+import { deriveDraftKey } from "@/lib/drafts/draft-code";
 import type { PhotoDraft } from "@/lib/evidence/normalize-evidence-photo";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
@@ -336,6 +337,48 @@ describe("device draft store", () => {
 
     await clearDeviceDrafts();
     expect(browser.databases.size).toBe(0);
+  });
+
+  it("keeps the draft code for each workspace, and never in readable form", async () => {
+    const code = "7K3M9QXT2B4HWZ0R";
+    const key = await deriveDraftKey(code, "workspace_1");
+    const held = { code, key, isFromAnotherDevice: false };
+    const store = createDeviceDraftStore("workspace_1");
+    expect(await store.loadCode()).toBeNull();
+    expect(await store.saveCode(held, { replace: false })).toEqual(held);
+
+    const reopened = createDeviceDraftStore("workspace_1");
+    expect(await reopened.loadCode()).toEqual(held);
+    expect(await createDeviceDraftStore("workspace_2").loadCode()).toBeNull();
+
+    const stored = browser.rows("keys");
+    expect(JSON.stringify(stored, (_, value) =>
+      ArrayBuffer.isView(value) || value instanceof ArrayBuffer
+        ? Buffer.from(value as ArrayBuffer).toString("latin1")
+        : value
+    )).not.toContain(code);
+
+    await store.close();
+    await clearDeviceDrafts();
+    expect(await createDeviceDraftStore("workspace_1").loadCode()).toBeNull();
+  });
+
+  it("lets the first tab's code win unless the teacher replaces it", async () => {
+    const [first, second] = await Promise.all(
+      ["7K3M9QXT2B4HWZ0R", "7K3M9QXT2B4HWZ0S"].map(async (code) => ({
+        code,
+        key: await deriveDraftKey(code, "workspace_1"),
+        isFromAnotherDevice: false,
+      }))
+    );
+    const store = createDeviceDraftStore("workspace_1");
+    await store.saveCode(first, { replace: false });
+    expect(await store.saveCode(second, { replace: false })).toEqual(first);
+    expect(await store.saveCode(second, { replace: true })).toEqual(second);
+    expect(await store.loadCode()).toEqual(second);
+
+    browser.refuseWrites();
+    expect(await store.saveCode(first, { replace: true })).toBeNull();
   });
 
   it("replaces the photo storage of earlier versions", async () => {

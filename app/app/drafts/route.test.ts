@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   save: vi.fn(),
   discard: vi.fn(),
+  replaceKey: vi.fn(),
   captureOperationalError: vi.fn(),
 }));
 
@@ -16,27 +17,25 @@ vi.mock("@/lib/drafts/evidence-drafts", () => ({
   listDraftsForWorkspace: mocks.list,
   saveDraftForWorkspace: mocks.save,
   discardDraftForWorkspace: mocks.discard,
+  replaceDraftKeyForWorkspace: mocks.replaceKey,
 }));
 vi.mock("@/lib/monitoring/capture-operational-error", () => ({
   captureOperationalError: mocks.captureOperationalError,
 }));
 
 import { CurrentWorkspaceError } from "@/lib/auth/get-current-workspace";
-import { createDraftContent } from "@/lib/drafts/draft-content";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
-import { DELETE, GET, PUT } from "./route";
+import { DELETE, GET, POST, PUT } from "./route";
+
+const SEALED = `v1.${"A".repeat(2_768)}`;
 
 const saveRequest = {
   id: "draft_1",
   revision: 0,
   writeId: "write_1",
+  keyId: "key_1",
   ageMs: 1_200,
-  content: createDraftContent({
-    rawNote: "@Mary explained the first step",
-    capturedAt: Date.UTC(2026, 11, 26, 15),
-    rosterStudentId: "student_mary",
-    photoId: null,
-  }),
+  content: SEALED,
 };
 
 function request(
@@ -94,6 +93,26 @@ describe("/app/drafts", () => {
     });
   });
 
+  it("passes on nothing it was not asked for", async () => {
+    mocks.save.mockResolvedValue({ status: "saved", revision: 1, expiresAt: 9 });
+    await PUT(request("PUT", { ...saveRequest, rosterStudentId: "student_mary" }));
+    expect(mocks.save).toHaveBeenCalledExactlyOnceWith("workspace_a", saveRequest);
+  });
+
+  it("names or replaces the draft code by its label", async () => {
+    mocks.replaceKey.mockResolvedValue({ keyId: "key_1" });
+    const named = await POST(request("POST", { from: null, to: "key_1" }));
+    expect(await named.json()).toEqual({ keyId: "key_1" });
+    expect(mocks.replaceKey).toHaveBeenCalledExactlyOnceWith("workspace_a", {
+      from: null,
+      to: "key_1",
+    });
+    for (const body of [{ to: "key_1" }, { from: null, to: "" }]) {
+      expect((await POST(request("POST", body))).status).toBe(400);
+    }
+    expect(mocks.replaceKey).toHaveBeenCalledOnce();
+  });
+
   it("refuses a page that was opened for another teacher", async () => {
     const response = await PUT(
       request("PUT", saveRequest, { "x-classtrace-workspace": "workspace_b" })
@@ -107,6 +126,7 @@ describe("/app/drafts", () => {
     for (const [handler, method] of [
       [GET, "GET"],
       [PUT, "PUT"],
+      [POST, "POST"],
       [DELETE, "DELETE"],
     ] as const) {
       const body = method === "GET" ? undefined : saveRequest;
@@ -132,7 +152,9 @@ describe("/app/drafts", () => {
     ["a malformed revision", { ...saveRequest, revision: -1 }],
     ["no write ID", { ...saveRequest, writeId: null }],
     ["no age", { ...saveRequest, ageMs: "1" }],
-    ["incomplete content", { ...saveRequest, content: { rawNote: "Hi" } }],
+    ["no key", { ...saveRequest, keyId: undefined }],
+    ["a readable draft", { ...saveRequest, content: { rawNote: "Hi" } }],
+    ["readable text", { ...saveRequest, content: "@Mary solved it" }],
     ["too much data", "a".repeat(INPUT_LIMITS.draftRequestJson + 1)],
   ])("refuses to save %s", async (_, body) => {
     expect((await PUT(request("PUT", body))).status).toBe(400);

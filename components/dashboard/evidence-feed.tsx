@@ -30,6 +30,7 @@ import {
 } from "@/components/dashboard/quick-capture-card";
 import { SavedEvidenceSection } from "@/components/dashboard/saved-evidence-section";
 import { usePageDrafts } from "@/components/dashboard/use-page-drafts";
+import { ConnectBrowser } from "@/components/drafts/connect-browser";
 import { useSavedEvidence } from "@/components/dashboard/use-saved-evidence";
 import { Button } from "@/components/ui/button";
 import { localDateKey } from "@/lib/drafts/draft-content";
@@ -115,7 +116,8 @@ export function EvidenceFeed({
   const [changingStudentIds, setChangingStudentIds] = useState<Set<string>>(
     () => new Set()
   );
-  const { status, drafts, keepsUnsyncedWork } = usePageDrafts(workspaceId);
+  const { status, connection, lockedDrafts, drafts, keepsUnsyncedWork } =
+    usePageDrafts(workspaceId);
   const isInteractive = useIsInteractive();
   const earliestDate = localDateKey(new Date(workspaceCreatedAt).getTime());
   const evidenceTimeZone = isInteractive
@@ -263,7 +265,9 @@ export function EvidenceFeed({
     else if (draft.syncError) sync = `Only on this device. ${draft.syncError}`;
     else if (isWaiting) {
       sync = keepsUnsyncedWork
-        ? "Only on this device for now"
+        ? connection === "needed"
+          ? "Only on this device until you connect it"
+          : "Only on this device for now"
         : "Not saved yet. Keep this page open";
     }
 
@@ -502,24 +506,35 @@ export function EvidenceFeed({
           onCapture={handleCapture}
         />
 
-        <DraftReviewQueue
-          items={drafts.map(describeQueueItem)}
-          status={status}
-          onRetryLoading={() => void getPageDraftStore(workspaceId).refresh()}
-          open={isDraftQueueOpen}
-          onOpenChange={setIsDraftQueueOpen}
-          notification={queueNotice}
-          activeDraftId={activeDraftId}
-          onActiveDraftChange={openDraft}
-          suppressFocusRecovery={suppressQueueFocusRecovery}
-          renderReview={(id) => {
-            // Visited editors stay mounted, so a save that fails after the
-            // teacher moves on can still say so.
-            if (id !== activeDraftId && !visitedDraftIds.has(id)) return null;
-            const draft = drafts.find((candidate) => candidate.id === id);
-            return draft ? renderCaptureCard(draft) : null;
-          }}
-        />
+        {connection === "needed" ? (
+          <div className="mt-6">
+            <ConnectBrowser
+              workspaceId={workspaceId}
+              lockedDrafts={lockedDrafts}
+            />
+          </div>
+        ) : null}
+
+        {connection === "needed" && drafts.length === 0 ? null : (
+          <DraftReviewQueue
+            items={drafts.map(describeQueueItem)}
+            status={status}
+            onRetryLoading={() => void getPageDraftStore(workspaceId).refresh()}
+            open={isDraftQueueOpen}
+            onOpenChange={setIsDraftQueueOpen}
+            notification={queueNotice}
+            activeDraftId={activeDraftId}
+            onActiveDraftChange={openDraft}
+            suppressFocusRecovery={suppressQueueFocusRecovery}
+            renderReview={(id) => {
+              // Visited editors stay mounted, so a save that fails after the
+              // teacher moves on can still say so.
+              if (id !== activeDraftId && !visitedDraftIds.has(id)) return null;
+              const draft = drafts.find((candidate) => candidate.id === id);
+              return draft ? renderCaptureCard(draft) : null;
+            }}
+          />
+        )}
       </section>
 
       <SavedEvidenceSection

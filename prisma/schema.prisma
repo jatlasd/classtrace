@@ -41,6 +41,11 @@ model Workspace {
   evidenceRecords  EvidenceRecord[]
   evidencePhotos   EvidencePhoto[]
   evidenceDrafts   EvidenceDraft[]
+  /// Which code opens this teacher's drafts. The code itself never gets here.
+  draftKeyId       String?
+  draftsByKey      EvidenceDraft[]  @relation("DraftKey")
+
+  @@unique([id, draftKeyId])
 }
 
 model ClassGroup {
@@ -73,7 +78,6 @@ model RosterStudent {
   workspace       Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   classGroup      ClassGroup?      @relation(fields: [workspaceId, classGroupId], references: [workspaceId, id], onDelete: SetNull)
   evidenceRecords EvidenceRecord[]
-  evidenceDrafts  EvidenceDraft[]
 
   @@unique([workspaceId, mentionHandle])
   @@unique([workspaceId, schoolLocalId])
@@ -132,24 +136,26 @@ model EvidencePhoto {
   @@unique([workspaceId, evidenceRecordId])
 }
 
-/// An unapproved draft about one student. `content` holds the original capture
-/// text and the teacher's review work. This is the only table allowed to hold
-/// unapproved text, for at most seven days. Ending a draft erases `content` and
-/// leaves an empty row, so a device that was offline cannot bring it back.
+/// One unapproved draft, sealed on the teacher's device with a key this server
+/// never receives. ClassTrace promises teachers that it cannot read a draft, so
+/// never add a readable column here, including a student. A draft lasts at most
+/// seven days. Ending it erases everything but the row, so a device that was
+/// offline cannot bring it back.
 model EvidenceDraft {
-  id              String
-  workspaceId     String
-  rosterStudentId String?
-  content         Json?
-  revision        Int                   @default(1)
-  writeId         String
-  capturedAt      DateTime
-  expiresAt       DateTime
-  endedAs         EvidenceDraftOutcome?
-  createdAt       DateTime              @default(now())
-  updatedAt       DateTime              @updatedAt
-  workspace       Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  rosterStudent   RosterStudent?        @relation(fields: [workspaceId, rosterStudentId], references: [workspaceId, id], onDelete: Cascade)
+  id          String
+  workspaceId String
+  /// Which draft code opens it. A one-way label, not the code.
+  keyId       String?
+  sealedDraft String?
+  photoId     String?
+  sealedPhoto Bytes?
+  revision    Int                   @default(1)
+  writeId     String
+  capturedAt  DateTime
+  expiresAt   DateTime
+  endedAs     EvidenceDraftOutcome?
+  workspace   Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  draftKey    Workspace?            @relation("DraftKey", fields: [workspaceId, keyId], references: [id, draftKeyId], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([workspaceId, id])
   @@index([expiresAt])

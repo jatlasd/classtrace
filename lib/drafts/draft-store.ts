@@ -5,18 +5,23 @@ import type {
 } from "@/lib/drafts/device-draft-store";
 import {
   createDraftContent,
-  DRAFT_LIFETIME_MS,
   sameDraftContent,
   type DraftContent,
-  type DraftEnding,
-  type DraftListing,
-  type DraftMoved,
   type DraftReviewChanges,
 } from "@/lib/drafts/draft-content";
 import {
-  DraftTransportError,
-  type DraftTransport,
-} from "@/lib/drafts/draft-transport";
+  DRAFT_LIFETIME_MS,
+  type DraftEnding,
+  type DraftMoved,
+  type SealedVersion,
+} from "@/lib/drafts/draft-sync";
+import { DraftTransportError } from "@/lib/drafts/draft-transport";
+import type {
+  ConnectResult,
+  DraftConnection,
+  DraftVault,
+  OpenedListing,
+} from "@/lib/drafts/draft-vault";
 import type { DraftPhotoState } from "@/lib/evidence/capture-validation";
 import type { PhotoDraft } from "@/lib/evidence/normalize-evidence-photo";
 
@@ -45,6 +50,10 @@ export type DraftsSnapshot = {
   /** `unavailable` means the saved list could not be loaded yet. */
   status: "loading" | "ready" | "unavailable";
   drafts: OpenDraft[];
+  /** Whether this browser has the code that opens the teacher's drafts. */
+  connection: DraftConnection;
+  /** Drafts on the account that this browser cannot open. */
+  lockedDrafts: number;
   /** False once this browser has refused to keep unsynced work. */
   keepsUnsyncedWork: boolean;
 };
@@ -60,7 +69,7 @@ export type DraftEvent =
   | { type: "restored"; id: string }
   | { type: "other_account" };
 
-type ApprovalResult = { success: boolean; draft?: DraftMoved };
+type ApprovalResult = { success: boolean; draft?: DraftMoved<SealedVersion> };
 
 type Entry = {
   id: string;
@@ -100,14 +109,17 @@ const CHANGED_ELSEWHERE =
   "This draft was just changed on another device. Review it again before approving.";
 
 /**
- * Keeps one page's drafts in step with the server. Every change shows here at
- * once, is kept in this browser until the server confirms it, and is only ever
- * saved over the version it was based on.
+ * Keeps one page's drafts in step with the teacher's other devices. Every
+ * change shows here at once, is kept in this browser until the server confirms
+ * it, and is only ever saved over the version it was based on. A browser that
+ * does not have the draft code still captures, reviews and approves its own
+ * drafts, and syncs them once it is connected.
  */
 export class DraftStore {
-  readonly #transport: DraftTransport;
+  readonly #openVault: (device: DeviceDraftStore) => DraftVault;
   readonly #openDevice: () => DeviceDraftStore;
   #device: DeviceDraftStore;
+  #vault: DraftVault;
   readonly #entries = new Map<string, Entry>();
   /** Finished here, so an older listing cannot bring them back. */
   readonly #finished = new Set<string>();
@@ -115,6 +127,8 @@ export class DraftStore {
   readonly #eventListeners = new Set<(event: DraftEvent) => void>();
 
   #status: DraftsSnapshot["status"] = "loading";
+  #connection: DraftConnection = "unknown";
+  #lockedDrafts = 0;
   #keepsUnsyncedWork = true;
   #snapshot: DraftsSnapshot | null = null;
   #refreshing: Promise<void> | null = null;
@@ -127,10 +141,14 @@ export class DraftStore {
   #expiryTimer: ReturnType<typeof setTimeout> | undefined;
   #isClosed = false;
 
-  constructor(transport: DraftTransport, openDevice: () => DeviceDraftStore) {
-    this.#transport = transport;
+  constructor(
+    openVault: (device: DeviceDraftStore) => DraftVault,
+    openDevice: () => DeviceDraftStore
+  ) {
+    this.#openVault = openVault;
     this.#openDevice = openDevice;
     this.#device = openDevice();
+    this.#vault = openVault(this.#device);
   }
 
   // Reading
@@ -148,6 +166,8 @@ export class DraftStore {
   getSnapshot = (): DraftsSnapshot => {
     this.#snapshot ??= {
       status: this.#status,
+      connection: this.#connection,
+      lockedDrafts: this.#lockedDrafts,
       keepsUnsyncedWork: this.#keepsUnsyncedWork,
       drafts: [...this.#entries.values()]
         .filter((entry) => !entry.discarding)
@@ -157,10 +177,23 @@ export class DraftStore {
     return this.#snapshot;
   };
 
+  /** The code to type on another device, if this one has the current one. */
+  get code(): string | null {
+    return this.#connection === "connected"
+      ? (this.#vault.held?.code ?? null)
+      : null;
+  }
+
   /** Work that signing out now would lose. */
-  get atRisk(): { drafts: number; photos: number } {
+  get atRisk(): { drafts: number; photos: number; lockedOut: number } {
     const entries = [...this.#entries.values()];
+    // Only a code typed in here is known to exist somewhere else.
+    const mayBeOnlyCode =
+      this.#connection === "connected" && !this.#vault.held?.isFromAnotherDevice;
     return {
+      lockedOut: mayBeOnlyCode
+        ? entries.filter((entry) => !entry.discarding && !isUnsynced(entry)).length
+        : 0,
       drafts: entries.filter((entry) => !entry.endedAs && isUnsynced(entry))
         .length,
       photos: entries.filter(
@@ -278,13 +311,60 @@ export class DraftStore {
           this.#setEnded(entry, result.draft.as);
           return result;
         }
-        this.#receive(entry, result.draft.draft);
+        const theirs = await this.#vault.open(result.draft.draft);
+        if (!theirs) return result;
+        this.#receive(entry, theirs);
       }
       return { success: false, error: CHANGED_ELSEWHERE };
     } finally {
       entry.approving = false;
       if (this.#entries.get(id) === entry) this.#changed(entry, 0);
     }
+  }
+
+  /**
+   * Deletes the drafts that match, such as those about a student who has just
+   * been deleted. The server cannot tell which ones they are.
+   */
+  discardMatching(matches: (content: DraftContent) => boolean): void {
+    for (const entry of [...this.#entries.values()]) {
+      if (!entry.discarding && matches(entry.content)) this.discard(entry.id);
+    }
+  }
+
+  // Connecting this browser
+
+  /** Uses the code from another device, then loads that device's drafts. */
+  async connect(typed: string): Promise<ConnectResult> {
+    const result = await this.#vault.connect(typed);
+    if (result === "connected") await this.#reconnect();
+    return result;
+  }
+
+  /**
+   * Makes a new code when nobody has the old one, which deletes the drafts it
+   * protected. False when this browser could not keep a new code.
+   */
+  async startOver(): Promise<boolean> {
+    const hasStarted = await this.#vault.startOver();
+    if (hasStarted) await this.#reconnect();
+    return hasStarted;
+  }
+
+  async #reconnect(): Promise<void> {
+    this.#noteConnection();
+    this.#publish();
+    // A list that began before the code arrived could not open anything.
+    await this.#refreshing;
+    await this.refresh();
+  }
+
+  /** Where each draft can go depends on the connection, so all are redrawn. */
+  #noteConnection(): void {
+    if (this.#connection === this.#vault.connection) return;
+    this.#connection = this.#vault.connection;
+    for (const entry of this.#entries.values()) this.#touch(entry);
+    this.#snapshot = null;
   }
 
   // Staying in step
@@ -295,6 +375,7 @@ export class DraftStore {
       this.#isClosed = false;
       this.#status = "loading";
       this.#device = this.#openDevice();
+      this.#vault = this.#openVault(this.#device);
     }
     return this.refresh();
   }
@@ -349,15 +430,19 @@ export class DraftStore {
 
   async #refresh(): Promise<void> {
     this.#refreshedAt = Date.now();
+    await this.#vault.loadCode();
+    this.#noteConnection();
+    this.#schedule();
     for (const work of await this.#device.claim()) this.#resume(work);
     if (this.#isClosed) return;
     this.#publish();
 
     const startedAt = ++this.#clock;
-    let listing: DraftListing;
+    let listing: OpenedListing;
     try {
-      listing = await this.#transport.list();
+      listing = await this.#vault.list();
     } catch (error) {
+      this.#noteConnection();
       this.#handleFailure(error);
       for (const entry of this.#entries.values()) {
         if (entry.request) continue;
@@ -373,6 +458,8 @@ export class DraftStore {
     this.#refreshedAt = Date.now();
     this.#handleSuccess();
     this.#status = "ready";
+    this.#lockedDrafts = listing.locked;
+    this.#noteConnection();
     this.#receiveListing(listing, startedAt);
     for (const entry of this.#entries.values()) {
       // Whatever the server refused may be fine now, such as a full list.
@@ -385,7 +472,10 @@ export class DraftStore {
     await this.#device.sweep(listing.ended.map(({ id }) => id));
   }
 
-  #receiveListing({ drafts, ended }: DraftListing, startedAt: number): void {
+  #receiveListing(
+    { drafts, ended, locked }: OpenedListing,
+    startedAt: number
+  ): void {
     const listed = new Set<string>();
     for (const draft of drafts) {
       listed.add(draft.id);
@@ -404,7 +494,13 @@ export class DraftStore {
     for (const entry of [...this.#entries.values()]) {
       const wasConfirmed =
         entry.base.revision > 0 && entry.confirmedAt < startedAt;
-      if (wasConfirmed && !listed.has(entry.id) && !entry.approving) {
+      // With drafts this browser cannot open, one it knows may be among them.
+      if (
+        wasConfirmed &&
+        locked === 0 &&
+        !listed.has(entry.id) &&
+        !entry.approving
+      ) {
         this.#receiveEnding(entry, "expired");
       }
     }
@@ -470,8 +566,12 @@ export class DraftStore {
   }
 
   #canSend(entry: Entry): boolean {
+    const hasCode =
+      this.#connection === "connected" || this.#connection === "unset";
     return (
       !this.#isClosed &&
+      // Deleting names a draft without its content, so it needs no code.
+      (hasCode || entry.discarding) &&
       !entry.request &&
       !entry.approving &&
       !entry.endedAs &&
@@ -491,6 +591,7 @@ export class DraftStore {
       .catch((error: unknown) => this.#handleFailure(error, entry))
       .finally(() => {
         entry.request = null;
+        this.#noteConnection();
         this.#touch(entry);
         this.#publish();
         this.#schedule();
@@ -510,7 +611,7 @@ export class DraftStore {
       this.#store(entry);
     }
     const writeId = entry.lastWrite.id;
-    const result = await this.#transport.save(
+    const result = await this.#vault.save(
       {
         id: entry.id,
         revision: entry.base.revision,
@@ -537,12 +638,15 @@ export class DraftStore {
         return;
       case "rejected":
         entry.syncError = result.error;
+        return;
+      case "needs_code":
+      // It waits here until the teacher connects this browser.
     }
   }
 
   async #sendDiscard(entry: Entry): Promise<void> {
     const { id } = entry;
-    const result = await this.#transport.discard({
+    const result = await this.#vault.discard({
       id,
       revision: entry.base.revision,
     });
@@ -805,7 +909,10 @@ export class DraftStore {
 
   #describe(entry: Entry): OpenDraft {
     const isPending = isUnsynced(entry);
-    const cannotSend = Boolean(entry.syncError) || entry.unanswered;
+    const cannotSend =
+      Boolean(entry.syncError) ||
+      entry.unanswered ||
+      this.#connection === "needed";
     return {
       id: entry.id,
       capturedAt: entry.capturedAt,

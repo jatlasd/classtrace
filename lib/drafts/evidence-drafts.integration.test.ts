@@ -4,19 +4,18 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import {
-  createDraftContent,
   DRAFT_LIFETIME_MS,
-  type DraftContent,
-  type SaveDraftRequest,
-} from "@/lib/drafts/draft-content";
+  type SealedSaveRequest,
+} from "@/lib/drafts/draft-sync";
 import {
   discardDraftForWorkspace,
   listDraftsForWorkspace,
+  replaceDraftKeyForWorkspace,
   saveDraftForWorkspace,
 } from "@/lib/drafts/evidence-drafts";
+import { isSealedDraft, type SealedDraft } from "@/lib/drafts/sealed-form";
 import { saveValidatedEvidenceForWorkspace } from "@/lib/evidence/save-validated-evidence";
-import { Prisma, PrismaClient } from "@/lib/generated/prisma/client";
-import { deleteRosterStudentForWorkspace } from "@/lib/students/delete-roster-student";
+import { PrismaClient, type Prisma } from "@/lib/generated/prisma/client";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
@@ -27,13 +26,14 @@ if (!testDatabaseUrl) {
 
 const database = new PrismaClient({ adapter: new PrismaPg(testDatabaseUrl) });
 const DAY_MS = 86_400_000;
+const KEY = "key_1";
 
-async function createTeacher(name: string) {
+async function createTeacher(name: string, draftKeyId: string | null = KEY) {
   const { workspace } = await database.teacherProfile.create({
     data: {
       clerkUserId: `drafts_${name}`,
       displayName: "Teacher",
-      workspace: { create: {} },
+      workspace: { create: { draftKeyId } },
     },
     select: { workspace: { select: { id: true } } },
   });
@@ -57,25 +57,24 @@ async function createTeacher(name: string) {
   return { workspaceId, createStudent };
 }
 
+/** Shaped like a sealed draft. The server must work without knowing more. */
+function sealed(text = "first version"): SealedDraft {
+  const content = `v1.${Buffer.from(text.padEnd(2_076)).toString("base64url")}`;
+  if (!isSealedDraft(content)) throw new Error("Not the sealed form.");
+  return content;
+}
+
 function draftRequest(
   id: string,
-  content: Partial<DraftContent> = {},
-  request: Partial<SaveDraftRequest> = {}
-): SaveDraftRequest {
+  request: Partial<SealedSaveRequest> = {}
+): SealedSaveRequest {
   return {
     id,
     revision: 0,
     writeId: crypto.randomUUID(),
     ageMs: 0,
-    content: {
-      ...createDraftContent({
-        rawNote: "@Mary explained the first step",
-        capturedAt: Date.now(),
-        rosterStudentId: null,
-        photoId: null,
-      }),
-      ...content,
-    },
+    keyId: KEY,
+    content: sealed(),
     ...request,
   };
 }
@@ -129,33 +128,22 @@ afterAll(async () => {
 });
 
 describe("saving drafts", () => {
-  it("returns the complete draft to another device", async () => {
-    const request = draftRequest(
-      "draft_resumed",
-      {
-        rosterStudentId: mary,
-        evidenceNote: "Explained “both” steps 🙂",
-        reading: { note: "Explained both steps", tags: "#math" },
-        corrections: { topic: "fractions", behavior: "" },
-        evidenceDate: "",
-        photoId: "photo_1",
-      },
-      { ageMs: 2 * DAY_MS }
-    );
+  it("returns the same sealed draft to another device", async () => {
+    const request = draftRequest("draft_resumed", { ageMs: 2 * DAY_MS });
     const saved = await saveDraftForWorkspace(workspaceId, request);
     expect(saved).toMatchObject({ status: "saved", revision: 1 });
 
-    const { drafts } = await listDraftsForWorkspace(workspaceId);
-    expect(drafts).toContainEqual(
-      expect.objectContaining({
-        id: request.id,
-        revision: 1,
-        writeId: request.writeId,
-        content: request.content,
-      })
-    );
+    const { keyId, drafts } = await listDraftsForWorkspace(workspaceId);
+    expect(keyId).toBe(KEY);
     const [draft] = drafts;
-    expect(draft.expiresAt - draft.capturedAt).toBe(DRAFT_LIFETIME_MS);
+    expect(draft).toEqual({
+      id: request.id,
+      revision: 1,
+      writeId: request.writeId,
+      capturedAt: expect.any(Number),
+      expiresAt: draft.capturedAt + DRAFT_LIFETIME_MS,
+      content: request.content,
+    });
     expect(Date.now() - draft.capturedAt).toBeGreaterThanOrEqual(2 * DAY_MS);
   });
 
@@ -163,7 +151,7 @@ describe("saving drafts", () => {
     const id = "draft_raced";
     await saveDraftForWorkspace(workspaceId, draftRequest(id));
     const requests = Array.from({ length: 8 }, (_, index) =>
-      draftRequest(id, { evidenceNote: `Version ${index}` }, { revision: 1 })
+      draftRequest(id, { content: sealed(`Version ${index}`), revision: 1 })
     );
     const results = await Promise.all(
       requests.map((request) => saveDraftForWorkspace(workspaceId, request))
@@ -192,32 +180,16 @@ describe("saving drafts", () => {
     ).toBe(1);
   });
 
-  it("keeps an unknown student as a choice without linking to them", async () => {
-    const outsider = await otherTeacher.createStudent("Jeff");
-    const id = "draft_unknown_student";
-    await expect(
-      saveDraftForWorkspace(
-        workspaceId,
-        draftRequest(id, { rosterStudentId: outsider })
-      )
-    ).resolves.toMatchObject({ status: "saved" });
-
-    expect(await findRow(workspaceId, id)).toMatchObject({
-      rosterStudentId: null,
-      content: { rosterStudentId: outsider },
-    });
-  });
-
   it("limits how many drafts can wait at once", async () => {
     const busy = await createTeacher("busy");
-    const { content } = draftRequest("unused");
     const capturedAt = new Date();
     await database.evidenceDraft.createMany({
       data: Array.from({ length: INPUT_LIMITS.openDraftsPerWorkspace }, (_, i) => ({
         id: `draft_${i}`,
         workspaceId: busy.workspaceId,
         writeId: "write",
-        content,
+        keyId: KEY,
+        sealedDraft: sealed(),
         capturedAt,
         expiresAt: new Date(capturedAt.getTime() + DRAFT_LIFETIME_MS),
       })),
@@ -229,9 +201,88 @@ describe("saving drafts", () => {
     await expect(
       saveDraftForWorkspace(
         busy.workspaceId,
-        draftRequest("draft_0", {}, { revision: 1 })
+        draftRequest("draft_0", { revision: 1 })
       )
     ).resolves.toMatchObject({ status: "saved" });
+  });
+});
+
+describe("the draft code", () => {
+  it("is named by the first device and shared by the rest", async () => {
+    const { workspaceId } = await createTeacher("first_code", null);
+    expect(await listDraftsForWorkspace(workspaceId)).toMatchObject({
+      keyId: null,
+    });
+    const claims = await Promise.all(
+      ["key_phone", "key_laptop", "key_tablet"].map((to) =>
+        replaceDraftKeyForWorkspace(workspaceId, { from: null, to })
+      )
+    );
+    expect(new Set(claims.map(({ keyId }) => keyId)).size).toBe(1);
+    const [{ keyId }] = claims;
+
+    await expect(
+      saveDraftForWorkspace(workspaceId, draftRequest("draft_1", { keyId: "other" }))
+    ).resolves.toEqual({ status: "other_key", keyId });
+    await expect(
+      saveDraftForWorkspace(
+        workspaceId,
+        draftRequest("draft_1", { keyId: keyId! })
+      )
+    ).resolves.toMatchObject({ status: "saved" });
+  });
+
+  it("cannot be changed on an open draft by an edit", async () => {
+    const id = "draft_rekeyed";
+    await saveDraftForWorkspace(workspaceId, draftRequest(id));
+    await expect(
+      saveDraftForWorkspace(
+        workspaceId,
+        draftRequest(id, { revision: 1, keyId: "other" })
+      )
+    ).resolves.toEqual({ status: "other_key", keyId: KEY });
+    expect(await findRow(workspaceId, id)).toMatchObject({
+      revision: 1,
+      keyId: KEY,
+    });
+  });
+
+  it("erases only this teacher's open drafts when it is replaced", async () => {
+    const lost = await createTeacher("lost_code");
+    for (const owner of [lost.workspaceId, otherTeacher.workspaceId]) {
+      await saveDraftForWorkspace(owner, draftRequest("draft_locked"));
+    }
+    await expect(
+      replaceDraftKeyForWorkspace(lost.workspaceId, { from: KEY, to: "key_2" })
+    ).resolves.toEqual({ keyId: "key_2" });
+
+    expect(await findRow(lost.workspaceId, "draft_locked")).toMatchObject({
+      endedAs: "DISCARDED",
+      sealedDraft: null,
+      keyId: null,
+    });
+    expect(
+      await findRow(otherTeacher.workspaceId, "draft_locked")
+    ).toMatchObject({ endedAs: null, keyId: KEY });
+
+    // A second device replacing the same old code is told about the new one.
+    await expect(
+      replaceDraftKeyForWorkspace(lost.workspaceId, { from: KEY, to: "key_3" })
+    ).resolves.toEqual({ keyId: "key_2" });
+  });
+
+  it("never leaves an open draft under an old code when a save races it", async () => {
+    for (let round = 0; round < 10; round += 1) {
+      const { workspaceId } = await createTeacher(`race_${round}`);
+      const [saved] = await Promise.allSettled([
+        saveDraftForWorkspace(workspaceId, draftRequest("draft_raced")),
+        replaceDraftKeyForWorkspace(workspaceId, { from: KEY, to: "key_2" }),
+      ]);
+      expect(saved.status).toBe("fulfilled");
+      const { keyId, drafts } = await listDraftsForWorkspace(workspaceId);
+      const row = await findRow(workspaceId, "draft_raced");
+      expect(drafts.length === 0 || row?.keyId === keyId).toBe(true);
+    }
   });
 });
 
@@ -245,7 +296,7 @@ describe("workspace isolation", () => {
     const listing = await listDraftsForWorkspace(stranger);
     expect(JSON.stringify(listing)).not.toContain(id);
     await expect(
-      saveDraftForWorkspace(stranger, draftRequest(id, {}, { revision: 1 }))
+      saveDraftForWorkspace(stranger, draftRequest(id, { revision: 1 }))
     ).resolves.toEqual({ status: "ended", as: "expired" });
     await expect(
       discardDraftForWorkspace(stranger, { id, revision: 1 })
@@ -262,22 +313,19 @@ describe("workspace isolation", () => {
 describe("ending drafts", () => {
   it("erases a deleted draft and refuses to bring it back", async () => {
     const id = "draft_deleted";
-    await saveDraftForWorkspace(
-      workspaceId,
-      draftRequest(id, { rosterStudentId: mary })
-    );
+    await saveDraftForWorkspace(workspaceId, draftRequest(id));
     await expect(
       discardDraftForWorkspace(workspaceId, { id, revision: 1 })
     ).resolves.toEqual({ status: "ended", as: "discarded" });
 
     expect(await findRow(workspaceId, id)).toMatchObject({
-      content: null,
-      rosterStudentId: null,
+      sealedDraft: null,
+      keyId: null,
       endedAs: "DISCARDED",
     });
     for (const revision of [0, 1, 2]) {
       await expect(
-        saveDraftForWorkspace(workspaceId, draftRequest(id, {}, { revision }))
+        saveDraftForWorkspace(workspaceId, draftRequest(id, { revision }))
       ).resolves.toEqual({ status: "ended", as: "discarded" });
     }
     expect((await listDraftsForWorkspace(workspaceId)).ended).toContainEqual({
@@ -299,76 +347,13 @@ describe("ending drafts", () => {
     await saveDraftForWorkspace(workspaceId, draftRequest(id));
     await saveDraftForWorkspace(
       workspaceId,
-      draftRequest(id, { evidenceNote: "Newer." }, { revision: 1 })
+      draftRequest(id, { content: sealed("newer"), revision: 1 })
     );
     await expect(
       discardDraftForWorkspace(workspaceId, { id, revision: 1 })
     ).resolves.toMatchObject({
       status: "changed",
-      draft: { revision: 2, content: { evidenceNote: "Newer." } },
-    });
-  });
-
-  it("deletes a student's drafts with the student", async () => {
-    const jeff = await teacher.createStudent("Jeff");
-    await saveDraftForWorkspace(
-      workspaceId,
-      draftRequest("draft_jeff", { rosterStudentId: jeff })
-    );
-    await saveDraftForWorkspace(
-      workspaceId,
-      draftRequest("draft_mary", { rosterStudentId: mary })
-    );
-    await expect(
-      deleteRosterStudentForWorkspace({
-        workspaceId,
-        input: { studentId: jeff },
-      })
-    ).resolves.toMatchObject({ success: true });
-
-    expect(await findRow(workspaceId, "draft_jeff")).toMatchObject({
-      endedAs: "DISCARDED",
-      content: null,
-    });
-    expect(await findRow(workspaceId, "draft_mary")).toMatchObject({
-      endedAs: null,
-      rosterStudentId: mary,
-    });
-  });
-
-  it("also deletes drafts that belong to the student only by name", async () => {
-    const other = await createTeacher("names");
-    const owen = await teacher.createStudent("Owen");
-    const { mentionHandle } = await database.rosterStudent.findUniqueOrThrow({
-      where: { id: owen },
-    });
-    const named = { rawNote: `@${mentionHandle} read aloud` };
-    await saveDraftForWorkspace(workspaceId, draftRequest("draft_named", named));
-    await saveDraftForWorkspace(
-      workspaceId,
-      draftRequest("draft_two_names", {
-        rawNote: `@${mentionHandle} helped @Tessa`,
-      })
-    );
-    await saveDraftForWorkspace(
-      other.workspaceId,
-      draftRequest("draft_named", named)
-    );
-
-    await deleteRosterStudentForWorkspace({
-      workspaceId,
-      input: { studentId: owen },
-    });
-
-    expect(await findRow(workspaceId, "draft_named")).toMatchObject({
-      endedAs: "DISCARDED",
-      content: null,
-    });
-    expect(await findRow(workspaceId, "draft_two_names")).toMatchObject({
-      endedAs: null,
-    });
-    expect(await findRow(other.workspaceId, "draft_named")).toMatchObject({
-      endedAs: null,
+      draft: { revision: 2, content: sealed("newer") },
     });
   });
 });
@@ -376,10 +361,7 @@ describe("ending drafts", () => {
 describe("approving drafts", () => {
   it("saves the evidence and ends the draft together", async () => {
     const id = "draft_approved";
-    await saveDraftForWorkspace(
-      workspaceId,
-      draftRequest(id, { rosterStudentId: mary })
-    );
+    await saveDraftForWorkspace(workspaceId, draftRequest(id));
     const approval = {
       sourceDraftId: id,
       draftRevision: 1,
@@ -390,8 +372,8 @@ describe("approving drafts", () => {
     expect(await approve(workspaceId, approval)).toEqual(first);
     expect(await findRow(workspaceId, id)).toMatchObject({
       endedAs: "APPROVED",
-      content: null,
-      rosterStudentId: null,
+      sealedDraft: null,
+      keyId: null,
     });
   });
 
@@ -400,7 +382,7 @@ describe("approving drafts", () => {
     await saveDraftForWorkspace(workspaceId, draftRequest(id));
     await saveDraftForWorkspace(
       workspaceId,
-      draftRequest(id, { evidenceNote: "Changed." }, { revision: 1 })
+      draftRequest(id, { content: sealed("changed"), revision: 1 })
     );
     await expect(
       approve(workspaceId, {
@@ -421,10 +403,7 @@ describe("approving drafts", () => {
   it("leaves the draft open when the evidence cannot be saved", async () => {
     const id = "draft_archived_student";
     const jeremy = await teacher.createStudent("Jeremy");
-    await saveDraftForWorkspace(
-      workspaceId,
-      draftRequest(id, { rosterStudentId: jeremy })
-    );
+    await saveDraftForWorkspace(workspaceId, draftRequest(id));
     await database.rosterStudent.update({
       where: { id: jeremy },
       data: { archivedAt: new Date() },
@@ -470,7 +449,7 @@ describe("approving drafts", () => {
       const [saved, approved] = await Promise.all([
         saveDraftForWorkspace(
           workspaceId,
-          draftRequest(id, { evidenceNote: "Edited." }, { revision: 1 })
+          draftRequest(id, { content: sealed("edited"), revision: 1 })
         ),
         approve(workspaceId, {
           sourceDraftId: id,
@@ -498,7 +477,7 @@ describe("expiring drafts", () => {
     await expect(
       saveDraftForWorkspace(
         workspaceId,
-        draftRequest(id, {}, { revision: 1 }),
+        draftRequest(id, { revision: 1 }),
         now
       )
     ).resolves.toEqual(expired);
@@ -516,12 +495,12 @@ describe("expiring drafts", () => {
     const id = "draft_edited";
     await saveDraftForWorkspace(
       workspaceId,
-      draftRequest(id, {}, { ageMs: 6 * DAY_MS })
+      draftRequest(id, { ageMs: 6 * DAY_MS })
     );
     const created = await findRow(workspaceId, id);
     const saved = await saveDraftForWorkspace(
       workspaceId,
-      draftRequest(id, { evidenceNote: "Edited." }, { revision: 1 })
+      draftRequest(id, { content: sealed("edited"), revision: 1 })
     );
     expect(saved).toMatchObject({ expiresAt: created?.expiresAt.getTime() });
   });
@@ -530,7 +509,7 @@ describe("expiring drafts", () => {
     "does not accept a capture that is already too old",
     async (ageMs) => {
       await expect(
-        saveDraftForWorkspace(workspaceId, draftRequest("draft_old", {}, { ageMs }))
+        saveDraftForWorkspace(workspaceId, draftRequest("draft_old", { ageMs }))
       ).resolves.toEqual({ status: "ended", as: "expired" });
     }
   );
@@ -541,31 +520,42 @@ describe("database rules", () => {
   const row = {
     id: "draft_rules",
     writeId: "write",
-    content: {},
+    keyId: KEY,
+    sealedDraft: sealed(),
     capturedAt,
     expiresAt: new Date(capturedAt.getTime() + DRAFT_LIFETIME_MS),
   };
+  const photoBytes = (first: number) => new Uint8Array([first, 2, 3]);
+  const insert = (change: Partial<Prisma.EvidenceDraftUncheckedCreateInput>) =>
+    database.evidenceDraft.create({ data: { ...row, workspaceId, ...change } });
 
   it.each([
     ["a longer life", { expiresAt: new Date(capturedAt.getTime() + 8 * DAY_MS) }],
-    ["an open draft without content", { content: Prisma.DbNull }],
+    ["an open draft without content", { sealedDraft: null }],
+    ["an open draft without a key", { keyId: null }],
+    ["a readable note", { sealedDraft: "@Mary solved it" }],
+    ["a readable draft", { sealedDraft: JSON.stringify({ rawNote: "Mary" }) }],
+    ["a readable photo", { photoId: "photo_1", sealedPhoto: photoBytes(0xff) }],
+    ["a photo without its name", { sealedPhoto: photoBytes(1) }],
     ["an ended draft with content", { endedAs: "APPROVED" as const }],
+    [
+      "an ended draft with a photo",
+      {
+        endedAs: "APPROVED" as const,
+        keyId: null,
+        sealedDraft: null,
+        photoId: "photo_1",
+        sealedPhoto: photoBytes(1),
+      },
+    ],
   ])("refuse %s", async (_label, change) => {
-    await expect(
-      database.evidenceDraft.create({ data: { ...row, workspaceId, ...change } })
-    ).rejects.toThrow();
+    await expect(insert(change)).rejects.toThrow(/check constraint|23514/i);
   });
 
-  it("refuse a student from another workspace", async () => {
+  it("accept a sealed draft and photo", async () => {
     await expect(
-      database.evidenceDraft.create({
-        data: {
-          ...row,
-          workspaceId: otherTeacher.workspaceId,
-          rosterStudentId: mary,
-        },
-      })
-    ).rejects.toMatchObject({ code: "P2003" });
+      insert({ photoId: "photo_1", sealedPhoto: photoBytes(1) })
+    ).resolves.toMatchObject({ id: "draft_rules" });
   });
 
   it("delete drafts with their workspace", async () => {

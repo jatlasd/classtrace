@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DRAFT_LIFETIME_MS } from "./draft-content";
 import { DraftStore, type DraftEvent } from "./draft-store";
+import { DRAFT_LIFETIME_MS } from "./draft-sync";
 import { createBrowserStorage, createDraftServer } from "./draft-sync-test-helper";
 import { DraftTransportError } from "./draft-transport";
 import type { PhotoDraft } from "@/lib/evidence/normalize-evidence-photo";
@@ -11,11 +11,12 @@ const photo = { byteSize: 3, width: 4, height: 3 } as PhotoDraft;
 async function openDevice(
   server: ReturnType<typeof createDraftServer>,
   storage = createBrowserStorage(),
-  { online = true } = {}
+  { online = true, isConnected = true } = {}
 ) {
-  const { transport, network, approve } = server.connect();
+  const { openVault, access, network, approve } = server.connect();
   network.online = online;
-  const store = new DraftStore(transport, storage.openPage);
+  if (!isConnected) Object.assign(access, { connection: "needed", held: null });
+  const store = new DraftStore(openVault, storage.openPage);
   const events: DraftEvent[] = [];
   store.onEvent((event) => events.push(event));
   const refreshed = store.refresh();
@@ -25,6 +26,7 @@ async function openDevice(
     store,
     storage,
     network,
+    access,
     events,
     approve,
     drafts: () => store.getSnapshot().drafts,
@@ -206,6 +208,91 @@ describe("changing a draft on two devices at once", () => {
   });
 });
 
+describe("a browser without the draft code", () => {
+  async function phoneAndUnconnectedLaptop() {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    const id = captureOn(phone);
+    await settle();
+    const laptop = await openDevice(server, undefined, { isConnected: false });
+    return { server, phone, laptop, id };
+  }
+
+  it("says how many drafts are waiting without showing any", async () => {
+    const { laptop } = await phoneAndUnconnectedLaptop();
+    expect(laptop.store.getSnapshot()).toMatchObject({
+      status: "ready",
+      connection: "needed",
+      lockedDrafts: 1,
+      drafts: [],
+    });
+    expect(laptop.store.code).toBeNull();
+  });
+
+  it("still captures, reviews and approves its own drafts", async () => {
+    const { server, laptop } = await phoneAndUnconnectedLaptop();
+    const id = captureOn(laptop, "@Jeff read aloud");
+    laptop.store.change(id, { evidenceNote: "Read a page aloud." });
+    await settle(60_000);
+    expect(laptop.draft(id).sync).toBe("waiting");
+    expect(server.rows.has(id)).toBe(false);
+
+    await expect(approveOn(laptop, id)).resolves.toEqual({ success: true });
+    expect(server.state(id)).toEqual({ status: "ended", as: "approved" });
+  });
+
+  it("keeps its own drafts through a reload", async () => {
+    const { server, laptop } = await phoneAndUnconnectedLaptop();
+    const id = captureOn(laptop, "@Jeff read aloud");
+    await settle();
+    const reopened = await openDevice(server, laptop.storage, {
+      isConnected: false,
+    });
+    expect(reopened.drafts()).toMatchObject([{ id, sync: "waiting" }]);
+  });
+
+  it("opens waiting drafts and sends its own once connected", async () => {
+    const { phone, laptop, id } = await phoneAndUnconnectedLaptop();
+    const ownId = captureOn(laptop, "@Jeff read aloud");
+    await expect(laptop.store.connect("nonsense")).resolves.toBe("wrong");
+    expect(laptop.store.getSnapshot().connection).toBe("needed");
+
+    const connecting = laptop.store.connect(phone.store.code!);
+    await settle();
+    await expect(connecting).resolves.toBe("connected");
+    expect(laptop.store.getSnapshot()).toMatchObject({
+      connection: "connected",
+      lockedDrafts: 0,
+    });
+    expect(laptop.drafts().map((draft) => draft.id).sort()).toEqual(
+      [id, ownId].sort()
+    );
+    await phone.refresh();
+    expect(phone.draft(ownId).content.rawNote).toBe("@Jeff read aloud");
+  });
+
+  it("starts over without touching its own drafts", async () => {
+    const { phone, laptop } = await phoneAndUnconnectedLaptop();
+    const ownId = captureOn(laptop, "@Jeff read aloud");
+    const starting = laptop.store.startOver();
+    await settle();
+    await expect(starting).resolves.toBe(true);
+    expect(laptop.drafts()).toMatchObject([{ id: ownId, sync: "saved" }]);
+
+    phone.access.connection = "needed";
+    await phone.refresh();
+    expect(phone.drafts()).toEqual([]);
+  });
+
+  it("does not take a draft it can no longer open for an expired one", async () => {
+    const { phone, id } = await phoneAndUnconnectedLaptop();
+    phone.access.connection = "needed";
+    await phone.refresh();
+    expect(phone.drafts()).toMatchObject([{ id }]);
+    expect(phone.events).toEqual([]);
+  });
+});
+
 describe("losing the connection", () => {
   it("keeps an offline capture through a reload and sends it later", async () => {
     const server = createDraftServer();
@@ -282,9 +369,10 @@ describe("losing the connection", () => {
     const phone = await openDevice(server);
     const save = vi.fn().mockRejectedValue(new DraftTransportError("unreachable"));
     const store = new DraftStore(
-      { ...server.connect().transport, save },
+      () => ({ ...server.connect().vault, save }),
       phone.storage.openPage
     );
+    void store.start();
     store.capture({ rawNote: "@Mary read aloud", rosterStudentId: null });
     await settle(10 * 60_000);
     expect(save.mock.calls.length).toBeLessThan(18);
@@ -308,9 +396,11 @@ describe("losing the connection", () => {
       .fn()
       .mockResolvedValue({ status: "rejected", error: "Too many drafts." });
     const store = new DraftStore(
-      { ...server.connect().transport, save },
+      () => ({ ...server.connect().vault, save }),
       createBrowserStorage().openPage
     );
+    void store.start();
+    await settle();
     const id = store.capture({ rawNote: "@Mary read", rosterStudentId: null });
     await settle(60_000);
     expect(save).toHaveBeenCalledOnce();
@@ -544,11 +634,40 @@ describe("photos", () => {
     phone.store.attachPhoto(id, photo);
     await settle();
     expect(phone.draft(id).photoAtRisk).toBe(true);
-    expect(phone.store.atRisk).toEqual({ drafts: 0, photos: 1 });
+    expect(phone.store.atRisk).toMatchObject({ drafts: 0, photos: 1 });
+  });
+});
+
+describe("deleting a student", () => {
+  it("deletes the drafts that match, on every device", async () => {
+    const { phone, laptop, id } = await phoneAndLaptop();
+    const otherId = phone.store.capture({
+      rawNote: "@Jeff read aloud",
+      rosterStudentId: "student_jeff",
+    });
+    await settle();
+    await laptop.refresh();
+
+    laptop.store.discardMatching(
+      ({ rosterStudentId }) => rosterStudentId === "student_mary"
+    );
+    expect(laptop.drafts().map((draft) => draft.id)).toEqual([otherId]);
+    await settle();
+    await phone.refresh();
+    expect(() => phone.draft(id)).toThrow();
+    expect(phone.drafts()).toHaveLength(1);
   });
 });
 
 describe("leaving", () => {
+  it("counts the drafts nobody could open if this is the only code", async () => {
+    const { phone, laptop } = await phoneAndLaptop();
+    expect(phone.store.atRisk.lockedOut).toBe(1);
+    // A code that was typed in exists on the device it came from.
+    laptop.access.held = { ...laptop.access.held!, isFromAnotherDevice: true };
+    expect(laptop.store.atRisk.lockedOut).toBe(0);
+  });
+
   it("sends waiting work before signing out", async () => {
     const { server, laptop, id } = await phoneAndLaptop();
     laptop.store.change(id, { evidenceNote: "Typed just before leaving." });
@@ -575,7 +694,7 @@ describe("leaving", () => {
     const server = createDraftServer();
     const list = vi.fn().mockRejectedValue(new DraftTransportError("other_account"));
     const store = new DraftStore(
-      { ...server.connect().transport, list },
+      () => ({ ...server.connect().vault, list }),
       createBrowserStorage().openPage
     );
     const events: DraftEvent[] = [];

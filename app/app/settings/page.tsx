@@ -1,8 +1,10 @@
 import { ArrowRight, Download } from "lucide-react";
 import Link from "next/link";
+import { DraftCodeSettings } from "@/components/settings/draft-code-settings";
 import { HelpFeedbackForm } from "@/components/settings/help-feedback-form";
 import { SettingsSignOutAction } from "@/components/settings/settings-sign-out-action";
 import { Button } from "@/components/ui/button";
+import { getCurrentAppWorkspace } from "@/lib/auth/get-current-workspace";
 import { normalizeErrorReference } from "@/lib/errors/error-reference";
 import { routes } from "@/lib/routes";
 import { getSettingsPageData } from "@/lib/settings/settings-page-data";
@@ -17,7 +19,11 @@ type SettingsPageProps = {
 };
 
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
-  const [settings, query] = await Promise.all([getSettingsPageData(), searchParams]);
+  const [workspace, settings, query] = await Promise.all([
+    getCurrentAppWorkspace(),
+    getSettingsPageData(),
+    searchParams,
+  ]);
   const initialErrorReference = normalizeErrorReference(query.errorReference);
 
   return (
@@ -34,6 +40,9 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         </a>
         <a className="focus-ring inline-flex min-h-11 items-center" href="#account">
           Account
+        </a>
+        <a className="focus-ring inline-flex min-h-11 items-center" href="#draft-code">
+          Draft code
         </a>
         <a className="focus-ring inline-flex min-h-11 items-center" href="#export">
           Export
@@ -83,11 +92,25 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
               ))}
             </dl>
             <p className="my-3 text-sm leading-relaxed text-fg-2">
-              Your account provider manages sign-in. Signing out removes draft
-              photos and unsaved changes from this device. Drafts saved to your
-              account stay for you to finish.
+              Your account provider manages sign-in. Signing out removes your
+              draft code, draft photos and unsaved changes from this device.
+              Drafts saved to your account stay for you to finish.
             </p>
             <SettingsSignOutAction />
+          </section>
+
+          <section
+            id="draft-code"
+            aria-labelledby="draft-code-heading"
+            className="scroll-mt-20"
+          >
+            <h2
+              id="draft-code-heading"
+              className="border-b-2 border-fg pb-3 font-display text-2xl font-semibold"
+            >
+              Draft code
+            </h2>
+            <DraftCodeSettings workspaceId={workspace.workspaceId} />
           </section>
 
           <section id="export" aria-labelledby="export-heading" className="scroll-mt-20">

@@ -1,4 +1,5 @@
 import { parseDraftContent, type DraftContent } from "@/lib/drafts/draft-content";
+import type { HeldDraftCode } from "@/lib/drafts/draft-vault";
 import type {
   DraftPhotoType,
   PhotoDraft,
@@ -25,6 +26,16 @@ export type UnsyncedDraft = {
 };
 
 export type DeviceDraftStore = {
+  /** The draft code this browser was given or made, until sign-out. */
+  loadCode(): Promise<HeldDraftCode | null>;
+  /**
+   * Resolves to the code this browser now keeps, or null if it kept none.
+   * Without `replace`, a code that another tab stored first wins.
+   */
+  saveCode(
+    held: HeldDraftCode,
+    options: { replace: boolean }
+  ): Promise<HeldDraftCode | null>;
   /** Work left by pages that have closed, newest first. This page now holds it. */
   claim(): Promise<UnsyncedDraft[]>;
   /** Each resolves to whether this browser actually kept the change. */
@@ -60,6 +71,13 @@ const PAGE_LOCK_PREFIX = "classtrace-drafts:page:";
 const CLAIM_LOCK = "classtrace-drafts:claim";
 
 type Sealed = { iv: Uint8Array; ciphertext: ArrayBuffer };
+
+type StoredCode = Sealed & {
+  key: string;
+  keyId: string;
+  cryptoKey: CryptoKey;
+  isFromAnotherDevice: boolean;
+};
 
 type StoredDraft = Sealed & {
   key: string;
@@ -225,6 +243,18 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
     return `${workspaceId}/${draftId}/${photoId}`;
   }
 
+  const codeKey = `${workspaceId}/draft-code`;
+
+  async function openCode(stored: StoredCode): Promise<HeldDraftCode | null> {
+    const cryptoKey = await deviceKey(workspaceId, false);
+    if (!cryptoKey) return null;
+    return {
+      code: decoder.decode(await unseal(cryptoKey, stored)),
+      key: { id: stored.keyId, cryptoKey: stored.cryptoKey },
+      isFromAnotherDevice: stored.isFromAnotherDevice,
+    };
+  }
+
   /** Held until the page closes, which is how other pages know it is open. */
   function lockPage(): Promise<void> {
     if (isPageLocked || !navigator.locks) return Promise.resolve();
@@ -338,6 +368,40 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
   }
 
   return {
+    async loadCode() {
+      try {
+        const stored = await withStore(KEYS, "readonly", (store) =>
+          result<StoredCode | undefined>(store.get(codeKey))
+        );
+        return stored ? await openCode(stored) : null;
+      } catch {
+        return null;
+      }
+    },
+
+    async saveCode({ code, key, isFromAnotherDevice }, { replace }) {
+      try {
+        const cryptoKey = await deviceKey(workspaceId, true);
+        if (!cryptoKey || isClosed) return null;
+        const record: StoredCode = {
+          ...(await seal(cryptoKey, codeKey, encoder.encode(code))),
+          key: codeKey,
+          keyId: key.id,
+          cryptoKey: key.cryptoKey,
+          isFromAnotherDevice,
+        };
+        const kept = await withStore(KEYS, "readwrite", async (store) => {
+          const first = await result<StoredCode | undefined>(store.get(codeKey));
+          if (first && !replace) return first;
+          await result(store.put(record));
+          return record;
+        });
+        return await openCode(kept);
+      } catch {
+        return null;
+      }
+    },
+
     async claim() {
       try {
         await lockPage();

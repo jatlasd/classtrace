@@ -1,10 +1,10 @@
+import "client-only";
+
+import { isDraftIdentifier } from "@/lib/drafts/draft-sync";
 import { dateKeyAtOffset, isDateKey } from "@/lib/evidence/date-key";
 import { buildEvidenceNotePrefill } from "@/lib/note-processing/build-evidence-note-prefill";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 import { isObject } from "@/lib/validation/is-object";
-
-/** Counted from the capture. Editing a draft never extends it. */
-export const DRAFT_LIFETIME_MS = 7 * 24 * 60 * 60_000;
 
 /** Filing is held as the text a teacher would type to correct it. */
 export const FILING_KEYS = [
@@ -23,7 +23,8 @@ export type FilingValues = Record<FilingKey, string>;
 export type FilingSource = { note: string; tags: string };
 
 /**
- * Everything needed to resume one student's draft on another device. Filing
+ * Everything needed to resume one student's draft on another device. It exists
+ * only on devices: `sealed-draft.ts` encrypts it before it leaves one. Filing
  * that ClassTrace reads from the note is recomputed, so only the teacher's own
  * corrections are held here.
  */
@@ -49,58 +50,6 @@ export type DraftContent = {
 export type DraftReviewChanges = Partial<
   Omit<DraftContent, "rawNote" | "capturedOn" | "versionOf">
 >;
-
-/** One saved state of an open draft, as every device sees it. */
-export type DraftVersion = {
-  id: string;
-  revision: number;
-  /** Chosen by the device that saved it, so that device can recognize its own save. */
-  writeId: string;
-  capturedAt: number;
-  expiresAt: number;
-  content: DraftContent;
-};
-
-/** Why a draft is no longer open. */
-export type DraftEnding = "approved" | "discarded" | "expired";
-
-export type DraftListing = {
-  drafts: DraftVersion[];
-  ended: { id: string; as: DraftEnding }[];
-};
-
-/** The draft is not in the state the device last saw. */
-export type DraftMoved =
-  | { status: "changed"; draft: DraftVersion }
-  | { status: "ended"; as: DraftEnding };
-
-/** `revision` is the one the device last saw, or 0 for a draft it never confirmed. */
-export type SaveDraftRequest = {
-  id: string;
-  revision: number;
-  writeId: string;
-  /** How long ago the capture was made, so a wrong device clock does not matter. */
-  ageMs: number;
-  content: DraftContent;
-};
-
-export type SaveDraftResult =
-  | { status: "saved"; revision: number; expiresAt: number }
-  | { status: "rejected"; error: string }
-  | DraftMoved;
-
-export type DiscardDraftRequest = Pick<SaveDraftRequest, "id" | "revision">;
-
-const IDENTIFIER = /^[A-Za-z0-9_-]{1,128}$/;
-
-export function isDraftIdentifier(value: unknown): value is string {
-  return typeof value === "string" && IDENTIFIER.test(value);
-}
-
-/** Zero means the server has not confirmed the draft yet. */
-export function isDraftRevision(value: unknown): value is number {
-  return Number.isInteger(value) && Number(value) >= 0 && Number(value) < 2 ** 31;
-}
 
 export function localDateKey(timestamp = Date.now()): string {
   const date = new Date(timestamp);
@@ -150,7 +99,7 @@ export function sameDraftContent(left: DraftContent, right: DraftContent): boole
   );
 }
 
-/** PostgreSQL cannot store a null character or half of a surrogate pair. */
+/** Approved text cannot hold a null character or half of a surrogate pair. */
 function storableText(value: unknown, maxLength: number): string | null {
   if (typeof value !== "string" || value.length > maxLength) return null;
   return value.replaceAll("\u0000", "").toWellFormed();

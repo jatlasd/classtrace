@@ -1,0 +1,194 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createDraftContent } from "@/lib/drafts/draft-content";
+import { createDraftTransport } from "@/lib/drafts/draft-transport";
+import {
+  createCodeStorage,
+  createWireServer,
+} from "@/lib/drafts/draft-wire-test-helper";
+import { SealingDraftVault } from "@/lib/drafts/draft-vault";
+
+const content = createDraftContent({
+  rawNote: "@Mary solved fractions #math",
+  capturedAt: new Date(2026, 11, 26, 9).getTime(),
+  rosterStudentId: "student_mary",
+  photoId: null,
+});
+
+let server: ReturnType<typeof createWireServer>;
+
+beforeEach(() => {
+  server = createWireServer();
+  vi.stubGlobal("fetch", server.fetch);
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+function openBrowser(storage = createCodeStorage()) {
+  return new SealingDraftVault(
+    "workspace_1",
+    createDraftTransport("workspace_1"),
+    storage.device
+  );
+}
+
+function save(vault: SealingDraftVault, id = "draft_1", revision = 0) {
+  return vault.save({ id, revision, writeId: crypto.randomUUID(), ageMs: 0, content });
+}
+
+/** A phone that has saved one draft. */
+async function phoneWithDraft() {
+  const storage = createCodeStorage();
+  const phone = openBrowser(storage);
+  await phone.list();
+  expect(await save(phone)).toMatchObject({ status: "saved", revision: 1 });
+  return { phone, storage, code: phone.held!.code };
+}
+
+describe("the first device", () => {
+  it("makes a code only when it has something to save", async () => {
+    const phone = openBrowser();
+    expect(phone.connection).toBe("unknown");
+    await phone.list();
+    expect(phone.connection).toBe("unset");
+    expect(server.state.keyId).toBeNull();
+
+    await save(phone);
+    expect(phone.connection).toBe("connected");
+    expect(server.state.keyId).toBe(phone.held?.key.id);
+    expect(phone.held?.isFromAnotherDevice).toBe(false);
+  });
+
+  it("uses one code for captures saved at the same moment, in any tab", async () => {
+    const storage = createCodeStorage();
+    const [tab, otherTab] = [openBrowser(storage), openBrowser(storage)];
+    await Promise.all([tab.list(), otherTab.list()]);
+    const results = await Promise.all([
+      save(tab, "draft_1"),
+      save(tab, "draft_2"),
+      save(otherTab, "draft_3"),
+    ]);
+    expect(results.map(({ status }) => status)).toEqual(["saved", "saved", "saved"]);
+    expect((await openBrowser(storage).list()).drafts).toHaveLength(3);
+  });
+
+  it("does not lock drafts with a code it cannot keep", async () => {
+    const storage = createCodeStorage();
+    storage.settings.works = false;
+    const phone = openBrowser(storage);
+    await phone.list();
+    expect(await save(phone)).toMatchObject({ status: "rejected" });
+    expect(server.state.keyId).toBeNull();
+    expect(server.rows.size).toBe(0);
+  });
+
+  it("can save before the list arrives once it has a code", async () => {
+    const { storage } = await phoneWithDraft();
+    const reopened = openBrowser(storage);
+    await reopened.loadCode();
+    expect(reopened.connection).toBe("connected");
+    expect(await save(reopened, "draft_2")).toMatchObject({ status: "saved" });
+  });
+});
+
+describe("another device", () => {
+  it("opens the drafts after the code is typed once", async () => {
+    const { code } = await phoneWithDraft();
+    const storage = createCodeStorage();
+    const laptop = openBrowser(storage);
+    expect(await laptop.list()).toMatchObject({ drafts: [], locked: 1 });
+    expect(laptop.connection).toBe("needed");
+    expect(await save(laptop, "draft_2")).toEqual({ status: "needs_code" });
+
+    expect(await laptop.connect("7K3M")).toBe("incomplete");
+    expect(await laptop.connect("0000-0000-0000-0000")).toBe("wrong");
+    expect(laptop.held).toBeNull();
+    expect(await laptop.connect(code.toLowerCase())).toBe("connected");
+
+    const reopened = openBrowser(storage);
+    const { drafts, locked } = await reopened.list();
+    expect(drafts).toMatchObject([{ id: "draft_1", content }]);
+    expect(locked).toBe(0);
+    expect(reopened.held?.isFromAnotherDevice).toBe(true);
+  });
+
+  it("is connected by any of its tabs", async () => {
+    const { code } = await phoneWithDraft();
+    const storage = createCodeStorage();
+    const [tab, otherTab] = [openBrowser(storage), openBrowser(storage)];
+    await Promise.all([tab.list(), otherTab.list()]);
+    await tab.connect(code);
+    expect((await otherTab.list()).drafts).toHaveLength(1);
+  });
+
+  it("receives the current version when its own is out of date", async () => {
+    const { phone, code } = await phoneWithDraft();
+    const laptop = openBrowser();
+    await laptop.list();
+    await laptop.connect(code);
+    await save(phone, "draft_1", 1);
+    expect(await save(laptop, "draft_1", 1)).toMatchObject({
+      status: "changed",
+      draft: { revision: 2, content },
+    });
+    expect(await laptop.discard({ id: "draft_1", revision: 1 })).toMatchObject({
+      status: "changed",
+      draft: { content },
+    });
+  });
+});
+
+describe("losing the code", () => {
+  it("starts over with a new code and erases what the old one protected", async () => {
+    const { phone } = await phoneWithDraft();
+    const oldKeyId = server.state.keyId;
+    const laptop = openBrowser();
+    await laptop.list();
+    expect(await laptop.startOver()).toBe(true);
+
+    expect(server.state.keyId).toBe(laptop.held?.key.id);
+    expect(server.state.keyId).not.toBe(oldKeyId);
+    expect(server.rows.get("draft_1")).toMatchObject({
+      endedAs: "discarded",
+      content: "",
+    });
+    // The old phone is told, and has nothing it could mislead itself with.
+    expect(await save(phone, "draft_2")).toEqual({ status: "needs_code" });
+    expect(phone.connection).toBe("needed");
+  });
+
+  it("changes nothing when this browser cannot keep a new code", async () => {
+    await phoneWithDraft();
+    const keyId = server.state.keyId;
+    const storage = createCodeStorage();
+    storage.settings.works = false;
+    const laptop = openBrowser(storage);
+    await laptop.list();
+    expect(await laptop.startOver()).toBe(false);
+    expect(server.state.keyId).toBe(keyId);
+    expect(server.rows.get("draft_1")?.endedAs).toBeNull();
+  });
+});
+
+describe("a server that is wrong or dishonest", () => {
+  it("cannot get a code out of a device by naming another key", async () => {
+    const { phone, code } = await phoneWithDraft();
+    server.state.keyId = "f".repeat(32);
+    await phone.list();
+    expect(phone.connection).toBe("needed");
+    expect(await phone.connect(code)).toBe("wrong");
+    expect(await save(phone, "draft_2")).toEqual({ status: "needs_code" });
+
+    const sent = await Promise.all(server.requests.map((request) => request.text()));
+    expect(sent.join()).not.toContain(code);
+  });
+
+  it("is not believed when it swaps one draft for another", async () => {
+    const { phone } = await phoneWithDraft();
+    await save(phone, "draft_2");
+    server.rows.get("draft_2")!.content = server.rows.get("draft_1")!.content;
+    expect(await phone.list()).toMatchObject({
+      drafts: [{ id: "draft_1" }],
+      locked: 1,
+    });
+  });
+});

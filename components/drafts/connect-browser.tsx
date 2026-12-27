@@ -1,0 +1,156 @@
+"use client";
+
+import { useId, useState, type FormEvent } from "react";
+import { MonitorSmartphone } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ConfirmationPanel } from "@/components/ui/confirmation-panel";
+import { getPageDraftStore } from "@/lib/drafts/page-draft-store";
+
+const UNREACHABLE = "ClassTrace could not be reached. Check your connection and try again.";
+
+const ERRORS = {
+  incomplete: "A draft code has 16 letters and numbers. Check it and try again.",
+  wrong: "That code doesn’t open your drafts. Check it against your other device.",
+} as const;
+
+function countDrafts(count: number): string {
+  return `${count} draft${count === 1 ? "" : "s"}`;
+}
+
+/**
+ * Asks once for the code that opens the teacher's drafts in this browser. The
+ * code is used here and never sent. The field has no name and is not a
+ * password field, so no form post or password manager can pass it on.
+ */
+export function ConnectBrowser({
+  workspaceId,
+  lockedDrafts,
+}: {
+  workspaceId: string;
+  lockedDrafts: number;
+}) {
+  const id = useId();
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [isBusy, setIsBusy] = useState(false);
+  const [isStartingOver, setIsStartingOver] = useState(false);
+  const errorId = `${id}-error`;
+  const waiting =
+    lockedDrafts === 0
+      ? "Drafts from your other devices"
+      : `${countDrafts(lockedDrafts)} from your other devices`;
+
+  async function run(action: () => Promise<string>): Promise<void> {
+    setError("");
+    setIsBusy(true);
+    try {
+      setError(await action());
+    } catch {
+      setError(UNREACHABLE);
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  function handleConnect(event: FormEvent): void {
+    event.preventDefault();
+    void run(async () => {
+      const result = await getPageDraftStore(workspaceId).connect(code);
+      return result === "connected" ? "" : ERRORS[result];
+    });
+  }
+
+  function handleStartOver(): void {
+    void run(async () => {
+      const hasStarted = await getPageDraftStore(workspaceId).startOver();
+      setIsStartingOver(false);
+      return hasStarted
+        ? ""
+        : "This browser can’t keep a draft code. Start over on another device.";
+    });
+  }
+
+  return (
+    <section
+      aria-labelledby={`${id}-heading`}
+      className="space-y-4 rounded-xl bg-live-soft p-4 sm:p-5"
+    >
+      <div>
+        <h2
+          id={`${id}-heading`}
+          className="flex items-center gap-2 font-display text-xl font-semibold"
+        >
+          <MonitorSmartphone aria-hidden="true" className="size-5 shrink-0" />
+          Connect this browser to your drafts
+        </h2>
+        <p className="mt-1 text-sm leading-relaxed text-fg-2">
+          {waiting} will open here after you enter your draft code. On a device
+          you already use, open Settings and choose Show draft code. You only do
+          this once in each browser.
+        </p>
+      </div>
+
+      <form onSubmit={handleConnect} className="space-y-1.5">
+        <label htmlFor={`${id}-code`} className="label block text-fg-2">
+          Draft code
+        </label>
+        <div className="flex flex-wrap gap-2">
+          <input
+            id={`${id}-code`}
+            type="text"
+            value={code}
+            maxLength={40}
+            autoComplete="off"
+            autoCapitalize="characters"
+            autoCorrect="off"
+            spellCheck={false}
+            data-1p-ignore
+            data-bwignore
+            data-lpignore="true"
+            disabled={isBusy}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? errorId : undefined}
+            onChange={(event) => setCode(event.target.value)}
+            className="field min-w-0 flex-1 basis-56 font-mono uppercase tracking-wider"
+          />
+          <Button type="submit" className="h-11" disabled={isBusy || !code.trim()}>
+            {isBusy && !isStartingOver ? "Connecting…" : "Connect"}
+          </Button>
+        </div>
+        {error ? (
+          <p id={errorId} role="alert" className="text-[13px] text-danger">
+            {error}
+          </p>
+        ) : null}
+      </form>
+
+      {isStartingOver ? (
+        <ConfirmationPanel
+          ariaLabel="Start over with a new draft code?"
+          description={`Only a device you have connected can show your code. ClassTrace can’t recover it or open your drafts. Starting over permanently deletes ${
+            lockedDrafts === 0
+              ? "any drafts"
+              : `the ${countDrafts(lockedDrafts)}`
+          } waiting on your account. Saved evidence is not affected.`}
+          confirmLabel="Delete drafts and start over"
+          pendingLabel="Starting over…"
+          cancelLabel="Keep looking for the code"
+          initialFocus="cancel"
+          tone="destructive"
+          disabled={isBusy}
+          onConfirm={handleStartOver}
+          onCancel={() => setIsStartingOver(false)}
+        />
+      ) : (
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => setIsStartingOver(true)}
+          className="focus-ring min-h-11 rounded-sm text-sm font-semibold text-fg underline decoration-line-2 underline-offset-4 hover:decoration-fg lg:min-h-0"
+        >
+          No device has the code
+        </button>
+      )}
+    </section>
+  );
+}

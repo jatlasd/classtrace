@@ -2,17 +2,18 @@ import "server-only";
 
 import {
   DRAFT_LIFETIME_MS,
-  parseDraftContent,
   type DiscardDraftRequest,
-  type DraftListing,
   type DraftMoved,
-  type DraftVersion,
-  type SaveDraftRequest,
-  type SaveDraftResult,
-} from "@/lib/drafts/draft-content";
-import { resolveDraftStudent } from "@/lib/drafts/draft-review";
+  type ReplaceDraftKeyRequest,
+  type SealedListing,
+  type SealedSaveRequest,
+  type SealedSaveResult,
+  type SealedVersion,
+} from "@/lib/drafts/draft-sync";
+import type { SealedDraft } from "@/lib/drafts/sealed-form";
 import { prisma } from "@/lib/db/prisma";
 import { isPrismaErrorCode } from "@/lib/db/prisma-error";
+import { withSerializableTransactionRetry } from "@/lib/db/serializable-transaction";
 import {
   EvidenceDraftOutcome,
   Prisma,
@@ -21,26 +22,47 @@ import {
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
+/**
+ * Keeps drafts this server cannot read. Everything here works from IDs,
+ * revisions and dates, because the key that opens a draft never reaches it.
+ */
+
 type DraftKey = { workspaceId: string; id: string };
 type DraftDatabase = Pick<Prisma.TransactionClient, "evidenceDraft">;
 
 const ENDED_AS = { APPROVED: "approved", DISCARDED: "discarded" } as const;
 
-/** An ended draft keeps its ID and nothing about the student. */
-const ERASED = { content: Prisma.DbNull, rosterStudentId: null };
+/** An ended draft keeps its ID and nothing the teacher made. */
+const ERASED = {
+  keyId: null,
+  sealedDraft: null,
+  photoId: null,
+  sealedPhoto: null,
+};
 
-function toVersion(row: EvidenceDraft): DraftVersion | null {
-  const content = parseDraftContent(row.content);
-  return (
-    content && {
-      id: row.id,
-      revision: row.revision,
-      writeId: row.writeId,
-      capturedAt: row.capturedAt.getTime(),
-      expiresAt: row.expiresAt.getTime(),
-      content,
-    }
-  );
+/** The photo is left out, so listing drafts never loads one. */
+const VERSION = {
+  id: true,
+  revision: true,
+  writeId: true,
+  capturedAt: true,
+  expiresAt: true,
+  endedAs: true,
+  sealedDraft: true,
+} satisfies Prisma.EvidenceDraftSelect;
+
+type VersionRow = Pick<EvidenceDraft, keyof typeof VERSION>;
+
+function toVersion(row: VersionRow): SealedVersion {
+  return {
+    id: row.id,
+    revision: row.revision,
+    writeId: row.writeId,
+    capturedAt: row.capturedAt.getTime(),
+    expiresAt: row.expiresAt.getTime(),
+    // A database constraint accepts only the sealed form for an open draft.
+    content: row.sealedDraft as SealedDraft,
+  };
 }
 
 /** What a device finds when the draft is not in the state it last saw. */
@@ -48,20 +70,19 @@ async function currentState(
   database: DraftDatabase,
   { workspaceId, id }: DraftKey,
   now: Date
-): Promise<DraftMoved> {
+): Promise<DraftMoved<SealedVersion>> {
   const row = await database.evidenceDraft.findUnique({
     where: { workspaceId_id: { workspaceId, id }, expiresAt: { gt: now } },
+    select: VERSION,
   });
   if (!row) return { status: "ended", as: "expired" };
-  if (row.endedAs) return { status: "ended", as: ENDED_AS[row.endedAs] };
-
-  const draft = toVersion(row);
-  if (!draft) throw new Error("A stored draft could not be read.");
-  return { status: "changed", draft };
+  return row.endedAs
+    ? { status: "ended", as: ENDED_AS[row.endedAs] }
+    : { status: "changed", draft: toVersion(row) };
 }
 
 /**
- * Expired drafts can never be read again, so this only frees them. It covers
+ * Expired drafts can never be opened again, so this only frees them. It covers
  * every workspace because a teacher who stops signing in would otherwise keep
  * theirs, and ClassTrace has no scheduled jobs.
  */
@@ -73,43 +94,75 @@ async function deleteExpiredDrafts(now: Date): Promise<void> {
   }
 }
 
+async function currentKeyId(workspaceId: string): Promise<string | null> {
+  const workspace = await prisma.workspace.findUniqueOrThrow({
+    where: { id: workspaceId },
+    select: { draftKeyId: true },
+  });
+  return workspace.draftKeyId;
+}
+
 export async function listDraftsForWorkspace(
   workspaceId: string,
   now = new Date()
-): Promise<DraftListing> {
+): Promise<SealedListing> {
   await deleteExpiredDrafts(now);
-  const rows = await prisma.evidenceDraft.findMany({
-    where: { workspaceId, expiresAt: { gt: now } },
-    orderBy: { capturedAt: "desc" },
-  });
+  const [keyId, rows] = await Promise.all([
+    currentKeyId(workspaceId),
+    prisma.evidenceDraft.findMany({
+      where: { workspaceId, expiresAt: { gt: now } },
+      orderBy: { capturedAt: "desc" },
+      select: VERSION,
+    }),
+  ]);
 
-  const listing: DraftListing = { drafts: [], ended: [] };
+  const listing: SealedListing = { keyId, drafts: [], ended: [] };
   for (const row of rows) {
-    if (row.endedAs) {
-      listing.ended.push({ id: row.id, as: ENDED_AS[row.endedAs] });
-      continue;
-    }
-    const draft = toVersion(row);
-    if (draft) listing.drafts.push(draft);
-    else {
-      captureOperationalError(
-        "draft.list",
-        new Error("A stored draft could not be read.")
-      );
-    }
+    if (row.endedAs) listing.ended.push({ id: row.id, as: ENDED_AS[row.endedAs] });
+    else listing.drafts.push(toVersion(row));
   }
   return listing;
 }
 
+/**
+ * Names the code a teacher's devices use, or replaces one nobody has any more.
+ * Replacing it deletes the drafts the old code opened, because nothing else can
+ * open them. If another device got there first, nothing changes. Either way
+ * this returns the current one.
+ */
+export async function replaceDraftKeyForWorkspace(
+  workspaceId: string,
+  { from, to }: ReplaceDraftKeyRequest
+): Promise<{ keyId: string | null }> {
+  await withSerializableTransactionRetry(() =>
+    prisma.$transaction(
+      async (transaction) => {
+        if (from !== null) {
+          await transaction.evidenceDraft.updateMany({
+            where: { workspaceId, keyId: from },
+            data: {
+              ...ERASED,
+              endedAs: EvidenceDraftOutcome.DISCARDED,
+              revision: { increment: 1 },
+            },
+          });
+        }
+        await transaction.workspace.updateMany({
+          where: { id: workspaceId, draftKeyId: from },
+          data: { draftKeyId: to },
+        });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+    )
+  );
+  return { keyId: await currentKeyId(workspaceId) };
+}
+
 async function createDraft(
   key: DraftKey,
-  { writeId, ageMs }: SaveDraftRequest,
-  stored: Pick<
-    Prisma.EvidenceDraftUncheckedCreateInput,
-    "content" | "rosterStudentId"
-  >,
+  { writeId, ageMs, keyId, content }: SealedSaveRequest,
   now: Date
-): Promise<SaveDraftResult | null> {
+): Promise<SealedSaveResult | null> {
   if (ageMs >= DRAFT_LIFETIME_MS) return { status: "ended", as: "expired" };
   const capturedAt = new Date(now.getTime() - Math.max(0, ageMs));
   const expiresAt = new Date(capturedAt.getTime() + DRAFT_LIFETIME_MS);
@@ -130,7 +183,9 @@ async function createDraft(
   }
 
   const { count } = await prisma.evidenceDraft.createMany({
-    data: [{ ...key, ...stored, writeId, capturedAt, expiresAt }],
+    data: [
+      { ...key, keyId, sealedDraft: content, writeId, capturedAt, expiresAt },
+    ],
     skipDuplicates: true,
   });
   return count === 1
@@ -140,16 +195,12 @@ async function createDraft(
 
 async function updateDraft(
   key: DraftKey,
-  { revision, writeId }: SaveDraftRequest,
-  stored: Pick<
-    Prisma.EvidenceDraftUncheckedUpdateManyInput,
-    "content" | "rosterStudentId"
-  >,
+  { revision, writeId, keyId, content }: SealedSaveRequest,
   now: Date
-): Promise<SaveDraftResult | null> {
+): Promise<SealedSaveResult | null> {
   const [saved] = await prisma.evidenceDraft.updateManyAndReturn({
     where: { ...key, revision, endedAs: null, expiresAt: { gt: now } },
-    data: { ...stored, writeId, revision: { increment: 1 } },
+    data: { keyId, sealedDraft: content, writeId, revision: { increment: 1 } },
     select: { revision: true, expiresAt: true },
   });
   return saved
@@ -164,28 +215,18 @@ async function updateDraft(
 /** Saves only over the version the device last saw, so no work is overwritten. */
 export async function saveDraftForWorkspace(
   workspaceId: string,
-  request: SaveDraftRequest,
+  request: SealedSaveRequest,
   now = new Date()
-): Promise<SaveDraftResult> {
+): Promise<SealedSaveResult> {
   const key = { workspaceId, id: request.id };
   const write = request.revision === 0 ? createDraft : updateDraft;
-  const { content } = request;
-
-  let saved: SaveDraftResult | null;
   try {
-    saved = await write(
-      key,
-      request,
-      { content, rosterStudentId: content.rosterStudentId },
-      now
-    );
+    return (await write(key, request, now)) ?? currentState(prisma, key, now);
   } catch (error) {
+    // The database refuses a draft that the teacher's current code cannot open.
     if (!isPrismaErrorCode(error, "P2003")) throw error;
-    // The chosen student is not in this workspace any more. The draft keeps the
-    // choice, which no longer resolves, so the teacher has to choose again.
-    saved = await write(key, request, { content, rosterStudentId: null }, now);
+    return { status: "other_key", keyId: await currentKeyId(workspaceId) };
   }
-  return saved ?? currentState(prisma, key, now);
 }
 
 /**
@@ -207,7 +248,6 @@ async function endDraft(
           data: [
             {
               ...key,
-              ...ERASED,
               endedAs,
               writeId,
               capturedAt: now,
@@ -227,7 +267,7 @@ export async function discardDraftForWorkspace(
   workspaceId: string,
   { id, revision }: DiscardDraftRequest,
   now = new Date()
-): Promise<DraftMoved> {
+): Promise<DraftMoved<SealedVersion>> {
   const key = { workspaceId, id };
   const discarded = await endDraft(
     prisma,
@@ -243,7 +283,7 @@ export async function discardDraftForWorkspace(
 
 /** The draft being approved is not the version the teacher reviewed. */
 export class DraftNotCurrentError extends Error {
-  constructor(readonly moved: DraftMoved) {
+  constructor(readonly moved: DraftMoved<SealedVersion>) {
     super("The approved draft is no longer current.");
   }
 }
@@ -265,43 +305,4 @@ export async function closeApprovedDraft(
   if (!approved) {
     throw new DraftNotCurrentError(await currentState(transaction, key, now));
   }
-}
-
-/**
- * Deleting a student ends their drafts, so no device can save them again. That
- * includes drafts the teacher sees as theirs only because the note names them.
- */
-export async function discardStudentDrafts(
-  transaction: Pick<Prisma.TransactionClient, "evidenceDraft" | "rosterStudent">,
-  { workspaceId, rosterStudentId }: { workspaceId: string; rosterStudentId: string }
-): Promise<void> {
-  const student = await transaction.rosterStudent.findFirst({
-    where: { id: rosterStudentId, workspaceId },
-    select: { id: true, displayName: true, mentionHandle: true },
-  });
-  if (!student) return;
-
-  const unassigned = await transaction.evidenceDraft.findMany({
-    where: { workspaceId, rosterStudentId: null, endedAs: null },
-    select: { id: true, content: true },
-  });
-  const onlyThem = [{ ...student, classGroupName: null }];
-  const named = unassigned.filter((draft) => {
-    const content = parseDraftContent(draft.content);
-    return (
-      content && resolveDraftStudent(content, onlyThem).status === "resolved"
-    );
-  });
-
-  await transaction.evidenceDraft.updateMany({
-    where: {
-      workspaceId,
-      OR: [{ rosterStudentId }, { id: { in: named.map(({ id }) => id) } }],
-    },
-    data: {
-      ...ERASED,
-      endedAs: EvidenceDraftOutcome.DISCARDED,
-      revision: { increment: 1 },
-    },
-  });
 }

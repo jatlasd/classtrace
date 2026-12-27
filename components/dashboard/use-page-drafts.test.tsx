@@ -26,6 +26,8 @@ function createStore() {
   let snapshot: DraftsSnapshot = {
     status: "ready",
     drafts: [],
+    connection: "connected",
+    lockedDrafts: 0,
     keepsUnsyncedWork: true,
   };
   return {

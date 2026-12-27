@@ -86,6 +86,7 @@ function getPrismaModelFields(modelName: string): string[] {
   if (!model) return [];
 
   return model
+    .replace(/\/\/\/.*/g, "")
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith("@@"))
@@ -230,22 +231,44 @@ describe("Prisma database foundation", () => {
     expect(migration).not.toMatch(/NOT NULL|UPDATE|DELETE|DROP/);
   });
 
-  it("keeps drafts apart from evidence, for seven days and one workspace", () => {
-    const migration = readFileSync(evidenceDraftMigrationPath, "utf8");
-    const fields = getPrismaModelFields("EvidenceDraft");
+  it("gives the server nothing readable about an unapproved draft", () => {
+    // ClassTrace promises teachers it cannot read a draft. A new column here is
+    // something new it learns, so it needs the decision AGENTS.md describes.
+    expect(getPrismaModelFields("EvidenceDraft")).toEqual([
+      "id String",
+      "workspaceId String",
+      "keyId String?",
+      "sealedDraft String?",
+      "photoId String?",
+      "sealedPhoto Bytes?",
+      "revision Int",
+      "writeId String",
+      "capturedAt DateTime",
+      "expiresAt DateTime",
+      "endedAs EvidenceDraftOutcome?",
+      "workspace Workspace",
+      "draftKey Workspace?",
+    ]);
+    // No other table may start keeping drafts.
+    const tables = [...schema.matchAll(/^model (\w+)/gm)].map(([, name]) => name);
+    expect(tables.filter((name) => /draft/i.test(name))).toEqual(["EvidenceDraft"]);
+  });
 
-    expect(fields).toContain("content Json?");
-    expect(fields).toContain("rosterStudentId String?");
-    expect(fields).not.toContain("photo EvidencePhoto?");
+  it("keeps drafts sealed, for seven days and one workspace", () => {
+    const migration = readFileSync(evidenceDraftMigrationPath, "utf8");
+
     expect(schema).toContain("@@id([workspaceId, id])");
     expect(migration).toContain(
       `CHECK ("expiresAt" = "capturedAt" + INTERVAL '7 days')`
     );
     expect(migration).toContain('CONSTRAINT "EvidenceDraft_ended_is_empty"');
-    expect(migration).toContain(
-      'REFERENCES "RosterStudent"("workspaceId", "id")'
-    );
-    expect(migration).not.toMatch(/ALTER TABLE "(?!EvidenceDraft)|DROP|UPDATE "/);
+    expect(migration).toContain('CONSTRAINT "EvidenceDraft_only_sealed"');
+    expect(migration).toContain('REFERENCES "Workspace"("id", "draftKeyId")');
+    // Existing workspaces only gain an empty column.
+    expect(migration.match(/ALTER TABLE "(?!EvidenceDraft)[^;]*;/g)).toEqual([
+      'ALTER TABLE "Workspace" ADD COLUMN "draftKeyId" TEXT;',
+    ]);
+    expect(migration).not.toMatch(/DROP|UPDATE "/);
   });
 
   it("enforces same-workspace database relations without rewriting drifted data", () => {

@@ -7,20 +7,22 @@ import {
   DRAFT_LIFETIME_MS,
   type DraftEnding,
   type DraftMoved,
-  type DraftVersion,
-} from "@/lib/drafts/draft-content";
-import {
-  DraftTransportError,
-  type DraftTransport,
-} from "@/lib/drafts/draft-transport";
+  type SealedVersion,
+} from "@/lib/drafts/draft-sync";
+import { DraftTransportError } from "@/lib/drafts/draft-transport";
+import type { DraftVault, OpenedVersion } from "@/lib/drafts/draft-vault";
 import type { PhotoDraft } from "@/lib/evidence/normalize-evidence-photo";
 
-/** Follows the same revision rules as the database, for several devices. */
+/**
+ * Follows the same revision rules as the database, for several devices. It
+ * stands in for the vault and the server together, so its drafts are readable.
+ * `draft-vault.test.ts` covers what actually crosses the network.
+ */
 export function createDraftServer({ latencyMs = 20 } = {}) {
-  type Row = DraftVersion | { id: string; revision: number; as: DraftEnding };
+  type Row = OpenedVersion | { id: string; revision: number; as: DraftEnding };
   const rows = new Map<string, Row>();
 
-  function state(id: string): DraftMoved {
+  function state(id: string): DraftMoved<OpenedVersion> {
     const row = rows.get(id);
     if (!row) return { status: "ended", as: "expired" };
     return "as" in row
@@ -41,6 +43,16 @@ export function createDraftServer({ latencyMs = 20 } = {}) {
 
   function connect() {
     const network = { online: true, loseReplies: false };
+    const held = {
+      code: "7K3M9QXT2B4HWZ0R",
+      key: { id: "key_1", cryptoKey: {} as CryptoKey },
+      isFromAnotherDevice: false,
+    };
+    /** Set `connection` to "needed" for a browser without the code. */
+    const access = {
+      connection: "connected" as DraftVault["connection"],
+      held: held as DraftVault["held"],
+    };
 
     async function reach<Result>(run: () => Result): Promise<Result> {
       await new Promise((resolve) => setTimeout(resolve, latencyMs));
@@ -50,12 +62,38 @@ export function createDraftServer({ latencyMs = 20 } = {}) {
       return result;
     }
 
-    const transport: DraftTransport = {
+    const vault: DraftVault = {
+      get connection() {
+        return access.connection;
+      },
+      get held() {
+        return access.held;
+      },
+      loadCode: async () => undefined,
       list: () =>
-        reach(() => ({
-          drafts: [...rows.values()].filter((row) => !("as" in row)),
-          ended: [...rows.values()].filter((row) => "as" in row),
-        })) as ReturnType<DraftTransport["list"]>,
+        reach(() => {
+          const open = [...rows.values()].filter((row) => !("as" in row));
+          const canOpen = access.connection === "connected";
+          return {
+            drafts: canOpen ? open : [],
+            ended: [...rows.values()].filter((row) => "as" in row),
+            locked: canOpen ? 0 : open.length,
+          };
+        }) as ReturnType<DraftVault["list"]>,
+      open: async (version) => version as unknown as OpenedVersion,
+      connect: async (typed) => {
+        if (typed !== held.code) return "wrong";
+        access.connection = "connected";
+        access.held = { ...held, isFromAnotherDevice: true };
+        return "connected";
+      },
+      startOver: () =>
+        reach(() => {
+          for (const [id, { revision }] of rows) end(id, revision, "discarded");
+          access.connection = "connected";
+          access.held = held;
+          return true;
+        }),
       save: (request) =>
         reach(() => {
           saves(request);
@@ -84,11 +122,15 @@ export function createDraftServer({ latencyMs = 20 } = {}) {
         reach(() =>
           end(id, revision, "approved")
             ? { success: true }
-            : { success: false, error: "Not current", draft: state(id) }
+            : {
+                success: false,
+                error: "Not current",
+                draft: state(id) as DraftMoved<unknown> as DraftMoved<SealedVersion>,
+              }
         );
     }
 
-    return { transport, network, approve };
+    return { vault, openVault: () => vault, access, network, approve };
   }
 
   return { rows, state, saves, connect };
@@ -106,6 +148,8 @@ export function createBrowserStorage() {
     const page = ++openPages;
     let left = [...unsynced.values()];
     return {
+      loadCode: async () => null,
+      saveCode: async (held) => held,
       claim: async () => left.splice(0),
       put: async (draft) => {
         if (page !== openPages) return true;

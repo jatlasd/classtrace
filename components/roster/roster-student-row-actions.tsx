@@ -7,20 +7,24 @@ import { archiveRosterStudent, deleteRosterStudent } from "@/actions/roster";
 import { Button } from "@/components/ui/button";
 import { ConfirmationPanel } from "@/components/ui/confirmation-panel";
 import { RosterFormMessage } from "@/components/roster/roster-form-message";
+import { isDraftAbout } from "@/lib/drafts/draft-review";
+import { getOpenDraftStore } from "@/lib/drafts/page-draft-store";
+import type { RosterStudentDisplay } from "@/lib/students/roster-students";
 
 export function RosterStudentRowActions({
-  studentId,
-  studentDisplayName,
+  student,
 }: {
-  studentId: string;
-  studentDisplayName: string;
+  student: Pick<RosterStudentDisplay, "id" | "displayName" | "mentionHandle">;
 }) {
+  const { id: studentId, displayName: studentDisplayName } = student;
   const router = useRouter();
   const trigger = useRef<HTMLButtonElement>(null);
   const [action, setAction] = useState<"archive" | "delete" | null>(null);
   const [error, setError] = useState("");
   const [isPending, startTransition] = useTransition();
   const deleting = action === "delete";
+  const hasLockedDrafts =
+    deleting && (getOpenDraftStore()?.getSnapshot().lockedDrafts ?? 0) > 0;
 
   function confirm() {
     if (!action || isPending) return;
@@ -32,6 +36,12 @@ export function RosterStudentRowActions({
       if (!result.success) {
         setError(result.error);
         return;
+      }
+      if (deleting) {
+        // Only a browser can tell which drafts were about them.
+        getOpenDraftStore()?.discardMatching((draft) =>
+          isDraftAbout(draft, student)
+        );
       }
       router.refresh();
     });
@@ -76,7 +86,11 @@ export function RosterStudentRowActions({
           ariaLabel={`${deleting ? "Delete" : "Archive"} ${studentDisplayName}?`}
           description={
             deleting
-              ? `Permanently delete ${studentDisplayName} with all their evidence, photos and drafts? This cannot be undone.`
+              ? `Permanently delete ${studentDisplayName} with all their evidence, photos and drafts? This cannot be undone.${
+                  hasLockedDrafts
+                    ? " Drafts this browser can’t open are not deleted. Delete those on a connected device."
+                    : ""
+                }`
               : `Archive ${studentDisplayName}? They will leave the active roster and Capture. You can restore them with their saved evidence from the archive.`
           }
           tone={deleting ? "destructive" : "default"}
