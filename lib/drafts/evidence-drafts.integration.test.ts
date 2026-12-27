@@ -200,7 +200,7 @@ describe("saving drafts", () => {
     const busy = await createTeacher("busy");
     const capturedAt = new Date();
     await database.evidenceDraft.createMany({
-      data: Array.from({ length: INPUT_LIMITS.openDraftsPerWorkspace }, (_, i) => ({
+      data: Array.from({ length: INPUT_LIMITS.openDraftsPerWorkspace - 1 }, (_, i) => ({
         id: `draft_${i}`,
         workspaceId: busy.workspaceId,
         writeId: "write",
@@ -211,6 +211,10 @@ describe("saving drafts", () => {
       })),
     });
 
+    const competing = await Promise.all(
+      ["phone", "laptop"].map((id) => saveDraftForWorkspace(busy.workspaceId, draftRequest(id)))
+    );
+    expect(competing.map(({ status }) => status).sort()).toEqual(["rejected", "saved"]);
     await expect(
       saveDraftForWorkspace(busy.workspaceId, draftRequest("one_more"))
     ).resolves.toMatchObject({ status: "rejected" });
@@ -304,7 +308,7 @@ describe("draft photos", () => {
     const busy = await createTeacher("busy_photos");
     const capturedAt = new Date();
     await database.evidenceDraft.createMany({
-      data: Array.from({ length: 100 }, (_, index) => ({
+      data: Array.from({ length: INPUT_LIMITS.draftPhotosPerWorkspace - 1 }, (_, index) => ({
         id: `draft_${index}`,
         workspaceId: busy.workspaceId,
         writeId: "write",
@@ -316,6 +320,11 @@ describe("draft photos", () => {
         expiresAt: new Date(capturedAt.getTime() + DRAFT_LIFETIME_MS),
       })),
     });
+    const competing = await Promise.all(["phone", "laptop"].map(async (draftId) => {
+      await saveDraftForWorkspace(busy.workspaceId, draftRequest(draftId, { photoId }));
+      return saveDraftPhotoForWorkspace(busy.workspaceId, { draftId, photoId }, sealedPhoto());
+    }));
+    expect(competing.map(({ status }) => status).sort()).toEqual(["rejected", "saved"]);
     await saveDraftForWorkspace(
       busy.workspaceId,
       draftRequest("one_more", { photoId })

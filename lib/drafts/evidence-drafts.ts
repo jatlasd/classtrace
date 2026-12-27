@@ -174,6 +174,22 @@ export async function replaceDraftKeyForWorkspace(
   return { keyId: await currentKeyId(workspaceId) };
 }
 
+/** Serialize only writes that can consume another slot in this workspace.
+ * The count runs after the lock so it sees the previous writer's commit. */
+function withDraftCapacity<T>(
+  workspaceId: string,
+  write: (database: DraftDatabase) => Promise<T>
+): Promise<T> {
+  return withSerializableTransactionRetry(() =>
+    prisma.$transaction(async (transaction) => {
+      await transaction.$queryRaw(Prisma.sql`
+        SELECT "id" FROM "Workspace" WHERE "id" = ${workspaceId} FOR NO KEY UPDATE
+      `);
+      return write(transaction);
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted })
+  );
+}
+
 async function createDraft(
   key: DraftKey,
   { writeId, ageMs, keyId, photoId, content }: SealedSaveRequest,
@@ -183,38 +199,40 @@ async function createDraft(
   const capturedAt = new Date(now.getTime() - Math.max(0, ageMs));
   const expiresAt = new Date(capturedAt.getTime() + DRAFT_LIFETIME_MS);
 
-  const openDrafts = await prisma.evidenceDraft.count({
-    where: {
-      workspaceId: key.workspaceId,
-      endedAs: null,
-      expiresAt: { gt: now },
-      id: { not: key.id },
-    },
-  });
-  if (openDrafts >= INPUT_LIMITS.openDraftsPerWorkspace) {
-    return {
-      status: "rejected",
-      error: `You have ${INPUT_LIMITS.openDraftsPerWorkspace} drafts waiting. Approve or delete some to sync this one.`,
-    };
-  }
-
-  const { count } = await prisma.evidenceDraft.createMany({
-    data: [
-      {
-        ...key,
-        keyId,
-        sealedDraft: content,
-        photoId,
-        writeId,
-        capturedAt,
-        expiresAt,
+  return withDraftCapacity<SealedSaveResult | null>(key.workspaceId, async (database) => {
+    const openDrafts = await database.evidenceDraft.count({
+      where: {
+        workspaceId: key.workspaceId,
+        endedAs: null,
+        expiresAt: { gt: now },
+        id: { not: key.id },
       },
-    ],
-    skipDuplicates: true,
+    });
+    if (openDrafts >= INPUT_LIMITS.openDraftsPerWorkspace) {
+      return {
+        status: "rejected",
+        error: `You have ${INPUT_LIMITS.openDraftsPerWorkspace} drafts waiting. Approve or delete some to sync this one.`,
+      };
+    }
+
+    const { count } = await database.evidenceDraft.createMany({
+      data: [
+        {
+          ...key,
+          keyId,
+          sealedDraft: content,
+          photoId,
+          writeId,
+          capturedAt,
+          expiresAt,
+        },
+      ],
+      skipDuplicates: true,
+    });
+    return count === 1
+      ? { status: "saved", revision: 1, expiresAt: expiresAt.getTime() }
+      : null;
   });
-  return count === 1
-    ? { status: "saved", revision: 1, expiresAt: expiresAt.getTime() }
-    : null;
 }
 
 async function updateDraft(
@@ -276,21 +294,23 @@ export async function saveDraftPhotoForWorkspace(
   photo: SealedPhoto,
   now = new Date()
 ): Promise<SavePhotoResult> {
-  const open = { workspaceId, endedAs: null, expiresAt: { gt: now } };
-  const photoCount = await prisma.evidenceDraft.count({
-    where: { ...open, id: { not: draftId }, sealedPhoto: { not: null } },
+  return withDraftCapacity<SavePhotoResult>(workspaceId, async (database) => {
+    const open = { workspaceId, endedAs: null, expiresAt: { gt: now } };
+    const photoCount = await database.evidenceDraft.count({
+      where: { ...open, id: { not: draftId }, sealedPhoto: { not: null } },
+    });
+    if (photoCount >= INPUT_LIMITS.draftPhotosPerWorkspace) {
+      return {
+        status: "rejected",
+        error: `You have ${INPUT_LIMITS.draftPhotosPerWorkspace} draft photos waiting. Approve or delete some to sync this one.`,
+      };
+    }
+    const { count } = await database.evidenceDraft.updateMany({
+      where: { ...open, id: draftId, photoId },
+      data: { sealedPhoto: photo },
+    });
+    return { status: count === 1 ? "saved" : "not_wanted" };
   });
-  if (photoCount >= INPUT_LIMITS.draftPhotosPerWorkspace) {
-    return {
-      status: "rejected",
-      error: `You have ${INPUT_LIMITS.draftPhotosPerWorkspace} draft photos waiting. Approve or delete some to sync this one.`,
-    };
-  }
-  const { count } = await prisma.evidenceDraft.updateMany({
-    where: { ...open, id: draftId, photoId },
-    data: { sealedPhoto: photo },
-  });
-  return { status: count === 1 ? "saved" : "not_wanted" };
 }
 
 export async function readDraftPhotoForWorkspace(
