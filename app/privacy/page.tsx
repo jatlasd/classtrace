@@ -33,7 +33,7 @@ export default async function PrivacyPage() {
       title="Privacy, in plain language"
       description="ClassTrace is a small teacher-first beta. This page describes what the product handles today, what it deliberately does not collect, and where its privacy limits still are."
       sections={sections}
-      lastUpdated="December 26, 2026"
+      lastUpdated="December 27, 2026"
     >
       <PublicInfoSection id="short-version" title="The short version">
         <ul>
@@ -149,9 +149,10 @@ export default async function PrivacyPage() {
           any teacher opens their drafts, not at a set time.
         </p>
         <p>
-          When you delete a student, this browser also deletes the drafts it can
-          open that are only about that student. ClassTrace cannot tell which
-          drafts those are. A draft this browser cannot open stays encrypted
+          When you delete a student, this browser tries to delete loaded drafts
+          about that student alone. Check other devices for newer or offline
+          drafts. The timing of those deletions can suggest a connection. A draft
+          this browser cannot open stays encrypted
           until you delete it or it expires.
         </p>
         <p>

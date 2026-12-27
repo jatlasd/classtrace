@@ -145,7 +145,7 @@ admin, district, organization, and membership models remains in force.
 - `ClassGroup` organizes roster setup.
 - `RosterStudent` is a teacher-owned student entry with a mention handle and one active class assignment during the limited beta.
 - `EvidenceRecord` stores an optional teacher-approved Evidence note plus reviewed structured fields. It never stores the raw capture.
-- `EvidenceDraft` stores one unapproved draft and its photo as encrypted data that ClassTrace cannot read, for at most seven days from capture. No table holds raw capture text.
+- `EvidenceDraft` stores one unapproved draft and its photo as encrypted data that ClassTrace cannot read, with access expiring seven days from capture and physical cleanup on the next listing. No table holds raw capture text.
 - `EvidencePhoto` stores one server-validated WebP for an evidence record through a composite same-workspace relation. Ordinary read models select only whether a photo exists.
 
 See `prisma/schema.prisma` and committed migrations for exact constraints.
@@ -207,8 +207,7 @@ direct connection between devices, only the ordinary HTTPS requests ClassTrace
 already makes. A school that inspects traffic sees encrypted drafts until one
 is approved. Some
 schools clear site data whenever the browser closes. ClassTrace cannot prevent
-that, so such a browser asks for the code after each sign-in. Drafts are not
-lost. If that proves common on the laptops teachers use, it conflicts with
+that, so such a browser asks for the code after each sign-in. A usable copy of the code must survive elsewhere to reopen saved drafts. If that proves common on the laptops teachers use, it conflicts with
 the second requirement above and has to be decided again, not patched.
 
 **The draft.** `DraftContent` in `lib/drafts/draft-content.ts` holds the capture
@@ -240,9 +239,7 @@ statement that ends the draft, and approval does so in the transaction that
 saves the evidence. The empty row stays until expiry so a device that was
 offline cannot bring the draft back. Ended drafts are never reopened.
 
-The server cannot tell which drafts are about a student. After a teacher deletes
-a student, the browser that did it deletes the drafts it can open that belong
-only to them. A draft it cannot open stays unreadable to the server, asks for a
+After student deletion the browser attempts to discard loaded drafts about that student alone. Offline work and concurrent changes can survive. The server has no student column for drafts, though request timing can suggest a link. A draft it cannot open stays unreadable to the server, asks for a
 student wherever it is opened, and expires.
 
 **Concurrency.** Each row has a `revision`. Save, delete and approve all name the
@@ -251,12 +248,17 @@ current sealed draft. If this device also has different unsaved work, it keeps
 both: the saved draft stays as it is and the work here becomes a second draft
 that says where it came from. There is no merging. A device chooses a `writeId`
 for each save, so it can recognize its own save after a lost response.
+An unresolved write keeps the local recovery copy even after undo. An approval
+reported by another device cannot confirm unsynced changes. Those changes
+remain available for review.
 
 **Photos.** Photo bytes are normalized and metadata-stripped locally, sealed,
 and uploaded once, after the draft's text, one photo at a time. Text edits
 never send the photo again. A workspace can hold 100 draft photos. Until a photo
 arrives, other devices say so. iOS stops a page soon after the phone locks and has no background sync, so
-an interrupted upload finishes the next time ClassTrace is opened there.
+an interrupted upload can resume when ClassTrace is opened there. The local
+draft reference stays with pending photo bytes. A conflict copy waits for the
+original photo before sealing its own copy with fresh IDs.
 
 **Transport.** `/app/drafts` and `/app/drafts/photo` are route handlers, because
 Server Actions from one page run in turn and a slow autosave would hold up
@@ -275,9 +277,7 @@ separate non-extractable key. That key is in the same browser profile, so it
 protects against casual inspection, not against someone using that profile. If
 storage is refused, the page says so and asks to stay open.
 
-**Sign-out.** Sign-out first tries to sync, then asks before deleting anything
-only this device has, including a draft code that no other device is known to
-have. It clears IndexedDB, its keys and the report handoff, and broadcasts a
+**Sign-out.** Sign-out first tries to sync, then always confirms browser-wide cleanup. No browser can know that another copy of the code still exists. It clears IndexedDB, its keys and the report handoff, and broadcasts a
 content-free signal so other open tabs clear too. An expired sign-in clears
 nothing, and another account on the same browser never uses this key.
 
@@ -319,9 +319,10 @@ The client submits only the reviewed Evidence note, structured fields, optional 
 #### Retried saves
 
 A save response can be lost after the record is committed. `EvidenceRecord.sourceDraftId`
-holds the draft ID and is unique within the workspace, so one draft can create at
-most one record. The draft keeps its ID across failed attempts, refreshes and
-devices.
+holds the original capture ID and is unique within the workspace. Split versions
+share this ID. Approval also identifies the exact version to close, so the
+other version stays available for comparison. Only an explicit decision to
+keep leftover work as a new observation gives it a new capture ID.
 
 - An identical retry returns the original record. The summary and class are
   ignored in that comparison because they are derived.

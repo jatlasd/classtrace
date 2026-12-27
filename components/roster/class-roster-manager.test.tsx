@@ -150,7 +150,7 @@ describe("ClassRosterManager", () => {
     fireEvent.click(remove);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("alertdialog").textContent).toContain(
-      "with all their evidence, photos and drafts"
+      "try to delete matching drafts it has loaded"
     );
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(document.activeElement).toBe(remove);

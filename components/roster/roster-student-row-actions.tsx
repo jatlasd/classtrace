@@ -86,7 +86,7 @@ export function RosterStudentRowActions({
           ariaLabel={`${deleting ? "Delete" : "Archive"} ${studentDisplayName}?`}
           description={
             deleting
-              ? `Permanently delete ${studentDisplayName} with all their evidence, photos and drafts? This cannot be undone.${
+              ? `Permanently delete ${studentDisplayName} with all their saved evidence and photos? This cannot be undone. This browser will also try to delete matching drafts it has loaded. Check other devices for offline or newer drafts.${
                   hasLockedDrafts
                     ? " Drafts this browser can’t open are not deleted. Delete those on a connected device."
                     : ""
