@@ -228,7 +228,7 @@ swap one for another.
 capture and expiry times, how a draft ended, approximate sizes, and whether a
 photo exists. It does not know the student.
 
-**Lifetime.** A database constraint fixes expiry at seven days from capture, and
+**Lifetime.** For offline captures the server estimates capture time from the age the device reports. A clock change can affect that estimate. A database constraint fixes expiry at seven days from that timestamp, and
 every read and write filters on it, so access stops on time. ClassTrace has no
 scheduled jobs: expired rows are physically deleted when any teacher next loads
 drafts. That delete is the one draft query without a workspace predicate; it
@@ -254,7 +254,7 @@ remain available for review.
 
 **Photos.** Photo bytes are normalized and metadata-stripped locally, sealed,
 and uploaded once, after the draft's text, one photo at a time. Text edits
-never send the photo again. A workspace can hold 100 draft photos. Until a photo
+never send the photo again. A workspace can hold 100 draft photos. New drafts and photo uploads lock the workspace row while checking capacity and writing. Until a photo
 arrives, other devices say so. iOS stops a page soon after the phone locks and has no background sync, so
 an interrupted upload can resume when ClassTrace is opened there. The local
 draft reference stays with pending photo bytes. A conflict copy waits for the
@@ -576,6 +576,14 @@ credential. Vercel environment-variable changes apply only to new deployments,
 so redeploy after changing configuration.
 
 ### Production migration and release procedure
+
+For the first release replacing tab-only drafts, arrange a pause in capture
+with the beta teachers. Have them finish reviewing or explicitly discard
+remaining drafts in every open tab before upgrading. The old drafts expire at
+local midnight. If outstanding work is uncertain, keep the previous version
+available through that window. The new browser storage format clears the
+earlier session notes and photo store on first use. A database backup cannot
+restore them. The upgrade does not silently enroll earlier captures in sync.
 
 1. Identify the exact release commit, review its migrations, and pass
    `npm run lint`, `npm run test`, and `npm run build` locally.
