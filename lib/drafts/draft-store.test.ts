@@ -415,6 +415,39 @@ describe("losing the connection", () => {
 });
 
 describe("approving", () => {
+  it("keeps an offline correction when a different device approved", async () => {
+    const { phone, laptop, id } = await phoneAndLaptop();
+    phone.network.online = false;
+    phone.store.change(id, { evidenceNote: "Corrected on phone." });
+    const failed = expect(phone.store.approve(
+      id, phone.draft(id).content, phone.approve(id)
+    )).rejects.toThrow();
+    await settle();
+    await failed;
+    await approveOn(laptop, id);
+    phone.network.online = true;
+    await phone.refresh();
+    expect(phone.draft(id).endedAs).toBe("approved");
+    expect(phone.storage.unsynced.get(id)?.content.evidenceNote).toBe("Corrected on phone.");
+    expect(phone.store.atRisk.drafts).toBe(1);
+  });
+
+  it("persists an undo across a lost response and reload", async () => {
+    const { server, phone, laptop, id } = await phoneAndLaptop();
+    const original = phone.draft(id).content.evidenceNote;
+    phone.network.loseReplies = true;
+    phone.store.change(id, { evidenceNote: "Intermediate." });
+    await settle();
+    phone.store.change(id, { evidenceNote: original });
+    expect(phone.draft(id).sync).not.toBe("saved");
+    expect(phone.storage.unsynced.get(id)?.content.evidenceNote).toBe(original);
+    await phone.store.close();
+    await openDevice(server, phone.storage);
+    await settle();
+    await laptop.refresh();
+    expect(laptop.draft(id).content.evidenceNote).toBe(original);
+  });
+
   it("ends the draft on every device", async () => {
     const { phone, laptop, id } = await phoneAndLaptop();
     await expect(approveOn(laptop, id)).resolves.toEqual({ success: true });
@@ -472,7 +505,7 @@ describe("approving", () => {
     await expect(approveOn(laptop, id)).resolves.toEqual({ success: true });
   });
 
-  it("treats its own unanswered approval as finished", async () => {
+  it("accepts an ending when there were no local corrections", async () => {
     const { laptop, id } = await phoneAndLaptop();
     laptop.network.loseReplies = true;
     const approval = laptop.store.approve(
@@ -489,7 +522,7 @@ describe("approving", () => {
     await laptop.refresh();
     expect(laptop.drafts()).toEqual([]);
     expect(laptop.events).toEqual([
-      { type: "removed", id, reason: "approved", here: true },
+      { type: "removed", id, reason: "approved", here: false },
     ]);
   });
 

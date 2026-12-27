@@ -98,8 +98,6 @@ type Entry = {
   endedAs: DraftEnding | null;
   discarding: boolean;
   approving: boolean;
-  /** Approved without an answer, so a later "already approved" can be ours. */
-  approvalSent: DraftContent | null;
   syncError: string;
   /** The server did not answer last time, and has not since. */
   unanswered: boolean;
@@ -211,7 +209,7 @@ export class DraftStore {
       lockedOut: mayBeOnlyCode
         ? entries.filter((entry) => !entry.discarding && !isUnsynced(entry)).length
         : 0,
-      drafts: entries.filter((entry) => !entry.endedAs && isUnsynced(entry))
+      drafts: entries.filter((entry) => isUnsynced(entry))
         .length,
       photos: entries.filter(
         (entry) => !entry.discarding && this.#isPhotoOnlyHere(entry)
@@ -315,7 +313,6 @@ export class DraftStore {
           return { success: false, error: CHANGED_ELSEWHERE };
         }
 
-        entry.approvalSent = reviewed;
         const result = await submit(entry.base.revision);
         if (result.success) {
           this.#finish(entry, "approved", true);
@@ -323,7 +320,6 @@ export class DraftStore {
         }
         if (!result.draft) return result;
 
-        entry.approvalSent = null;
         if (result.draft.status === "ended") {
           this.#setEnded(entry, result.draft.as);
           return result;
@@ -560,14 +556,10 @@ export class DraftStore {
   #receiveEnding(entry: Entry, as: DraftEnding): void {
     // The teacher is already deciding what to do with the work here.
     if (entry.endedAs) return;
-    const isOwnApproval =
-      as === "approved" &&
-      entry.approvalSent !== null &&
-      sameDraftContent(entry.approvalSent, entry.content);
-    const hasOtherWork =
-      !entry.discarding && !isOwnApproval && isUnsynced(entry);
-    if (hasOtherWork) this.#setEnded(entry, as);
-    else this.#finish(entry, as, isOwnApproval || entry.discarding);
+    // An ending identifies no particular approval attempt. Only the submit
+    // response can confirm that the server saved our exact reviewed fields.
+    if (!entry.discarding && isUnsynced(entry)) this.#setEnded(entry, as);
+    else this.#finish(entry, as, entry.discarding);
   }
 
   #setEnded(entry: Entry, as: DraftEnding): void {
@@ -856,7 +848,6 @@ export class DraftStore {
       endedAs: null,
       discarding: false,
       approving: false,
-      approvalSent: null,
       syncError: "",
       unanswered: false,
       dueAt: 0,
@@ -1076,6 +1067,7 @@ export class DraftStore {
 function isUnsynced(entry: Entry): boolean {
   return (
     entry.base.revision === 0 ||
+    entry.writeIds.length > 0 ||
     entry.discarding ||
     !sameDraftContent(entry.content, entry.base.content)
   );
