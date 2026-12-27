@@ -1,6 +1,9 @@
 import { parseDraftContent, type DraftContent } from "@/lib/drafts/draft-content";
 import type { DraftField } from "@/lib/drafts/merge-draft";
-import type { PhotoDraft } from "@/lib/evidence/normalize-evidence-photo";
+import type {
+  DraftPhotoType,
+  PhotoDraft,
+} from "@/lib/evidence/normalize-evidence-photo";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 /** The server's version that a page's work starts from. Zero is not confirmed. */
@@ -74,6 +77,7 @@ type StoredDraft = Sealed & {
 type StoredPhoto = Sealed & {
   key: string;
   expiresAt: number;
+  contentType: DraftPhotoType;
   width: number;
   height: number;
 };
@@ -370,11 +374,11 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
         ]);
         if (!cryptoKey || !record || record.expiresAt <= Date.now()) return null;
 
-        const { width, height } = record;
+        const { contentType, width, height } = record;
         const bytes = await unseal(cryptoKey, record);
         return {
-          blob: new Blob([bytes], { type: "image/webp" }),
-          contentType: "image/webp",
+          blob: new Blob([bytes], { type: contentType }),
+          contentType,
           byteSize: bytes.byteLength,
           width,
           height,
@@ -390,8 +394,15 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
         const cryptoKey = await deviceKey(workspaceId, true);
         if (!cryptoKey) return false;
         const sealed = await seal(cryptoKey, key, await photo.blob.arrayBuffer());
-        const { width, height } = photo;
-        const record: StoredPhoto = { ...sealed, key, expiresAt, width, height };
+        const { contentType, width, height } = photo;
+        const record: StoredPhoto = {
+          ...sealed,
+          key,
+          expiresAt,
+          contentType,
+          width,
+          height,
+        };
         if (isClosed) return false;
         return await withStore(PHOTOS, "readwrite", async (store) => {
           const photoCount = await result(store.count());

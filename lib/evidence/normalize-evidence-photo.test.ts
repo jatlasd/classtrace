@@ -9,7 +9,8 @@ describe("normalizeEvidencePhoto", () => {
     vi.unstubAllGlobals();
   });
 
-  it("normalizes a still photo locally and rejects source limits before decoding", async () => {
+  /** A browser writes the types it supports, and PNG for anything else. */
+  function browserThatWrites(...supported: string[]) {
     const close = vi.fn();
     vi.stubGlobal(
       "createImageBitmap",
@@ -23,8 +24,12 @@ describe("normalizeEvidencePhoto", () => {
         fillRect: vi.fn(),
         drawImage: vi.fn(),
       }),
-      toBlob: (callback: BlobCallback) =>
-        callback(new Blob([new Uint8Array([1, 2, 3])], { type: "image/webp" })),
+      toBlob: (callback: BlobCallback, requested: string) =>
+        callback(
+          new Blob([new Uint8Array([1, 2, 3])], {
+            type: supported.includes(requested) ? requested : "image/png",
+          })
+        ),
     };
     const createElement = document.createElement.bind(document);
     vi.spyOn(document, "createElement").mockImplementation((tagName) =>
@@ -32,6 +37,31 @@ describe("normalizeEvidencePhoto", () => {
         ? (canvas as unknown as HTMLCanvasElement)
         : createElement(tagName)
     );
+    return { close };
+  }
+
+  it("uses JPEG on an iPhone, where Safari cannot write WebP", async () => {
+    browserThatWrites("image/jpeg");
+    const result = await normalizeEvidencePhoto(
+      new File([new Uint8Array([1])], "photo.jpg", { type: "image/jpeg" })
+    );
+    expect(result).toMatchObject({
+      success: true,
+      photo: { contentType: "image/jpeg", blob: { type: "image/jpeg" } },
+    });
+  });
+
+  it("refuses a photo the browser can only write as PNG", async () => {
+    browserThatWrites();
+    await expect(
+      normalizeEvidencePhoto(
+        new File([new Uint8Array([1])], "photo.jpg", { type: "image/jpeg" })
+      )
+    ).resolves.toMatchObject({ success: false });
+  });
+
+  it("normalizes a still photo locally and rejects source limits before decoding", async () => {
+    const { close } = browserThatWrites("image/webp", "image/jpeg");
 
     const result = await normalizeEvidencePhoto(
       new File([new Uint8Array([1])], "ignored-name.jpg", {

@@ -7,10 +7,15 @@ const SUPPORTED_CLIENT_IMAGE_TYPES = new Set([
   "image/avif",
 ]);
 
-/** A photo ready to review and save. */
+/** WebP is smaller, but Safari cannot write it, so iPhones produce JPEG. */
+export const DRAFT_PHOTO_TYPES = ["image/webp", "image/jpeg"] as const;
+
+export type DraftPhotoType = (typeof DRAFT_PHOTO_TYPES)[number];
+
+/** A photo ready to review and save. The server re-encodes it on approval. */
 export type PhotoDraft = {
   blob: Blob;
-  contentType: "image/webp";
+  contentType: DraftPhotoType;
   byteSize: number;
   width: number;
   height: number;
@@ -20,8 +25,18 @@ export type NormalizePhotoResult =
   | { success: true; photo: PhotoDraft }
   | { success: false; error: string };
 
-function canvasBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {
-  return new Promise((resolve) => canvas.toBlob(resolve, "image/webp", quality));
+/** A browser that cannot write the requested type returns a PNG instead. */
+async function encodeCanvas(
+  canvas: HTMLCanvasElement,
+  quality: number
+): Promise<{ blob: Blob; contentType: DraftPhotoType } | null> {
+  for (const contentType of DRAFT_PHOTO_TYPES) {
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, contentType, quality)
+    );
+    if (blob?.type === contentType) return { blob, contentType };
+  }
+  return null;
 }
 
 export async function normalizeEvidencePhoto(
@@ -68,16 +83,17 @@ export async function normalizeEvidencePhoto(
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
 
       const quality = Math.max(0.42, 0.86 - attempt * 0.08);
-      const blob = await canvasBlob(canvas, quality);
-      if (!blob || blob.type !== "image/webp") {
+      const encoded = await encodeCanvas(canvas, quality);
+      if (!encoded) {
         return { success: false, error: "This photo could not be processed." };
       }
+      const { blob, contentType } = encoded;
       if (blob.size <= INPUT_LIMITS.evidencePhotoStoredBytes) {
         return {
           success: true,
           photo: {
             blob,
-            contentType: "image/webp",
+            contentType,
             byteSize: blob.size,
             width: canvas.width,
             height: canvas.height,

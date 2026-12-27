@@ -166,10 +166,13 @@ function draft(id: string, rawNote = "@Mary solved it"): UnsyncedDraft {
   };
 }
 
-function photo(bytes = [1, 2, 3]): PhotoDraft {
+function photo(
+  bytes = [1, 2, 3],
+  contentType: PhotoDraft["contentType"] = "image/webp"
+): PhotoDraft {
   return {
-    blob: new Blob([new Uint8Array(bytes)], { type: "image/webp" }),
-    contentType: "image/webp",
+    blob: new Blob([new Uint8Array(bytes)], { type: contentType }),
+    contentType,
     byteSize: bytes.length,
     width: 320,
     height: 240,
@@ -270,10 +273,18 @@ describe("device draft store", () => {
 
   it("restores a photo on this device until its draft ends", async () => {
     const store = createDeviceDraftStore("workspace_1");
-    expect(await store.savePhoto(PHOTO, photo())).toBe(true);
+    expect(await store.savePhoto(PHOTO, photo([1, 2, 3], "image/jpeg"))).toBe(
+      true
+    );
 
     const restored = await store.loadPhoto("draft_1", "photo_1");
-    expect(restored).toMatchObject({ byteSize: 3, width: 320, height: 240 });
+    expect(restored).toMatchObject({
+      blob: { type: "image/jpeg" },
+      contentType: "image/jpeg",
+      byteSize: 3,
+      width: 320,
+      height: 240,
+    });
     expect(new Uint8Array(await restored!.blob.arrayBuffer())).toEqual(
       new Uint8Array([1, 2, 3])
     );
