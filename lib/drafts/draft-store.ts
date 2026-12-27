@@ -107,6 +107,7 @@ type Entry = {
   /** The listing clock when the server last confirmed this draft. */
   confirmedAt: number;
   photo: EntryPhoto;
+  photoSource?: string;
   remoteChanges: number;
   view: OpenDraft | null;
 };
@@ -475,10 +476,12 @@ export class DraftStore {
     this.#handleSuccess();
     this.#status = "ready";
     this.#lockedDrafts = listing.locked;
-    for (const photoId of listing.photoIds) this.#syncedPhotos.add(photoId);
+    const arrived = new Set(listing.photoIds.filter((id) => !this.#syncedPhotos.has(id)));
+    for (const photoId of arrived) this.#syncedPhotos.add(photoId);
     this.#noteConnection();
     this.#receiveListing(listing, startedAt);
     for (const entry of this.#entries.values()) {
+      if (arrived.has(entry.photo.id)) this.#store(entry);
       if (!entry.syncError && !entry.photo.id) continue;
       // Whatever the server refused may be fine now, such as a full list.
       entry.syncError = "";
@@ -488,7 +491,8 @@ export class DraftStore {
       this.#touch(entry);
     }
     this.#publish();
-    await this.#device.sweep(listing.ended.map(({ id }) => id));
+    const retained = new Set([...this.#entries.values()].map((entry) => entry.photoSource ?? entry.id));
+    await this.#device.sweep(listing.ended.map(({ id }) => id).filter((id) => !retained.has(id)));
   }
 
   #receiveListing(
@@ -558,7 +562,8 @@ export class DraftStore {
     if (entry.endedAs) return;
     // An ending identifies no particular approval attempt. Only the submit
     // response can confirm that the server saved our exact reviewed fields.
-    if (!entry.discarding && isUnsynced(entry)) this.#setEnded(entry, as);
+    const pendingPhoto = entry.photo.state === "loading" || this.#isPhotoOnlyHere(entry);
+    if (!entry.discarding && (isUnsynced(entry) || pendingPhoto)) this.#setEnded(entry, as);
     else this.#finish(entry, as, entry.discarding);
   }
 
@@ -591,6 +596,7 @@ export class DraftStore {
       !entry.approving &&
       !entry.endedAs &&
       !entry.syncError &&
+      !entry.photoSource &&
       isUnsynced(entry)
     );
   }
@@ -783,7 +789,7 @@ export class DraftStore {
     const entry = this.#nextPhoto();
     if (!entry) return;
     const { photo } = entry;
-    const reference = { draftId: entry.id, photoId: photo.id };
+    const reference = { draftId: entry.photoSource ?? entry.id, photoId: photo.id };
     let moved = photo;
     try {
       moved = photo.draft
@@ -798,7 +804,13 @@ export class DraftStore {
         moved = { ...photo, isRefused: true, syncError };
       }
     }
-    if (entry.photo === photo) entry.photo = moved;
+    if (this.#entries.get(entry.id) !== entry || entry.photo !== photo) return;
+    if (entry.photoSource && moved.draft) {
+      this.attachPhoto(entry.id, moved.draft);
+      return;
+    }
+    entry.photo = moved;
+    if (moved.draft) this.#store(entry);
     this.#touch(entry);
     this.#publish();
   }
@@ -835,7 +847,7 @@ export class DraftStore {
   // Entries
 
   #add(
-    draft: Pick<Entry, "id" | "capturedAt" | "expiresAt" | "content" | "base">
+    draft: Pick<Entry, "id" | "capturedAt" | "expiresAt" | "content" | "base" | "photoSource">
   ): Entry {
     const entry: Entry = {
       id: draft.id,
@@ -854,6 +866,7 @@ export class DraftStore {
       request: null,
       confirmedAt: this.#clock,
       photo: NO_PHOTO,
+      photoSource: draft.photoSource,
       remoteChanges: 0,
       view: null,
     };
@@ -864,18 +877,21 @@ export class DraftStore {
   }
 
   /** Starts another draft of the same capture. It lasts no longer than the first. */
-  #copy({ capturedAt, photo }: Entry, version: DraftContent): Entry {
-    const content = { ...version, photoId: null };
+  #copy(entry: Entry, version: DraftContent, source = entry.photoSource ?? entry.id): Entry {
+    const { capturedAt, photo } = entry;
+    const ready = photo.id === version.photoId ? photo.draft : undefined;
+    // Until the bytes arrive, retain the original authenticated reference
+    // locally. A different draft needs its own photo ID and encryption.
+    const content = ready ? { ...version, photoId: null } : version;
     const copy = this.#add({
       id: crypto.randomUUID(),
       capturedAt,
-      expiresAt: capturedAt + DRAFT_LIFETIME_MS,
+      expiresAt: entry.expiresAt,
       content,
+      photoSource: content.photoId ? source : undefined,
       base: { revision: 0, writeId: "", content },
     });
-    if (photo.draft && photo.id === version.photoId) {
-      this.#attach(copy, photo.draft);
-    }
+    if (ready) this.#attach(copy, ready);
     return copy;
   }
 
@@ -888,7 +904,7 @@ export class DraftStore {
       open.writeIds.push(...work.writeIds);
       this.#store(open);
       if (work.discarding || sameDraftContent(work.content, open.content)) return;
-      const copy = this.#copy(open, { ...work.content, versionOf: open.id });
+      const copy = this.#copy(open, { ...work.content, versionOf: open.id }, work.photoSource ?? work.id);
       this.#emit({ type: "split", id: open.id, copyId: copy.id });
       this.#changed(copy, 0);
       return;
@@ -900,6 +916,7 @@ export class DraftStore {
     entry.writeIds = [...work.writeIds];
     entry.discarding = work.discarding;
     entry.content = work.content;
+    entry.photoSource = work.photoSource;
     this.#receive(entry, { ...base, expiresAt });
     this.#loadPhoto(entry);
     this.#touch(entry);
@@ -923,7 +940,10 @@ export class DraftStore {
     entry.content = content;
     this.#touch(entry);
     if (content.photoId === previousPhotoId) return;
-    if (previousPhotoId) void this.#device.removePhoto(entry.id, previousPhotoId);
+    if (previousPhotoId && !entry.photoSource) {
+      void this.#device.removePhoto(entry.id, previousPhotoId);
+    }
+    entry.photoSource = undefined;
     this.#loadPhoto(entry);
   }
 
@@ -952,8 +972,12 @@ export class DraftStore {
     if (entry.photo.id === photoId) return;
     const loading: EntryPhoto = { id: photoId, state: "loading" };
     entry.photo = loading;
-    void this.#device.loadPhoto(entry.id, photoId).then((draft) => {
-      if (entry.photo !== loading) return;
+    void this.#device.loadPhoto(entry.photoSource ?? entry.id, photoId).then((draft) => {
+      if (this.#entries.get(entry.id) !== entry || entry.photo !== loading) return;
+      if (entry.photoSource && draft) {
+        this.attachPhoto(entry.id, draft);
+        return;
+      }
       entry.photo = draft
         ? { ...loading, state: "ready", draft }
         : { ...loading, state: "elsewhere" };
@@ -965,7 +989,9 @@ export class DraftStore {
 
   /** Keeps unsynced work in this browser, and only while it is unsynced. */
   #store(entry: Entry): void {
-    if (!isUnsynced(entry)) {
+    // Keep the text and its photo reference together through an offline restart.
+    const pendingPhoto = entry.content.photoId && !this.#syncedPhotos.has(entry.content.photoId);
+    if (!isUnsynced(entry) && !pendingPhoto) {
       void this.#device.remove(entry.id);
       return;
     }
@@ -979,6 +1005,7 @@ export class DraftStore {
         base,
         writeIds: [...entry.writeIds],
         discarding: entry.discarding,
+        photoSource: entry.photoSource,
       })
       .then((isKept) => {
         if (isKept === this.#keepsUnsyncedWork || this.#isClosed) return;
@@ -992,7 +1019,7 @@ export class DraftStore {
     this.#entries.delete(entry.id);
     this.#finished.add(entry.id);
     void this.#device.remove(entry.id);
-    if (entry.content.photoId) {
+    if (entry.content.photoId && !entry.photoSource) {
       void this.#device.removePhoto(entry.id, entry.content.photoId);
     }
     if (!entry.discarding) {

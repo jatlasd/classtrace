@@ -23,6 +23,8 @@ export type UnsyncedDraft = {
   /** Saves that were sent without an answer. */
   writeIds: string[];
   discarding: boolean;
+  /** A conflict copy still needs the photo sealed for this draft. */
+  photoSource?: string;
 };
 
 export type DeviceDraftStore = {
@@ -358,8 +360,9 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
         ? await unseal(cryptoKey, record).then(readUnsynced).catch(() => null)
         : null;
       // Written under this page before the old copy goes, so it is never lost.
-      if (draft && !(await write(draft.id, draft))) break;
-      if (draft) claimed.push(draft);
+      if (!draft) continue;
+      if (!(await write(draft.id, draft))) break;
+      claimed.push(draft);
       await withStore(UNSYNCED, "readwrite", (store) =>
         result(store.delete(record.key))
       ).catch(() => undefined);

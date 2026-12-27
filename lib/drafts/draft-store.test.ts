@@ -664,6 +664,50 @@ describe("photos", () => {
     expect(server.savedPhotos).toHaveBeenCalledOnce();
   });
 
+  it("retains the only photo and its note across an offline restart", async () => {
+    const server = createDraftServer();
+    server.limits.photos = 0;
+    const phone = await openDevice(server);
+    const id = captureWithPhoto(phone);
+    await settle();
+    await phone.store.close();
+    const next = await openDevice(server, phone.storage, { online: false });
+    expect(next.draft(id).photo).toEqual(photo);
+    expect(next.store.atRisk.photos).toBe(1);
+    server.limits.photos = 100;
+    next.network.online = true;
+    await next.refresh();
+    expect(server.photos.size).toBe(1);
+    expect(next.storage.unsynced.size).toBe(0);
+  });
+
+  it("recovers the source photo when a conflict splits during download", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    const id = captureWithPhoto(phone);
+    await settle();
+    const connection = server.connect();
+    connection.vault.loadPhoto = () => new Promise(() => {});
+    const storage = createBrowserStorage();
+    const laptop = new DraftStore(connection.openVault, storage.openPage);
+    const started = laptop.start();
+    await settle();
+    await started;
+    laptop.change(id, { evidenceNote: "Laptop version." });
+    phone.store.change(id, { evidenceNote: "Phone version." });
+    phone.store.saveBeforeHiding();
+    await settle();
+    const copy = laptop.getSnapshot().drafts.find((draft) => draft.id !== id)!;
+    expect(copy.photoState).not.toBe("none");
+    expect(copy.sync).not.toBe("saved");
+    await laptop.close();
+    const reopened = await openDevice(server, storage);
+    await settle();
+    expect(reopened.draft(copy.id).photo).toEqual(photo);
+    expect(reopened.draft(copy.id).content.photoId).not.toBe(phone.draft(id).content.photoId);
+    expect(server.photos.size).toBe(2);
+  });
+
   it("finish syncing after the page that took them closed too soon", async () => {
     const server = createDraftServer();
     const phone = await openDevice(server);
