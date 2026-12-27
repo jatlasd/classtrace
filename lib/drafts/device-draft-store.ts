@@ -40,6 +40,7 @@ export type DeviceDraftStore = {
   ): Promise<HeldDraftCode | null>;
   /** Work left by pages that have closed, newest first. This page now holds it. */
   claim(): Promise<UnsyncedDraft[]>;
+  readonly recoveryIncomplete?: boolean;
   /** Each resolves to whether this browser actually kept the change. */
   put(draft: UnsyncedDraft): Promise<boolean>;
   remove(draftId: string): Promise<boolean>;
@@ -233,6 +234,7 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
   const pageId = crypto.randomUUID();
   const waiting = new Map<string, UnsyncedDraft | null>();
   let writing: Promise<boolean> | null = null;
+  let recoveryIncomplete = false;
   let isPageLocked = false;
   let isClosed = false;
 
@@ -358,8 +360,10 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
         ? await unseal(cryptoKey, record).then(readUnsynced).catch(() => null)
         : null;
       // Written under this page before the old copy goes, so it is never lost.
-      if (!draft) continue;
-      if (!(await write(draft.id, draft))) break;
+      if (!draft || !(await write(draft.id, draft))) {
+        recoveryIncomplete = true;
+        continue;
+      }
       claimed.push(draft);
       await withStore(UNSYNCED, "readwrite", (store) =>
         result(store.delete(record.key))
@@ -403,7 +407,12 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
       }
     },
 
+    get recoveryIncomplete() {
+      return recoveryIncomplete;
+    },
+
     async claim() {
+      recoveryIncomplete = false;
       try {
         await lockPage();
         // One page at a time, so two tabs reopening together do not share work.
@@ -417,6 +426,7 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
             )
           : await claimClosedPages();
       } catch {
+        recoveryIncomplete = true;
         return [];
       }
     },

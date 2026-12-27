@@ -55,6 +55,7 @@ export type DraftsSnapshot = {
   drafts: OpenDraft[];
   closed?: boolean;
   showCodeReminder?: boolean;
+  recoveryIncomplete?: boolean;
   /** Whether this browser has the code that opens the teacher's drafts. */
   connection: DraftConnection;
   /** Drafts on the account that this browser cannot open. */
@@ -146,7 +147,7 @@ export class DraftStore {
   #status: DraftsSnapshot["status"] = "loading";
   #connection: DraftConnection = "unknown";
   #lockedDrafts = 0;
-  #keepsUnsyncedWork = true;
+  readonly #unkept = new Set<string>();
   #snapshot: DraftsSnapshot | null = null;
   #refreshing: Promise<void> | null = null;
   #movingPhoto: Promise<void> | null = null;
@@ -188,7 +189,8 @@ export class DraftStore {
       showCodeReminder: this.#connection === "connected" && this.#vault.createdCode,
       connection: this.#connection,
       lockedDrafts: this.#lockedDrafts,
-      keepsUnsyncedWork: this.#keepsUnsyncedWork,
+      keepsUnsyncedWork: this.#unkept.size === 0,
+      recoveryIncomplete: this.#device.recoveryIncomplete,
       drafts: [...this.#entries.values()]
         .filter((entry) => !entry.discarding)
         .sort((first, second) => second.capturedAt - first.capturedAt)
@@ -448,6 +450,7 @@ export class DraftStore {
     clearTimeout(this.#syncTimer);
     clearTimeout(this.#expiryTimer);
     this.#entries.clear();
+    this.#unkept.clear();
     this.#syncedPhotos.clear();
     this.#finished.clear();
     this.#connection = "unknown";
@@ -565,7 +568,10 @@ export class DraftStore {
       // Someone kept working on it elsewhere, so that work wins.
       entry.discarding = false;
       this.#emit({ type: "restored", id: entry.id });
-    } else if (sameDraftContent(mine, entry.base.content)) {
+    } else if (
+      sameDraftContent(mine, entry.base.content) &&
+      (mine.photoId === theirs.content.photoId || !this.#hasPendingPhoto(entry))
+    ) {
       this.#emit({ type: "updated", id: entry.id });
     } else {
       copy = this.#copy(entry, { ...mine, versionOf: mine.versionOf ?? entry.id });
@@ -582,9 +588,11 @@ export class DraftStore {
     if (entry.endedAs) return;
     // An ending identifies no particular approval attempt. Only the submit
     // response can confirm that the server saved our exact reviewed fields.
-    const pendingPhoto = entry.photo.state === "loading" || this.#isPhotoOnlyHere(entry);
-    if (!entry.discarding && (isUnsynced(entry) || pendingPhoto)) this.#setEnded(entry, as);
-    else this.#finish(entry, as, entry.discarding);
+    if (!entry.discarding && this.#needsRecovery(entry)) {
+      this.#setEnded(entry, as);
+    } else {
+      this.#finish(entry, as, entry.discarding);
+    }
   }
 
   #setEnded(entry: Entry, as: DraftEnding): void {
@@ -751,6 +759,15 @@ export class DraftStore {
   }
 
   // Photos
+
+  #hasPendingPhoto({ photo }: Entry): boolean {
+    return (photo.state === "loading" || photo.state === "ready") &&
+      !this.#syncedPhotos.has(photo.id);
+  }
+
+  #needsRecovery(entry: Entry): boolean {
+    return isUnsynced(entry) || this.#hasPendingPhoto(entry);
+  }
 
   #isPhotoOnlyHere({ photo }: Entry): boolean {
     return photo.state === "ready" && !this.#syncedPhotos.has(photo.id);
@@ -926,7 +943,11 @@ export class DraftStore {
       open.writeIds.push(...work.writeIds);
       this.#store(open);
       if (work.discarding || sameDraftContent(work.content, open.content)) return;
-      const copy = this.#copy(open, { ...work.content, versionOf: work.content.versionOf ?? open.id }, work.photoSource ?? work.id);
+      const copy = this.#copy(
+        open,
+        { ...work.content, versionOf: work.content.versionOf ?? open.id },
+        work.photoSource ?? work.id
+      );
       this.#emit({ type: "split", id: open.id, copyId: copy.id });
       this.#changed(copy, 0);
       return;
@@ -1012,8 +1033,8 @@ export class DraftStore {
   /** Keeps unsynced work in this browser, and only while it is unsynced. */
   #store(entry: Entry): void {
     // Keep the text and its photo reference together through an offline restart.
-    const pendingPhoto = entry.content.photoId && !this.#syncedPhotos.has(entry.content.photoId);
-    if (!isUnsynced(entry) && !pendingPhoto) {
+    if (!this.#needsRecovery(entry)) {
+      this.#unkept.delete(entry.id);
       void this.#device.remove(entry.id);
       return;
     }
@@ -1030,8 +1051,10 @@ export class DraftStore {
         photoSource: entry.photoSource,
       })
       .then((isKept) => {
-        if (isKept === this.#keepsUnsyncedWork || this.#isClosed) return;
-        this.#keepsUnsyncedWork = isKept;
+        if (this.#entries.get(id) !== entry || !this.#needsRecovery(entry)) return;
+        if (this.#unkept.has(id) === !isKept) return;
+        if (isKept) this.#unkept.delete(id);
+        else this.#unkept.add(id);
         this.#publish();
       });
   }
@@ -1039,6 +1062,7 @@ export class DraftStore {
   #finish(entry: Entry, reason: DraftEnding, here: boolean): void {
     if (this.#entries.get(entry.id) !== entry) return;
     this.#entries.delete(entry.id);
+    this.#unkept.delete(entry.id);
     this.#finished.add(entry.id);
     void this.#device.remove(entry.id);
     if (entry.content.photoId && !entry.photoSource) {
@@ -1076,6 +1100,7 @@ export class DraftStore {
     const isPhotoOnlyHere = this.#isPhotoOnlyHere(entry);
     const isPending = isUnsynced(entry) || isPhotoOnlyHere;
     const cannotSend =
+      Boolean(entry.photoSource) ||
       Boolean(entry.syncError) ||
       entry.photo.isRefused ||
       entry.unanswered ||

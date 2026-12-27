@@ -117,8 +117,10 @@ export function EvidenceFeed({
     () => new Set()
   );
   const [dismissedReminder, setDismissedReminder] = useState(false);
-  const { status, closed, showCodeReminder, connection, lockedDrafts, drafts, keepsUnsyncedWork } =
-    usePageDrafts(workspaceId);
+  const {
+    status, closed, showCodeReminder, recoveryIncomplete, connection,
+    lockedDrafts, drafts, keepsUnsyncedWork,
+  } = usePageDrafts(workspaceId);
   const isInteractive = useIsInteractive();
   const earliestDate = localDateKey(new Date(workspaceCreatedAt).getTime());
   const evidenceTimeZone = isInteractive
@@ -510,6 +512,13 @@ export function EvidenceFeed({
           disabled={!isInteractive || closed}
           onCapture={handleCapture}
         />
+
+        {recoveryIncomplete ? (
+          <p role="alert" className="mt-3 text-sm text-danger">
+            Some local work may be missing. Keep this browser’s data and try
+            opening your drafts again before signing out.
+          </p>
+        ) : null}
 
         {showCodeReminder && !dismissedReminder && drafts.length > 0 ? (
           <aside aria-label="Protect your drafts" className="mt-4 rounded-lg bg-live-soft p-4 text-sm">

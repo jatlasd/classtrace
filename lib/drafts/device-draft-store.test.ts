@@ -109,6 +109,21 @@ describe("device draft store", () => {
     expect(browser.rows("unsynced")).toHaveLength(1);
   });
 
+  it("keeps an unreadable recovery record for another attempt", async () => {
+    await createDeviceDraftStore("workspace_1").put(draft("draft_1"));
+    browser.closePages();
+    const [row] = browser.rows("unsynced");
+    const bytes = new Uint8Array(row.ciphertext as ArrayBuffer);
+    bytes[0] ^= 1;
+    const next = createDeviceDraftStore("workspace_1");
+    expect(await next.claim()).toEqual([]);
+    expect(next.recoveryIncomplete).toBe(true);
+    expect(browser.rows("unsynced")).toHaveLength(1);
+    bytes[0] ^= 1;
+    expect(await next.claim()).toEqual([draft("draft_1")]);
+    expect(next.recoveryIncomplete).toBe(false);
+  });
+
   it("removes work once the server has it", async () => {
     const store = createDeviceDraftStore("workspace_1");
     await store.put(draft("draft_1"));

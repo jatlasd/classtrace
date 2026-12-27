@@ -390,6 +390,20 @@ describe("losing the connection", () => {
     expect(phone.store.atRisk.drafts).toBe(1);
   });
 
+  it("does not clear one draft’s storage warning when another write succeeds", async () => {
+    const phone = await openDevice(createDraftServer(), createBrowserStorage(), { online: false });
+    phone.storage.settings.works = false;
+    const id = captureOn(phone);
+    await settle();
+    phone.storage.settings.works = true;
+    captureOn(phone, "@Mary read aloud.");
+    await settle();
+    expect(phone.store.getSnapshot().keepsUnsyncedWork).toBe(false);
+    phone.store.change(id, { evidenceNote: "Revised." });
+    await settle();
+    expect(phone.store.getSnapshot().keepsUnsyncedWork).toBe(true);
+  });
+
   it("stops asking the server about a draft it refused until it changes", async () => {
     const server = createDraftServer();
     const save = vi
@@ -780,6 +794,21 @@ describe("photos", () => {
     await settle();
     expect(phone.draft(id).photo).toEqual(retake);
     expect(phone.storage.photos.size).toBe(1);
+  });
+
+  it("keeps the only copy of an upload removed on another device", async () => {
+    const server = createDraftServer();
+    server.limits.photos = 0;
+    const phone = await openDevice(server);
+    const id = captureWithPhoto(phone);
+    await settle();
+    const laptop = await openDevice(server);
+    laptop.store.removePhoto(id);
+    await settle();
+    await phone.refresh();
+    expect(phone.draft(id).photoState).toBe("none");
+    expect(phone.drafts().find((draft) => draft.content.versionOf === id)?.photo).toEqual(photo);
+    expect(phone.store.atRisk.photos).toBe(1);
   });
 
   it("are deleted from the device when they are removed anywhere", async () => {
