@@ -1,24 +1,15 @@
 "use client";
 
-import { useClerk } from "@clerk/nextjs";
 import { LogOut } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useSignOut } from "@/components/auth/use-sign-out";
 import { getAppRouteLabel } from "@/components/dashboard/app-navigation";
 import { AppPrimaryNavigation } from "@/components/dashboard/app-primary-navigation";
 import { AppShellDrawer } from "@/components/dashboard/app-shell-drawer";
+import { useDraftSync, usePageDrafts } from "@/components/dashboard/use-page-drafts";
 import { BrandLockup } from "@/components/layout/brand-lockup";
 import { StudentQuickJump } from "@/components/students/student-quick-jump";
-import {
-  clearTemporaryEvidenceDrafts,
-  subscribeToTemporaryDraftCleanup,
-} from "@/lib/evidence/temporary-draft-cleanup";
-import {
-  loadSessionDrafts,
-  nextLocalMidnight,
-  subscribeToSessionDraftChanges,
-} from "@/lib/evidence/session-draft-storage";
 import { routes } from "@/lib/routes";
 
 function routeContextFor(pathname: string): string | null {
@@ -37,70 +28,9 @@ type AppShellNavigationProps = {
 
 export function AppShellNavigation({ workspaceId }: AppShellNavigationProps) {
   const pathname = usePathname();
-  const { signOut } = useClerk();
-  const [isSigningOut, setIsSigningOut] = useState(false);
-  const [signOutFailed, setSignOutFailed] = useState(false);
-  const [draftCount, setDraftCount] = useState(0);
-
-  useEffect(() => subscribeToTemporaryDraftCleanup(), []);
-
-  useEffect(() => {
-    let midnightTimer: number | undefined;
-
-    function syncDraftCount(): void {
-      let storage: Storage | null = null;
-      try {
-        storage = window.sessionStorage;
-      } catch {
-        // A blocked storage API behaves like an empty session draft queue.
-      }
-      setDraftCount(loadSessionDrafts(storage, workspaceId).drafts.length);
-    }
-
-    function scheduleMidnightSync(): void {
-      const now = Date.now();
-      const delay = Math.max(0, nextLocalMidnight(now) - now + 50);
-      midnightTimer = window.setTimeout(() => {
-        syncDraftCount();
-        scheduleMidnightSync();
-      }, delay);
-    }
-
-    function handleVisibilityChange(): void {
-      if (document.visibilityState === "visible") {
-        syncDraftCount();
-      }
-    }
-
-    syncDraftCount();
-    scheduleMidnightSync();
-    const unsubscribe = subscribeToSessionDraftChanges(syncDraftCount);
-    window.addEventListener("focus", syncDraftCount);
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
-    return () => {
-      if (midnightTimer !== undefined) {
-        window.clearTimeout(midnightTimer);
-      }
-      unsubscribe();
-      window.removeEventListener("focus", syncDraftCount);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    };
-  }, [workspaceId]);
-
-  async function handleSignOut(): Promise<void> {
-    if (isSigningOut) return;
-
-    setSignOutFailed(false);
-    setIsSigningOut(true);
-    try {
-      await clearTemporaryEvidenceDrafts();
-      await signOut({ redirectUrl: routes.root });
-    } catch {
-      setSignOutFailed(true);
-      setIsSigningOut(false);
-    }
-  }
+  const { isSigningOut, requestSignOut, notice } = useSignOut();
+  const draftCount = usePageDrafts(workspaceId).drafts.length;
+  useDraftSync(workspaceId);
 
   const isFeed = pathname === routes.feed;
   const routeContext = routeContextFor(pathname);
@@ -132,7 +62,7 @@ export function AppShellNavigation({ workspaceId }: AppShellNavigationProps) {
             <button
               type="button"
               disabled={isSigningOut}
-              onClick={() => void handleSignOut()}
+              onClick={requestSignOut}
               className="hidden h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 text-[13px] font-medium text-fg-3 outline-none transition-colors hover:bg-plate hover:text-fg focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base disabled:cursor-wait disabled:opacity-60 lg:inline-flex"
             >
               <LogOut aria-hidden="true" className="size-3.5" strokeWidth={2} />
@@ -141,16 +71,16 @@ export function AppShellNavigation({ workspaceId }: AppShellNavigationProps) {
             <AppShellDrawer
               draftCount={draftCount}
               pathname={pathname}
-              signOutFailed={signOutFailed}
               isSigningOut={isSigningOut}
-              onSignOut={() => void handleSignOut()}
+              signOutNotice={notice}
+              onSignOut={requestSignOut}
             />
           </div>
         </div>
-        {signOutFailed ? (
-          <p role="alert" className="hidden bg-danger-soft px-4 py-2 text-center text-sm text-danger lg:block">
-            Couldn’t sign out. Check your connection and try again.
-          </p>
+        {notice ? (
+          <div className="mx-auto hidden max-w-[1240px] px-8 pb-3 lg:block">
+            {notice}
+          </div>
         ) : null}
       </header>
 

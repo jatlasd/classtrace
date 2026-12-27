@@ -206,6 +206,7 @@ async function replaceWorkspaceInsideTransaction(
     input.mode
   );
 
+  await transaction.evidenceDraft.deleteMany({ where: { workspaceId } });
   await transaction.evidenceRecord.deleteMany({ where: { workspaceId } });
   await transaction.rosterStudent.deleteMany({ where: { workspaceId } });
   await transaction.classGroup.deleteMany({ where: { workspaceId } });

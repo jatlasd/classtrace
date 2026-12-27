@@ -4,6 +4,15 @@ import { Prisma } from "@/lib/generated/prisma/client";
 import { normalizeTag } from "@/lib/format-tag";
 import { prisma } from "@/lib/db/prisma";
 import { withSerializableTransactionRetry } from "@/lib/db/serializable-transaction";
+import {
+  isDraftIdentifier,
+  isDraftRevision,
+  type DraftMoved,
+} from "@/lib/drafts/draft-content";
+import {
+  closeApprovedDraft,
+  DraftNotCurrentError,
+} from "@/lib/drafts/evidence-drafts";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
 import {
   dateKeyAtOffset,
@@ -62,6 +71,8 @@ type EvidenceRecordCreateData = {
 
 type EvidenceRecordCreateArgs = {
   data: EvidenceRecordCreateData;
+  /** The draft version the teacher reviewed. It ends with the same save. */
+  draftRevision: number;
   select: {
     id: true;
   };
@@ -115,6 +126,8 @@ export type SaveValidatedEvidenceDatabase = {
 export type SaveValidatedEvidenceInput = {
   /** Browser-generated draft ID. Retries of one approved draft must reuse it. */
   sourceDraftId: string;
+  /** The saved version the teacher reviewed, or 0 if it was never synced. */
+  draftRevision: number;
   rosterStudentId: string;
   evidenceDate: string;
   evidenceDateOffsetMinutes: number;
@@ -132,7 +145,7 @@ export type SaveValidatedEvidenceInput = {
 /** What the teacher approved, before its draft ID and photo are attached. */
 export type ReviewedEvidenceInput = Omit<
   SaveValidatedEvidenceInput,
-  "sourceDraftId" | "photoBytes"
+  "sourceDraftId" | "draftRevision" | "photoBytes"
 >;
 
 export type SaveValidatedEvidenceSuccess = {
@@ -146,8 +159,8 @@ export type SaveValidatedEvidenceResult =
   | {
       success: false;
       error: string;
-      /** This draft already has a saved record whose content differs. */
-      alreadySaved?: true;
+      /** The draft changed or ended somewhere else, so nothing was saved. */
+      draft?: DraftMoved;
     };
 
 type SaveValidatedEvidenceForWorkspaceArgs = {
@@ -209,6 +222,13 @@ const evidenceDatabase: SaveValidatedEvidenceDatabase = {
             if (!student) {
               throw new ActiveEvidenceOwnerChangedError();
             }
+
+            await closeApprovedDraft(
+              transaction,
+              { workspaceId: args.data.workspaceId, id: args.data.sourceDraftId },
+              args.draftRevision,
+              args.data.validatedAt
+            );
 
             const existingEvidenceCount = await transaction.evidenceRecord.count({
               where: { workspaceId: args.data.workspaceId },
@@ -359,9 +379,8 @@ function resultForSavedDraft(
   if (!matchesSavedEvidence(saved, submitted)) {
     return {
       success: false,
-      alreadySaved: true,
-      error:
-        "An earlier version of this draft is already saved. To keep it, delete this draft. To use these changes instead, delete the saved record, then approve again.",
+      draft: { status: "ended", as: "approved" },
+      error: "A different version of this draft is already saved.",
     };
   }
 
@@ -377,7 +396,10 @@ export async function saveValidatedEvidenceForWorkspace(
   database: SaveValidatedEvidenceDatabase = evidenceDatabase
 ): Promise<SaveValidatedEvidenceResult> {
   const sourceDraftId = normalizeRequiredText(args.input.sourceDraftId);
-  if (!sourceDraftId || sourceDraftId.length > INPUT_LIMITS.identifier) {
+  if (
+    !isDraftIdentifier(sourceDraftId) ||
+    !isDraftRevision(args.input.draftRevision)
+  ) {
     return { success: false, error: "Review the evidence and try again." };
   }
 
@@ -601,6 +623,7 @@ export async function saveValidatedEvidenceForWorkspace(
   try {
     const evidence = await database.evidenceRecord.create({
       data: { ...submitted, classGroupId: student.classGroupId },
+      draftRevision: args.input.draftRevision,
       select: { id: true },
     });
 
@@ -623,6 +646,17 @@ export async function saveValidatedEvidenceForWorkspace(
       .findBySourceDraft(draftKey)
       .catch(() => null);
     if (savedAnyway) return resultForSavedDraft(savedAnyway, submitted);
+
+    if (error instanceof DraftNotCurrentError) {
+      return {
+        success: false,
+        draft: error.moved,
+        error:
+          error.moved.status === "changed"
+            ? "This draft was changed on another device. Review it again before approving."
+            : "This draft is no longer open.",
+      };
+    }
 
     captureOperationalError("evidence.save", error);
     return { success: false, error: "Failed to save evidence." };

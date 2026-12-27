@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { CheckCircle2, X } from "lucide-react";
 import { saveValidatedEvidence } from "@/actions/evidence";
 import { createRosterStudent } from "@/actions/roster";
@@ -11,37 +18,38 @@ import {
   type DraftReviewQueueItem,
 } from "@/components/dashboard/draft-review-queue";
 import { EvidenceCaptureCard } from "@/components/dashboard/evidence-capture-card";
-import { useCaptureDrafts, type DraftFeedItem } from "./use-capture-drafts";
 import type {
   CreateStudentFromReviewInput,
   CreateStudentFromReviewResult,
   StudentResolutionClassOption,
 } from "@/components/dashboard/student-resolution-field";
 import { EvidenceFeedHeader } from "@/components/dashboard/evidence-feed-header";
-import { QuickCaptureCard } from "@/components/dashboard/quick-capture-card";
+import {
+  QuickCaptureCard,
+  type Capture,
+} from "@/components/dashboard/quick-capture-card";
 import { SavedEvidenceSection } from "@/components/dashboard/saved-evidence-section";
+import { usePageDrafts } from "@/components/dashboard/use-page-drafts";
 import { useSavedEvidence } from "@/components/dashboard/use-saved-evidence";
 import { Button } from "@/components/ui/button";
+import { localDateKey } from "@/lib/drafts/draft-content";
+import { describeDraft } from "@/lib/drafts/draft-review";
+import type { DraftEvent, OpenDraft } from "@/lib/drafts/draft-store";
 import {
-  displayToInterpretationFields,
-  reviewDraft,
-  validateSingleStudentForInterpretation,
-} from "@/lib/evidence/capture-validation";
+  formatCaptureTime,
+  formatExpiry,
+  isExpiringSoon,
+} from "@/lib/drafts/format-draft-time";
+import { getPageDraftStore } from "@/lib/drafts/page-draft-store";
 import type { EvidenceFeedPage } from "@/lib/evidence/evidence-feed-records";
-import type { PhotoDraft } from "@/lib/evidence/photo-draft-storage";
 import type {
   ReviewedEvidenceInput,
   SaveValidatedEvidenceInput,
   SaveValidatedEvidenceResult,
   SaveValidatedEvidenceSuccess,
 } from "@/lib/evidence/save-validated-evidence";
-import { draftToDisplay } from "@/lib/note-processing/draft-to-display";
-import type { NoteDraft } from "@/lib/note-processing/types";
 import { routes } from "@/lib/routes";
-import {
-  resolveCaptureStudents,
-  type CaptureRosterStudent,
-} from "@/lib/students/resolve-capture-students";
+import type { CaptureRosterStudent } from "@/lib/students/resolve-capture-students";
 
 type EvidenceFeedProps = {
   workspaceId: string;
@@ -56,7 +64,25 @@ type EvidenceFeedProps = {
 
 type FeedToast =
   | { kind: "draft"; draftId: string; message: string }
-  | { kind: "saved"; studentId: string; message: string };
+  | { kind: "saved"; studentId: string; message: string }
+  | { kind: "notice"; message: string };
+
+const ENDED_ELSEWHERE = {
+  approved: "That draft was approved on another device.",
+  discarded: "That draft was deleted on another device.",
+  expired: "That draft reached seven days and was deleted.",
+} as const;
+
+const subscribeToNothing = () => () => undefined;
+
+/** False on the server and until the browser has taken over the page. */
+function useIsInteractive(): boolean {
+  return useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false
+  );
+}
 
 export function EvidenceFeed({
   workspaceId,
@@ -80,22 +106,19 @@ export function EvidenceFeed({
     useState(false);
   const previousDraftCountRef = useRef(0);
   const draftRemovalShouldRecoverFocusRef = useRef(false);
+  const approvingDraftIdRef = useRef<string | null>(null);
+  const requestedStudentIdsRef = useRef(new Set<string>());
   const [toast, setToast] = useState<FeedToast | null>(null);
-  const drafts = useCaptureDrafts(workspaceId, (activeIds) => {
-    const focusInsideQueue = Boolean(
-      document.activeElement?.closest("[data-draft-review-queue]")
-    );
-    markDraftRemovalIntent(focusInsideQueue);
-    setToast((current) =>
-      current?.kind === "draft" && !activeIds.has(current.draftId) ? null : current
-    );
-  });
-  const {
-    ready: sessionDraftsReady,
-    items: activeDraftItems,
-    reviewProjections,
-  } = drafts;
-  const evidenceTimeZone = sessionDraftsReady
+  const [visitedDraftIds, setVisitedDraftIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [changingStudentIds, setChangingStudentIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const { status, drafts, keepsUnsyncedWork } = usePageDrafts(workspaceId);
+  const isInteractive = useIsInteractive();
+  const earliestDate = localDateKey(new Date(workspaceCreatedAt).getTime());
+  const evidenceTimeZone = isInteractive
     ? Intl.DateTimeFormat().resolvedOptions().timeZone
     : "UTC";
   const activeRosterStudents = useMemo(() => {
@@ -116,13 +139,60 @@ export function EvidenceFeed({
     setSuppressQueueFocusRecovery(!recoverFocus);
   }
 
-  useEffect(() => {
-    if (!sessionDraftsReady) {
-      previousDraftCountRef.current = 0;
+  const handleDraftEvent = useEffectEvent((event: DraftEvent) => {
+    if (event.type === "other_account") return;
+    if (event.type === "restored") {
+      setToast({
+        kind: "notice",
+        message:
+          "That draft has newer changes from another device, so it was kept.",
+      });
       return;
     }
 
-    const currentCount = activeDraftItems.length;
+    const wasOpen = isDraftQueueOpen && activeDraftId === event.id;
+    if (event.type === "updated") {
+      if (wasOpen) {
+        setToast({ kind: "notice", message: "Updated from another device." });
+      }
+      return;
+    }
+
+    if (event.type === "left_behind") {
+      if (event.reason === "approved") savedEvidence.refreshAfterMutation();
+      return;
+    }
+
+    const { id, reason, here } = event;
+    if (approvingDraftIdRef.current === id) {
+      markDraftRemovalIntent(true);
+    } else if (!here || reason === "approved") {
+      markDraftRemovalIntent(
+        Boolean(document.activeElement?.closest("[data-draft-review-queue]"))
+      );
+    }
+    setToast((current) => {
+      if (wasOpen && !here) {
+        return { kind: "notice", message: ENDED_ELSEWHERE[reason] };
+      }
+      return current?.kind === "draft" && current.draftId === id
+        ? null
+        : current;
+    });
+
+    if (reason !== "approved" || approvingDraftIdRef.current === id) return;
+    // Approved elsewhere, or here with an answer that arrived late.
+    savedEvidence.refreshAfterMutation();
+    if (here) setToast({ kind: "notice", message: "Evidence saved." });
+  });
+
+  useEffect(
+    () => getPageDraftStore(workspaceId).onEvent(handleDraftEvent),
+    [workspaceId]
+  );
+
+  useEffect(() => {
+    const currentCount = drafts.length;
     if (previousDraftCountRef.current > 0 && currentCount === 0) {
       setIsDraftQueueOpen(false);
       setActiveDraftId(null);
@@ -133,7 +203,7 @@ export function EvidenceFeed({
 
     previousDraftCountRef.current = currentCount;
     draftRemovalShouldRecoverFocusRef.current = false;
-  }, [activeDraftItems.length, sessionDraftsReady]);
+  }, [drafts.length]);
 
   useEffect(() => {
     if (!toast) return;
@@ -142,80 +212,99 @@ export function EvidenceFeed({
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const queueItems = useMemo<DraftReviewQueueItem[]>(
+  const reviews = useMemo(
     () =>
-      activeDraftItems.map((item) => {
-        const display = draftToDisplay(item.draft, activeRosterStudents);
-        const validation = validateSingleStudentForInterpretation(display);
-        const projection = reviewProjections.get(item.id);
-        const mentionedStudent =
-          validation.status === "valid_one_student"
-            ? validation.student
-            : undefined;
-        const student = projection ? projection.student : mentionedStudent;
-        const studentLabel =
-          student?.displayName ??
-          (validation.status === "unresolved_student" &&
-          validation.studentNames.length === 1
-            ? `@${validation.studentNames[0]}`
-            : "Student needed");
-        const photoOnly = item.photo && !display.cleanText.trim();
-        const preview = projection ?? reviewDraft({
-          studentResolved: Boolean(student),
-          photoMissing: Boolean(item.photoMissing),
-          hasPhoto: Boolean(item.photo),
-          evidenceNote: display.cleanText,
-          fields: photoOnly ? null : displayToInterpretationFields(display),
-        }).preview;
-
-        return {
-          id: item.id,
-          studentLabel,
-          studentContext: student
-            ? [`@${student.mentionHandle}`, student.classGroupName]
-                .filter(Boolean)
-                .join(" · ")
-            : undefined,
-          note: preview.note,
-          filing: preview.filing,
-          timestamp: item.timestamp,
-          attention: preview.attention,
-          hasPhoto: Boolean(item.photo) || Boolean(item.photoMissing),
-        };
-      }),
-    [activeDraftItems, activeRosterStudents, reviewProjections]
+      new Map(
+        drafts.map((draft) => [
+          draft.id,
+          describeDraft(draft.content, {
+            roster: activeRosterStudents,
+            photo: draft.photoState,
+            earliestDate,
+            studentChanging: changingStudentIds.has(draft.id),
+          }),
+        ])
+      ),
+    [activeRosterStudents, changingStudentIds, drafts, earliestDate]
   );
 
-  async function handleDraft(
-    draft: NoteDraft,
-    identity: { id: string; capturedAt: number },
-    photo?: PhotoDraft
-  ): Promise<void> {
-    const resolution = resolveCaptureStudents(
-      draft.parsed.mentions,
-      activeRosterStudents
+  // A student added on another device is not in the roster this page loaded.
+  useEffect(() => {
+    const missing = drafts.flatMap(({ id, content }) =>
+      reviews.get(id)?.draftStudent.status === "unavailable" &&
+      content.rosterStudentId &&
+      !requestedStudentIdsRef.current.has(content.rosterStudentId)
+        ? [content.rosterStudentId]
+        : []
     );
+    if (missing.length === 0) return;
+    for (const id of missing) requestedStudentIdsRef.current.add(id);
+    router.refresh();
+  }, [drafts, reviews, router]);
 
-    if (
-      resolution.status !== "resolved_one_student" &&
-      resolution.status !== "unresolved_student" &&
-      !(photo && resolution.status === "no_student_mentioned")
-    ) {
-      return;
+  function describeQueueItem(draft: OpenDraft): DraftReviewQueueItem {
+    const { draftStudent, student, preview } = reviews.get(draft.id)!;
+    const isWaiting = draft.sync === "waiting";
+    let sync =
+      draft.photoState === "none"
+        ? "On all your devices"
+        : "Photo on one device only";
+    if (draft.endedAs || draft.conflict) sync = "";
+    else if (draft.sync === "saving") sync = "Saving…";
+    else if (draft.syncError) sync = `Only on this device. ${draft.syncError}`;
+    else if (isWaiting) {
+      sync = keepsUnsyncedWork
+        ? "Only on this device for now"
+        : "Not saved yet. Keep this page open";
     }
 
-    await drafts.addDraft(draft, identity, photo);
+    return {
+      id: draft.id,
+      studentLabel:
+        student?.displayName ??
+        (draftStudent.status === "unmatched"
+          ? `@${draftStudent.mention}`
+          : "Student needed"),
+      note: preview.note,
+      filing: preview.filing,
+      timestamp: formatCaptureTime(draft.capturedAt),
+      attention: draft.endedAs
+        ? "Ended elsewhere"
+        : draft.conflict
+          ? "Choose a version"
+          : preview.attention,
+      hasPhoto: draft.photoState !== "none",
+      isWaiting: isWaiting && !draft.conflict,
+      sync,
+      expiry: formatExpiry(draft.expiresAt),
+      isExpiringSoon: isExpiringSoon(draft.expiresAt),
+      remoteChanges: draft.remoteChanges,
+    };
+  }
+
+  function openDraft(id: string | null): void {
+    setActiveDraftId(id);
+    if (id) setVisitedDraftIds((current) => new Set(current).add(id));
+  }
+
+  function handleCapture({ rawNote, students, photo }: Capture): void {
+    const student =
+      students.status === "resolved_one_student" ? students.student : null;
+    const draftId = getPageDraftStore(workspaceId).capture({
+      rawNote,
+      rosterStudentId: student?.id ?? null,
+      photo,
+    });
     setIsDraftQueueOpen(false);
-    setActiveDraftId(null);
+    openDraft(null);
     setToast({
       kind: "draft",
-      draftId: identity.id,
-      message:
-        resolution.status === "resolved_one_student"
-          ? `Draft added for ${resolution.student.displayName}.`
-          : resolution.status === "unresolved_student"
-            ? `Draft added for @${resolution.unresolvedMentions[0]}.`
-            : "Photo draft added.",
+      draftId,
+      message: student
+        ? `Draft added for ${student.displayName}.`
+        : students.status === "unresolved_student"
+          ? `Draft added for @${students.unresolvedMentions[0]}.`
+          : "Photo draft added.",
     });
   }
 
@@ -243,29 +332,38 @@ export function EvidenceFeed({
     return { success: true, student };
   }
 
-  async function handleValidate(
-    id: string,
-    reviewed: ReviewedEvidenceInput,
-    reviewedPhoto?: PhotoDraft
+  async function handleApprove(
+    draft: OpenDraft,
+    reviewed: ReviewedEvidenceInput
   ): Promise<SaveValidatedEvidenceResult> {
-    const formData = new FormData();
-    const input: SaveValidatedEvidenceInput = { ...reviewed, sourceDraftId: id };
-    formData.set("evidence", JSON.stringify(input));
-    if (reviewedPhoto) formData.set("photo", reviewedPhoto.blob);
-    const result = await saveValidatedEvidence(formData);
-    if (!result.success && result.alreadySaved) {
-      savedEvidence.refreshAfterMutation();
+    approvingDraftIdRef.current = draft.id;
+    try {
+      return await getPageDraftStore(
+        workspaceId
+      ).approve<SaveValidatedEvidenceResult>(
+        draft.id,
+        draft.content,
+        (draftRevision) => {
+          const input: SaveValidatedEvidenceInput = {
+            ...reviewed,
+            sourceDraftId: draft.id,
+            draftRevision,
+          };
+          const formData = new FormData();
+          formData.set("evidence", JSON.stringify(input));
+          if (draft.photo) formData.set("photo", draft.photo.blob);
+          return saveValidatedEvidence(formData);
+        }
+      );
+    } finally {
+      approvingDraftIdRef.current = null;
     }
-    return result;
   }
 
   function handleSaveCompleted(
-    id: string,
     result: SaveValidatedEvidenceSuccess,
     { id: studentId, displayName: studentName }: CaptureRosterStudent
   ): void {
-    markDraftRemovalIntent(true);
-    void drafts.removeDraft(id);
     setToast({
       kind: "saved",
       studentId,
@@ -277,41 +375,51 @@ export function EvidenceFeed({
     savedEvidence.refreshAfterMutation();
   }
 
-  function handleDeleteCapture(id: string) {
-    markDraftRemovalIntent(true);
-    void drafts.removeDraft(id);
-    setToast((current) =>
-      current?.kind === "draft" && current.draftId === id ? null : current
-    );
+  function setChangingStudent(id: string, isChanging: boolean): void {
+    setChangingStudentIds((current) => {
+      const next = new Set(current);
+      if (isChanging) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   }
 
-  function renderCaptureCard(item: DraftFeedItem) {
+  function renderCaptureCard(draft: OpenDraft) {
+    const { id } = draft;
+    const store = getPageDraftStore(workspaceId);
     return (
       <EvidenceCaptureCard
-        draft={item.draft}
-        timestamp={item.timestamp}
-        capturedAt={item.timestampMs}
-        workspaceCreatedAt={workspaceCreatedAt}
+        draft={draft}
+        review={reviews.get(id)!}
+        timestamp={formatCaptureTime(draft.capturedAt)}
+        earliestDate={earliestDate}
         rosterStudents={activeRosterStudents}
         classGroups={classGroups}
-        onValidate={(reviewed, photo) => handleValidate(item.id, reviewed, photo)}
-        onSaved={(result, student) => handleSaveCompleted(item.id, result, student)}
-        onCreateStudent={handleCreateStudent}
-        photo={item.photo}
-        photoMissing={item.photoMissing}
-        photoRecoveryWarning={item.photoRecoveryWarning}
-        onPhotoChange={(photo) => drafts.changePhoto(item, photo)}
-        onPhotoRemove={() => drafts.changePhoto(item)}
-        onReviewProjectionChange={(projection) =>
-          drafts.setReview(item.id, projection)
+        isChangingStudent={changingStudentIds.has(id)}
+        onChange={(changes) => store.change(id, changes)}
+        onChangingStudentChange={(isChanging) =>
+          setChangingStudent(id, isChanging)
         }
-        onDelete={() => handleDeleteCapture(item.id)}
+        onApprove={(reviewed) => handleApprove(draft, reviewed)}
+        onSaved={handleSaveCompleted}
+        onCreateStudent={handleCreateStudent}
+        onPhotoAttach={(photo) => store.attachPhoto(id, photo)}
+        onPhotoRemove={() => store.removePhoto(id)}
+        onSettleConflict={(keep) => store.settleConflict(id, keep)}
+        onKeepAsNew={() => {
+          markDraftRemovalIntent(false);
+          openDraft(store.keepAsNew(id));
+        }}
+        onDelete={() => {
+          markDraftRemovalIntent(true);
+          store.discard(id);
+        }}
       />
     );
   }
 
-  const isReviewing = isDraftQueueOpen && activeDraftItems.length > 0;
-  const savedNotice =
+  const isReviewing = isDraftQueueOpen && drafts.length > 0;
+  const queueNotice =
     toast?.kind === "saved" ? (
       <p className="flex min-w-0 items-center gap-1.5 font-medium text-fg">
         <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
@@ -324,6 +432,8 @@ export function EvidenceFeed({
           Open trace
         </Link>
       </p>
+    ) : toast?.kind === "notice" ? (
+      <p className="font-medium text-fg">{toast.message}</p>
     ) : null;
   const notification = toast ? (
     <div
@@ -341,14 +451,14 @@ export function EvidenceFeed({
           size="sm"
           variant="ghost"
           onClick={() => {
-            setActiveDraftId(toast.draftId);
+            openDraft(toast.draftId);
             setIsDraftQueueOpen(true);
             setToast(null);
           }}
         >
           Review
         </Button>
-      ) : (
+      ) : toast.kind === "saved" ? (
         <Button asChild size="sm" variant="ghost">
           <Link
             href={routes.student(toast.studentId)}
@@ -357,7 +467,7 @@ export function EvidenceFeed({
             Open trace
           </Link>
         </Button>
-      )}
+      ) : null}
       <button
         type="button"
         aria-label="Dismiss notification"
@@ -380,24 +490,26 @@ export function EvidenceFeed({
           initialStudent={initialCaptureStudent}
           initialStudentError={initialCaptureStudentError}
           tagSuggestions={tagSuggestions}
-          disabled={!sessionDraftsReady}
-          onDraft={handleDraft}
+          disabled={!isInteractive}
+          onCapture={handleCapture}
         />
 
         <DraftReviewQueue
-          items={queueItems}
+          items={drafts.map(describeQueueItem)}
+          status={status}
+          onRetryLoading={() => void getPageDraftStore(workspaceId).refresh()}
           open={isDraftQueueOpen}
           onOpenChange={setIsDraftQueueOpen}
-          notification={savedNotice}
+          notification={queueNotice}
           activeDraftId={activeDraftId}
-          onActiveDraftChange={setActiveDraftId}
+          onActiveDraftChange={openDraft}
           suppressFocusRecovery={suppressQueueFocusRecovery}
           renderReview={(id) => {
-            // Keep visited editors mounted so corrections survive switching drafts.
-            if (id !== activeDraftId && !reviewProjections.has(id))
-              return null;
-            const item = activeDraftItems.find((draft) => draft.id === id);
-            return item ? renderCaptureCard(item) : null;
+            // Visited editors stay mounted, so a save that fails after the
+            // teacher moves on can still say so.
+            if (id !== activeDraftId && !visitedDraftIds.has(id)) return null;
+            const draft = drafts.find((candidate) => candidate.id === id);
+            return draft ? renderCaptureCard(draft) : null;
           }}
         />
       </section>
@@ -406,7 +518,7 @@ export function EvidenceFeed({
         sectionRef={resultsSectionRef}
         evidence={savedEvidence}
         evidenceTimeZone={evidenceTimeZone}
-        useRelativeDays={sessionDraftsReady}
+        useRelativeDays={isInteractive}
         onBackToCapture={() =>
           setComposerFocusRequestKey((current) => current + 1)
         }

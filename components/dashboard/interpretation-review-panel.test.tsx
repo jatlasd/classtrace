@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { useEffect, useState } from "react";
 import {
   cleanup,
   fireEvent,
@@ -9,9 +10,10 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createDraftContent } from "@/lib/drafts/draft-content";
+import { describeDraft, type DraftDescription } from "@/lib/drafts/draft-review";
+import type { DraftPhotoState } from "@/lib/evidence/capture-validation";
 import { SAVED_EVIDENCE_CLASSIFICATION_LABELS } from "@/lib/evidence/evidence-classifications";
-import { buildNoteDraft } from "@/lib/note-processing/build-note-draft";
-import { draftToDisplay } from "@/lib/note-processing/draft-to-display";
 import { InterpretationReviewPanel } from "./interpretation-review-panel";
 
 const roster = [
@@ -39,24 +41,65 @@ function saved() {
   });
 }
 
-function renderPanel(
-  capture: string,
-  props: Partial<PanelProps> = {}
-): NonNullable<PanelProps["onConfirm"]> {
-  const onConfirm = props.onConfirm ?? saved();
-  render(
+type HarnessProps = Partial<PanelProps> & {
+  capture: string;
+  photoState?: DraftPhotoState;
+};
+
+const onReview = vi.fn<(review: DraftDescription) => void>();
+const latestReview = () => onReview.mock.lastCall![0];
+
+/** Holds the draft, as the feed does. */
+function PanelHarness({
+  capture,
+  photoState = "none",
+  rosterStudents = roster,
+  onConfirm = saved(),
+  ...props
+}: HarnessProps) {
+  const [content, setContent] = useState(() =>
+    createDraftContent({
+      rawNote: capture,
+      capturedAt: new Date(2026, 5, 16, 10).getTime(),
+      rosterStudentId: null,
+      photoId: photoState === "none" ? null : "photo_1",
+    })
+  );
+  const [isChangingStudent, setIsChangingStudent] = useState(false);
+  const review = describeDraft(content, {
+    roster: rosterStudents,
+    photo: photoState,
+    earliestDate: "2026-06-01",
+    studentChanging: isChangingStudent,
+  });
+  useEffect(() => onReview(review));
+
+  return (
     <InterpretationReviewPanel
-      display={draftToDisplay(buildNoteDraft(capture), roster)}
-      rosterStudents={roster}
-      classGroups={[{ id: "class_reading", name: "Reading" }]}
-      onCreateStudent={vi.fn()}
-      capturedAt={new Date("2026-06-16T14:00:00.000Z").getTime()}
+      content={content}
+      review={review}
       timestamp="10:00 AM"
-      workspaceCreatedAt="2026-06-01T12:00:00.000Z"
-      {...props}
+      earliestDate="2026-06-01"
+      rosterStudents={rosterStudents}
+      classGroups={[{ id: "class_reading", name: "Reading" }]}
+      isChangingStudent={isChangingStudent}
+      onChange={(changes) =>
+        setContent((current) => ({ ...current, ...changes }))
+      }
+      onChangingStudentChange={setIsChangingStudent}
+      onCreateStudent={vi.fn()}
       onConfirm={onConfirm}
+      {...props}
     />
   );
+}
+
+function renderPanel(
+  capture: string,
+  props: Omit<HarnessProps, "capture"> = {}
+): PanelProps["onConfirm"] {
+  const onConfirm = props.onConfirm ?? saved();
+  render(<PanelHarness capture={capture} {...props} onConfirm={onConfirm} />);
   return onConfirm;
 }
 
@@ -322,10 +365,7 @@ describe("InterpretationReviewPanel", () => {
   });
 
   it("lets the teacher move a matched draft to a different student", async () => {
-    const onReviewProjectionChange = vi.fn();
-    const onConfirm = renderPanel("@Mary finished one paragraph", {
-      onReviewProjectionChange,
-    });
+    const onConfirm = renderPanel("@Mary finished one paragraph");
     fireEvent.click(screen.getByRole("button", { name: "Change student" }));
     fireEvent.click(screen.getByRole("button", { name: "Keep student" }));
     expect(
@@ -338,9 +378,7 @@ describe("InterpretationReviewPanel", () => {
     fireEvent.keyDown(search, { key: "Enter" });
 
     expect(screen.getByRole("heading", { name: "Jeremy" })).toBeTruthy();
-    expect(onReviewProjectionChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ student: roster[1], attention: "" })
-    );
+    expect(latestReview()).toMatchObject({ student: roster[1], blocker: null });
     approve();
     await waitFor(() => expect(onConfirm).toHaveBeenCalledOnce());
     expect(vi.mocked(onConfirm).mock.calls[0][0]).toMatchObject({
@@ -350,10 +388,7 @@ describe("InterpretationReviewPanel", () => {
   });
 
   it("cannot approve for the original student while a change is unfinished", async () => {
-    const onReviewProjectionChange = vi.fn();
-    const onConfirm = renderPanel("@Mary finished one paragraph", {
-      onReviewProjectionChange,
-    });
+    const onConfirm = renderPanel("@Mary finished one paragraph");
     fireEvent.click(screen.getByRole("button", { name: "Change student" }));
 
     const search = screen.getByRole("combobox", { name: "Choose roster student" });
@@ -362,9 +397,7 @@ describe("InterpretationReviewPanel", () => {
 
     expect(screen.queryByRole("button", { name: "Approve and save" })).toBeNull();
     expect(screen.queryByText(/Saves to Mary/)).toBeNull();
-    expect(onReviewProjectionChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ attention: "Changing student" })
-    );
+    expect(latestReview().preview.attention).toBe("Changing student");
     const next = screen.getByRole("button", { name: "Choose a student" });
     next.focus();
     fireEvent.click(next);
@@ -382,16 +415,9 @@ describe("InterpretationReviewPanel", () => {
 
   it("asks again, and never falls back, when the chosen student leaves the roster", () => {
     const panel = (rosterStudents: typeof roster) => (
-      <InterpretationReviewPanel
-        display={draftToDisplay(
-          buildNoteDraft("@Mary finished one paragraph"),
-          rosterStudents
-        )}
+      <PanelHarness
+        capture="@Mary finished one paragraph"
         rosterStudents={rosterStudents}
-        classGroups={[]}
-        onCreateStudent={vi.fn()}
-        workspaceCreatedAt="2026-06-01T12:00:00.000Z"
-        onConfirm={vi.fn()}
       />
     );
     const { rerender } = render(panel(roster));
@@ -402,42 +428,41 @@ describe("InterpretationReviewPanel", () => {
     expect(screen.getByRole("button", { name: "Approve and save" })).toBeTruthy();
 
     rerender(panel([roster[0]]));
-    expect(screen.getByRole("heading", { name: "Who is this about?" })).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "Choose the student again" })
+    ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Approve and save" })).toBeNull();
   });
 
-  it("reports what a queued draft still needs", async () => {
-    const onReviewProjectionChange = vi.fn();
-    renderPanel("@Mary struggled with fractions #math", { onReviewProjectionChange });
-    expect(onReviewProjectionChange).toHaveBeenLastCalledWith({
-      note: "struggled with fractions #math",
-      filing: "Academic check-in · fractions · struggling · #math",
-      attention: "",
+  it("reports what a queued draft still needs", () => {
+    renderPanel("@Mary struggled with fractions #math");
+    expect(latestReview()).toMatchObject({
       student: roster[0],
+      preview: {
+        note: "struggled with fractions #math",
+        filing: "Academic check-in · fractions · struggling · #math",
+        attention: "",
+      },
     });
 
     fireEvent.change(screen.getByLabelText("Evidence date"), {
       target: { value: "2026-05-31" },
     });
-    expect(onReviewProjectionChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ attention: "Needs a date" })
-    );
+    expect(latestReview().preview.attention).toBe("Needs a date");
     fireEvent.click(screen.getByRole("button", { name: "Fix the date" }));
     expect(document.activeElement).toBe(screen.getByLabelText("Evidence date"));
     fireEvent.click(screen.getByRole("button", { name: "Undo change to date" }));
 
     editNote("  ");
-    expect(onReviewProjectionChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        note: "Evidence note needed.",
-        attention: "Needs a note",
-      })
-    );
+    expect(latestReview().preview).toMatchObject({
+      note: "Evidence note needed.",
+      attention: "Needs a note",
+    });
     expect(screen.queryByRole("button", { name: "Approve and save" })).toBeNull();
   });
 
   it("saves photo-only evidence after the teacher chooses one student", async () => {
-    const onConfirm = renderPanel("", { hasPhoto: true });
+    const onConfirm = renderPanel("", { photoState: "ready" });
     expect(screen.getByRole("heading", { name: "Who is this about?" })).toBeTruthy();
     const search = screen.getByRole("combobox", { name: "Choose roster student" });
     fireEvent.change(search, { target: { value: "mary" } });
@@ -455,7 +480,7 @@ describe("InterpretationReviewPanel", () => {
   });
 
   it("reads a note added to a photo only when asked", () => {
-    renderPanel("@Mary", { hasPhoto: true });
+    renderPanel("@Mary", { photoState: "ready" });
     editNote("solved two step equations with one prompt");
     expect(screen.getByRole("button", { name: "Choose a type" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Use new reading" }));
@@ -466,9 +491,9 @@ describe("InterpretationReviewPanel", () => {
     expect(screen.getByRole("button", { name: "Approve and save" })).toBeTruthy();
   });
 
-  it("withholds approval while a restored photo is unresolved", () => {
+  it("withholds approval while the photo is on another device", () => {
     renderPanel("@Mary struggled with fractions", {
-      photoResolutionRequired: true,
+      photoState: "elsewhere",
       photo: <p>Photo needs attention</p>,
     });
     expect(screen.queryByRole("button", { name: "Approve and save" })).toBeNull();

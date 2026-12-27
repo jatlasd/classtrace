@@ -40,7 +40,7 @@ describe("beta agreement persistence", () => {
       where: {
         teacherProfileId_agreementVersion: {
           teacherProfileId: "teacher_1",
-          agreementVersion: "2026-08-21",
+          agreementVersion: "2026-12-26",
         },
       },
       select: {
@@ -115,13 +115,13 @@ describe("beta agreement persistence", () => {
       where: {
         teacherProfileId_agreementVersion: {
           teacherProfileId: "teacher_1",
-          agreementVersion: "2026-08-21",
+          agreementVersion: "2026-12-26",
         },
       },
       update: {},
       create: {
         teacherProfileId: "teacher_1",
-        agreementVersion: "2026-08-21",
+        agreementVersion: "2026-12-26",
         termsVersion: "2026-12-26",
         privacyVersion: "2026-12-26",
         acceptedAt,

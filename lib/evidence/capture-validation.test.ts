@@ -6,7 +6,6 @@ import {
   parseFollowUpNotes,
   parseTags,
   reviewDraft,
-  validateSingleStudentForInterpretation,
 } from "./capture-validation";
 
 const roster = [
@@ -82,8 +81,7 @@ describe("reviewDraft", () => {
   };
   const ready = {
     studentResolved: true,
-    photoMissing: false,
-    hasPhoto: false,
+    photo: "none" as const,
     evidenceNote: "Mary explained the first step.",
     fields,
   };
@@ -97,8 +95,9 @@ describe("reviewDraft", () => {
 
   it.each([
     ["student", "Needs a student", { studentResolved: false, studentChanging: true }],
-    ["student_change", "Changing student", { studentChanging: true, photoMissing: true }],
-    ["photo", "Photo missing", { photoMissing: true, evidenceNote: "" }],
+    ["student_change", "Changing student", { studentChanging: true, photo: "elsewhere" as const }],
+    ["photo_loading", "Loading photo", { photo: "loading" as const }],
+    ["photo", "Photo not here", { photo: "elsewhere" as const, evidenceNote: "" }],
     ["content", "Needs a note", { evidenceNote: "  ", dateValid: false }],
     [
       "evidence_type",
@@ -115,8 +114,17 @@ describe("reviewDraft", () => {
 
   it("does not ask a photo without a note for a type", () => {
     expect(
-      reviewDraft({ ...ready, hasPhoto: true, evidenceNote: "", fields: null })
-    ).toMatchObject({ blocker: null, preview: { filing: "Photo evidence" } });
+      reviewDraft({
+        ...ready,
+        photo: "ready",
+        evidenceNote: "",
+        fields: { ...fields, evidenceType: "" },
+      })
+    ).toMatchObject({
+      blocker: null,
+      photoOnly: true,
+      preview: { filing: "Photo evidence" },
+    });
   });
 });
 
@@ -129,76 +137,6 @@ describe("Evidence note prefill", () => {
 
     expect(display.cleanText).toBe("worked on reading");
     expect(display.tags).toEqual(["reading"]);
-  });
-});
-
-describe("validateSingleStudentForInterpretation", () => {
-  it("allows exactly one resolved student", () => {
-    const display = draftToDisplay(
-      buildNoteDraft("@Mary worked through the reading passage #reading"),
-      roster
-    );
-
-    expect(validateSingleStudentForInterpretation(display)).toEqual({
-      status: "valid_one_student",
-      student: roster[1],
-    });
-  });
-
-  it("allows repeated mentions of the same resolved roster student", () => {
-    const repeatedMentionRoster = [
-      {
-        id: "student_mary",
-        displayName: "Mary",
-        mentionHandle: "mary",
-        classGroupName: "Reading",
-      },
-    ];
-    const display = draftToDisplay(
-      buildNoteDraft("@Mary checked her work after @Mary used a strategy #reading"),
-      repeatedMentionRoster
-    );
-
-    expect(display.studentMentions).toHaveLength(1);
-    expect(validateSingleStudentForInterpretation(display)).toEqual({
-      status: "valid_one_student",
-      student: repeatedMentionRoster[0],
-    });
-  });
-
-  it("blocks review validation with no student", () => {
-    const display = draftToDisplay(
-      buildNoteDraft("Worked through the reading passage #reading"),
-      roster
-    );
-
-    expect(validateSingleStudentForInterpretation(display)).toEqual({
-      status: "no_student",
-    });
-  });
-
-  it("blocks review validation with unresolved students", () => {
-    const display = draftToDisplay(
-      buildNoteDraft("@Unknown worked through the reading passage #reading"),
-      roster
-    );
-
-    expect(validateSingleStudentForInterpretation(display)).toEqual({
-      status: "unresolved_student",
-      studentNames: ["Unknown"],
-    });
-  });
-
-  it("blocks review validation with multiple students", () => {
-    const display = draftToDisplay(
-      buildNoteDraft("@Mary and @Jeremy worked through the passage #reading"),
-      roster
-    );
-
-    expect(validateSingleStudentForInterpretation(display)).toEqual({
-      status: "multiple_students",
-      studentNames: ["Mary", "Jeremy"],
-    });
   });
 });
 

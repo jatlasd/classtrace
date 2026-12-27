@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   cleanup,
+  createEvent,
   fireEvent,
   render,
   screen,
@@ -15,35 +16,29 @@ import {
   type DraftReviewQueueItem,
 } from "./draft-review-queue";
 
-const items: DraftReviewQueueItem[] = [
-  {
-    id: "first",
-    studentLabel: "First",
-    note: "First note",
+function queueItem(
+  id: string,
+  changes: Partial<DraftReviewQueueItem> = {}
+): DraftReviewQueueItem {
+  const label = id[0].toUpperCase() + id.slice(1);
+  return {
+    id,
+    studentLabel: label,
+    note: `${label} note`,
     filing: "General observation",
-    timestamp: "Just now",
+    timestamp: "9:05 AM",
     attention: "",
     hasPhoto: false,
-  },
-  {
-    id: "middle",
-    studentLabel: "Middle",
-    note: "Middle note",
-    filing: "General observation",
-    timestamp: "Just now",
-    attention: "",
-    hasPhoto: false,
-  },
-  {
-    id: "last",
-    studentLabel: "Last",
-    note: "Last note",
-    filing: "General observation",
-    timestamp: "Just now",
-    attention: "",
-    hasPhoto: false,
-  },
-];
+    isWaiting: false,
+    sync: "On all your devices",
+    expiry: "Expires Sat, Jan 2",
+    isExpiringSoon: false,
+    remoteChanges: 0,
+    ...changes,
+  };
+}
+
+const items = [queueItem("first"), queueItem("middle"), queueItem("last")];
 
 function rowButtons(dialog: HTMLElement): HTMLButtonElement[] {
   return Array.from(
@@ -76,8 +71,20 @@ function QueueHarness({
       >
         Remove middle externally
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          setQueueItems((current) =>
+            current.map((item) => ({ ...item, remoteChanges: 1 }))
+          )
+        }
+      >
+        Change externally
+      </button>
       <DraftReviewQueue
         items={queueItems}
+        status="ready"
+        onRetryLoading={vi.fn()}
         open={open}
         onOpenChange={setOpen}
         activeDraftId={activeDraftId}
@@ -312,5 +319,83 @@ describe("DraftReviewQueue", () => {
     expect(
       screen.getByRole("button", { name: /Middle note/ }).textContent
     ).not.toContain("Needs");
+  });
+
+  it("ignores approval of a record another device has just changed", () => {
+    const onApprove = vi.fn();
+    render(<QueueHarness onApprove={onApprove} />);
+    const dialog = openQueue();
+    const approve = within(dialog).getByRole("button", { name: "Approve first" });
+    // Browsers time events on the page clock, which jsdom does not.
+    function approveAfter(ms: number) {
+      const click = createEvent.click(approve);
+      Object.defineProperty(click, "timeStamp", {
+        value: performance.now() + ms,
+      });
+      fireEvent(approve, click);
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: "Change externally" }));
+    approveAfter(300);
+    expect(onApprove).not.toHaveBeenCalled();
+    approveAfter(800);
+    expect(onApprove.mock.calls).toEqual([["first"]]);
+  });
+
+  it("says where drafts are, and points out one about to expire", () => {
+    render(
+      <QueueHarness
+        initialItems={[
+          queueItem("first", {
+            isWaiting: true,
+            sync: "Only on this device for now",
+          }),
+          queueItem("middle", {
+            isExpiringSoon: true,
+            expiry: "Expires tomorrow",
+          }),
+          queueItem("last"),
+        ]}
+      />
+    );
+    expect(
+      screen.getByText("Some drafts are only on this device for now")
+    ).toBeTruthy();
+    expect(screen.getAllByLabelText("Only on this device")).toHaveLength(2);
+    expect(
+      screen.getByRole("button", { name: /Middle note/ }).textContent
+    ).toContain("Expires tomorrow");
+    expect(
+      screen.getByRole("button", { name: /Last note/ }).textContent
+    ).not.toContain("Expires");
+
+    const dialog = openQueue();
+    expect(
+      within(dialog).getByText("Only on this device for now · Expires Sat, Jan 2")
+    ).toBeTruthy();
+  });
+
+  it("keeps a failed load apart from having no drafts", () => {
+    const onRetryLoading = vi.fn();
+    const queue = (status: "loading" | "ready" | "unavailable") => (
+      <DraftReviewQueue
+        items={[]}
+        status={status}
+        onRetryLoading={onRetryLoading}
+        open={false}
+        onOpenChange={vi.fn()}
+        activeDraftId={null}
+        onActiveDraftChange={vi.fn()}
+        renderReview={() => null}
+      />
+    );
+    const { rerender } = render(queue("loading"));
+    expect(screen.getByText("Loading drafts…")).toBeTruthy();
+    rerender(queue("ready"));
+    expect(screen.getByText("No drafts to review")).toBeTruthy();
+    rerender(queue("unavailable"));
+    expect(screen.queryByText("No drafts to review")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetryLoading).toHaveBeenCalledOnce();
   });
 });

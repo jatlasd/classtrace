@@ -1,8 +1,23 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-async function clearDraftsAndOpenCapture(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    window.sessionStorage.clear();
+/** Answers draft sync here, so tests share no drafts and leave none behind. */
+async function openCaptureWithoutDrafts(page: Page): Promise<void> {
+  await page.route("**/app/drafts", async (route) => {
+    const request = route.request();
+    if (request.method() === "GET") {
+      return route.fulfill({ json: { drafts: [], ended: [] } });
+    }
+    if (request.method() === "DELETE") {
+      return route.fulfill({ json: { status: "ended", as: "discarded" } });
+    }
+    const { revision, ageMs } = request.postDataJSON();
+    return route.fulfill({
+      json: {
+        status: "saved",
+        revision: revision + 1,
+        expiresAt: Date.now() - ageMs + 7 * 24 * 60 * 60_000,
+      },
+    });
   });
   await page.goto("/app", { waitUntil: "domcontentloaded" });
   await expect(page.getByLabel("What happened?")).toBeVisible({
@@ -45,7 +60,7 @@ async function expectVisibleFocusInsideDialog(
 test.describe("capture review queue focus", () => {
   test("keeps native Tab inside visible queue controls", async ({ page }) => {
     test.setTimeout(60_000);
-    await clearDraftsAndOpenCapture(page);
+    await openCaptureWithoutDrafts(page);
     await captureDraft(page, "@Mary used a reading strategy independently #reading");
     await captureDraft(page, "@Mary explained the next step clearly #reading");
     await captureDraft(page, "@Mary completed the task independently #practice");
@@ -76,7 +91,7 @@ test.describe("capture review queue focus", () => {
   }) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 390, height: 844 });
-    await clearDraftsAndOpenCapture(page);
+    await openCaptureWithoutDrafts(page);
     await captureDraft(page, "@Marry struggled with fractions #math");
 
     await page.getByRole("button", { name: "Review", exact: true }).click();
@@ -123,7 +138,7 @@ test.describe("capture review queue focus", () => {
     page,
   }) => {
     test.setTimeout(60_000);
-    await clearDraftsAndOpenCapture(page);
+    await openCaptureWithoutDrafts(page);
     await captureDraft(page, "@Mary explained the next step clearly #reading");
     await page.getByRole("button", { name: "Review", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Drafts to review" });

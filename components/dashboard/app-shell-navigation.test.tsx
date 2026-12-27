@@ -11,15 +11,20 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  clearTemporaryEvidenceDrafts: vi.fn(),
+  drafts: [] as { id: string }[],
+  requestSignOut: vi.fn(),
+  signOutNotice: null as string | null,
+  useDraftSync: vi.fn(),
   pathname: "/app/feed",
-  signOut: vi.fn(),
   push: vi.fn(),
-  subscribeToTemporaryDraftCleanup: vi.fn(() => vi.fn()),
 }));
 
-vi.mock("@clerk/nextjs", () => ({
-  useClerk: () => ({ signOut: mocks.signOut }),
+vi.mock("@/components/auth/use-sign-out", () => ({
+  useSignOut: () => ({
+    isSigningOut: false,
+    requestSignOut: mocks.requestSignOut,
+    notice: mocks.signOutNotice,
+  }),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -27,17 +32,13 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mocks.push }),
 }));
 
-vi.mock("@/lib/evidence/temporary-draft-cleanup", () => ({
-  clearTemporaryEvidenceDrafts: mocks.clearTemporaryEvidenceDrafts,
-  subscribeToTemporaryDraftCleanup: mocks.subscribeToTemporaryDraftCleanup,
+vi.mock("@/components/dashboard/use-page-drafts", () => ({
+  useDraftSync: mocks.useDraftSync,
+  usePageDrafts: () => ({ drafts: mocks.drafts }),
 }));
 
 import { AppShellNavigation } from "./app-shell-navigation";
 import { StudentQuickJumpProvider } from "@/components/students/student-quick-jump";
-import {
-  clearSessionDrafts,
-  saveSessionDrafts,
-} from "@/lib/evidence/session-draft-storage";
 
 const quickJumpStudents = [
   {
@@ -66,9 +67,8 @@ describe("AppShellNavigation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.pathname = "/app/feed";
-    mocks.clearTemporaryEvidenceDrafts.mockResolvedValue(undefined);
-    mocks.signOut.mockResolvedValue(undefined);
-    window.sessionStorage.clear();
+    mocks.drafts = [];
+    mocks.signOutNotice = null;
   });
 
   it("renders only real primary destinations with the current route active", () => {
@@ -102,45 +102,18 @@ describe("AppShellNavigation", () => {
     expect(label?.className).toBe("sr-only");
   });
 
-  it("shows and updates a content-free pending draft count in navigation", async () => {
-    const capturedAt = Date.now();
-    saveSessionDrafts(window.sessionStorage, "workspace_1", [
-      {
-        id: "draft_1",
-        rawNote: "@Mary practiced reading.",
-        capturedAt,
-        hasPhoto: false,
-      },
-      {
-        id: "draft_2",
-        rawNote: "@Mary explained her strategy.",
-        capturedAt,
-        hasPhoto: false,
-      },
-    ]);
-
+  it("shows how many drafts wait, and keeps them in step on every page", () => {
+    mocks.drafts = [{ id: "draft_1" }, { id: "draft_2" }];
+    mocks.pathname = "/app/settings";
     renderNavigation();
 
-    expect(
-      await screen.findByRole("link", {
-        name: "Capture, 2 drafts to review",
-      })
-    ).toBeTruthy();
+    expect(mocks.useDraftSync).toHaveBeenCalledWith("workspace_1");
     fireEvent.click(
       screen.getByRole("button", { name: "Open navigation menu" })
     );
     expect(
-      screen.getAllByRole("link", {
-        name: "Capture, 2 drafts to review",
-      })
+      screen.getAllByRole("link", { name: "Capture, 2 drafts to review" })
     ).toHaveLength(2);
-
-    clearSessionDrafts(window.sessionStorage);
-
-    await waitFor(() =>
-      expect(screen.getAllByRole("link", { name: "Capture" })).toHaveLength(2)
-    );
-    expect(screen.queryByText("@Mary practiced reading.")).toBeNull();
   });
 
   it("pairs authenticated routes with truthful compact context labels", () => {
@@ -238,27 +211,18 @@ describe("AppShellNavigation", () => {
     expect(screen.queryByRole("dialog", { name: "Navigation" })).toBeNull();
   });
 
-  it("awaits temporary cleanup before signing out from desktop and mobile", async () => {
-    const firstRender = renderNavigation();
-
-    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
-    await waitFor(() => expect(mocks.signOut).toHaveBeenCalledTimes(1));
-    firstRender.unmount();
-
+  it("signs out from desktop and mobile, and shows what would be lost in both", () => {
+    mocks.signOutNotice = "Only this device has 1 draft.";
     renderNavigation();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(screen.getAllByText("Only this device has 1 draft.")).toHaveLength(1);
+
     fireEvent.click(
       screen.getByRole("button", { name: "Open navigation menu" })
     );
-    fireEvent.click(
-      within(screen.getByRole("dialog", { name: "Navigation" })).getByRole(
-        "button",
-        { name: "Sign out" }
-      )
-    );
-    await waitFor(() => expect(mocks.signOut).toHaveBeenCalledTimes(2));
-
-    expect(mocks.clearTemporaryEvidenceDrafts).toHaveBeenCalledTimes(2);
-    expect(mocks.signOut).toHaveBeenNthCalledWith(1, { redirectUrl: "/" });
-    expect(mocks.subscribeToTemporaryDraftCleanup).toHaveBeenCalledTimes(2);
+    const dialog = screen.getByRole("dialog", { name: "Navigation" });
+    expect(within(dialog).getByText("Only this device has 1 draft.")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sign out" }));
+    expect(mocks.requestSignOut).toHaveBeenCalledTimes(2);
   });
 });

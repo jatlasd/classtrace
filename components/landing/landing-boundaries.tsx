@@ -21,7 +21,7 @@ const questions = [
   ],
   [
     "What happens to unfinished drafts?",
-    "Drafts stay in the browser tab where you captured them. Review them before closing the tab. Any remaining drafts expire at midnight on your device.",
+    "They stay in your account for seven days, so you can capture on your phone and finish on your laptop. A photo stays on the device that added it until you approve the draft. After seven days, a draft you haven’t approved expires.",
   ],
   [
     "Can I use ClassTrace at my school?",
@@ -51,7 +51,7 @@ export function LandingBoundaries() {
               </h3>
               <p className="mt-2 leading-relaxed text-fg-2">
                 You approve every record for one student. ClassTrace saves your
-                note exactly as approved and keeps no separate copy of the
+                note exactly as approved, then deletes the draft and its
                 original text.
               </p>
             </div>

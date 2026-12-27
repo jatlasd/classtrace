@@ -88,6 +88,7 @@ export default async function DataDeletionPage() {
         <ul>
           <li>the ClassTrace teacher profile and personal workspace;</li>
           <li>classes and roster students in that workspace;</li>
+          <li>drafts you have not approved;</li>
           <li>saved evidence records and their photos; and</li>
           <li>the separate Clerk sign-in account.</li>
         </ul>
@@ -104,6 +105,11 @@ export default async function DataDeletionPage() {
           operation, aggregate class/student/evidence counts, outcome, and
           timestamps. It does not contain student names, evidence content, or
           raw notes or photo metadata.
+        </p>
+        <p>
+          A browser where you used ClassTrace may still hold encrypted copies
+          of draft photos and unsaved changes. To remove them, sign out on each
+          device before you send the request.
         </p>
         <p>
           A support request may remain in Resend and the operator mailbox under

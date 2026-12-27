@@ -62,9 +62,9 @@ Files: `app/app/layout.tsx`,
 | Shell | Sticky Base header on every viewport; no desktop sidebar |
 | Header frame | `max-w-[1240px]`; 56px mobile, 64px desktop |
 | Header frame rule | 1px Line bottom border; opaque Base/95 ground; no `backdrop-filter` because the mobile sheet is a fixed descendant |
-| Desktop primary nav | Brand lockup then 15px semibold pill destinations; student quick-jump beside Sign out; Capture shows a session-local petrol pending-draft count when needed |
+| Desktop primary nav | Brand lockup then 15px semibold pill destinations; student quick-jump beside Sign out; Capture shows a petrol count of open drafts when needed |
 | Desktop active state | Foreground text on a Well pill with `aria-current` |
-| Mobile primary nav | Four destinations in the top-right menu; no persistent bottom bar; Capture shows a session-local pending-draft count when needed |
+| Mobile primary nav | Four destinations in the top-right menu; no persistent bottom bar; Capture shows a count of open drafts when needed |
 | Mobile Capture | First direct destination in the primary menu |
 | Mobile menu | Top-right trigger opens a safe-area-aware rounded-top bottom sheet |
 | Drawer contents | Primary navigation, student quick-jump, trust/support links, Sign out |
@@ -153,7 +153,7 @@ File: `components/dashboard/quick-capture-card.tsx`
   Typing `#` suggests existing tags with prefix matches first and allows new tags.
 - Camera and library buttons operate hidden file inputs. A local photo preview
   includes privacy guidance, replacement and removal.
-- Capture and Ctrl/Command+Enter create one temporary draft and refocus the
+- Capture and Ctrl/Command+Enter create one draft and refocus the
   composer. A single unmatched mention or an unassigned photo can proceed to
   review. Multiple students always block capture.
 
@@ -163,10 +163,13 @@ Files: `components/dashboard/draft-review-queue.tsx`,
 `components/dashboard/evidence-capture-card.tsx`,
 `components/dashboard/interpretation-review-panel.tsx`,
 `components/dashboard/review-filing.tsx`,
-`components/dashboard/student-resolution-field.tsx`
+`components/dashboard/student-resolution-field.tsx`,
+`components/dashboard/draft-decisions.tsx`
 
-- A counted heading and scrollable list show temporary drafts, their capture
-  times, note previews, filing, photo state and midnight expiry. A marigold dot
+- A counted heading and scrollable list show drafts, their capture times, note
+  previews, filing and photo state. The line under the heading says they are on
+  all devices for seven days, or that some are only on this device. A row marks
+  a draft that has not synced and one that expires within a day. A marigold dot
   names what a draft still needs, such as “Needs a student”. Each row and the
   transient Review action open the selected draft directly.
 - The centered dialog shows a list beside the selected record at `md` when
@@ -186,6 +189,14 @@ Files: `components/dashboard/draft-review-queue.tsx`,
 - Editing the note leaves the filing alone. If the new wording reads
   differently, a Live Soft panel names the difference and offers Use new
   reading. It never offers to replace a corrected value.
+- A change from another device updates the open review in place with a brief
+  “Updated from another device.” notice. Approval then ignores presses for
+  700ms, as it does after a save.
+- When two devices changed the same part, “Changed on two devices” shows both
+  versions of just those parts, each with its own Keep or Use button. A draft
+  approved, deleted or expired elsewhere while this device has different work
+  offers Keep as a new draft or Delete. Both replace the rest of the review and
+  its Approve button.
 - An unmatched student shows “Who is @handle?” with up to three Did you mean
   matches. Someone else opens roster search and student creation. Nothing is
   matched until the teacher chooses.
@@ -203,8 +214,8 @@ Files: `components/dashboard/draft-review-queue.tsx`,
   saved”. They never prefill Follow-up notes and disappear once the teacher
   changes the note or performance. The marigold rule is only for follow-ups
   the teacher wrote.
-- Missing restored photos block approval until reattached or explicitly
-  omitted when a note remains. Removing the sole photo of an otherwise empty
+- A photo that is on another device, or missing, blocks approval until
+  reattached or explicitly omitted when a note remains. Removing the sole photo of an otherwise empty
   draft requires confirmation.
 - Approve and save or confirmed deletion focuses the next surviving record.
   The final removal returns focus to capture. Passive expiry leaves unrelated
@@ -458,8 +469,9 @@ Files: `app/app/settings/page.tsx`,
   values; success clears the category, description, and any attached error
   reference while preserving the reply email.
 - Attached error references appear in a read-only Well.
-- Account details and resources use ruled rows. Sign out explains temporary
-  draft cleanup and reports failures.
+- Account details and resources use ruled rows. Sign out explains what
+  leaves this device and reports failures. Everywhere it appears, it first
+  tries to sync, then asks before deleting photos or work only this device has.
 
 ## Acknowledgement, recovery, and operator surfaces
 

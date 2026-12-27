@@ -1,0 +1,99 @@
+import { describe, expect, it } from "vitest";
+import {
+  createDraftContent,
+  isDraftIdentifier,
+  isDraftRevision,
+  parseDraftContent,
+  sameDraftContent,
+} from "@/lib/drafts/draft-content";
+import { INPUT_LIMITS } from "@/lib/validation/input-limits";
+
+const content = {
+  ...createDraftContent({
+    rawNote: "@Mary solved two problems #math",
+    capturedAt: new Date(2026, 11, 26, 9).getTime(),
+    rosterStudentId: "student_mary",
+    photoId: null,
+  }),
+  reading: { note: "Solved two problems.", tags: "#math" },
+  corrections: { topic: "fractions", behavior: "" },
+};
+
+describe("draft content", () => {
+  it("starts from the capture, on the day it was made", () => {
+    expect(content).toMatchObject({
+      rawNote: "@Mary solved two problems #math",
+      capturedOn: "2026-12-26",
+      evidenceDate: "2026-12-26",
+      evidenceNote: "solved two problems #math",
+    });
+  });
+
+  it("survives being stored and read back, including a removed value", () => {
+    const stored = JSON.parse(JSON.stringify(content));
+    expect(parseDraftContent(stored)).toEqual(content);
+    expect(sameDraftContent(content, stored)).toBe(true);
+  });
+
+  it("keeps unfinished work that could not be approved yet", () => {
+    const unfinished = { ...content, evidenceDate: "", evidenceNote: "" };
+    expect(parseDraftContent(unfinished)).toEqual(unfinished);
+  });
+
+  it.each([
+    ["nothing", null],
+    ["a missing field", { ...content, evidenceNote: undefined }],
+    ["a note that is too long", {
+      ...content,
+      evidenceNote: "a".repeat(INPUT_LIMITS.draftNote + 1),
+    }],
+    ["a correction that is too long", {
+      ...content,
+      corrections: { topic: "a".repeat(INPUT_LIMITS.draftField + 1) },
+    }],
+    ["an unknown correction", { ...content, corrections: { grade: "A" } }],
+    ["a correction that is not text", { ...content, corrections: { topic: 1 } }],
+    ["an impossible date", { ...content, evidenceDate: "2026-02-31" }],
+    ["no capture day", { ...content, capturedOn: "" }],
+    ["a malformed student", { ...content, rosterStudentId: "a b" }],
+    ["photo data in place of a photo's name", {
+      ...content,
+      photoId: "data:image/webp;base64,AAAA",
+    }],
+    ["a malformed reading", { ...content, reading: { note: "Solved it." } }],
+  ])("refuses %s", (_, value) => {
+    expect(parseDraftContent(value)).toBeNull();
+  });
+
+  it("drops fields it does not know", () => {
+    expect(parseDraftContent({ ...content, photoBytes: "AAAA" })).toEqual(content);
+  });
+
+  it("removes characters the database cannot store", () => {
+    expect(
+      parseDraftContent({ ...content, evidenceNote: "Solved\u0000 it \ud83d" })
+    ).toMatchObject({ evidenceNote: "Solved it \ufffd" });
+  });
+
+  it("tells every kind of review change apart", () => {
+    for (const change of [
+      { rosterStudentId: "student_jeff" },
+      { evidenceNote: "Solved three." },
+      { evidenceDate: "2026-12-25" },
+      { photoId: "photo_1" },
+      { reading: null },
+      { corrections: { topic: "fractions" } },
+    ]) {
+      expect(sameDraftContent(content, { ...content, ...change })).toBe(false);
+    }
+  });
+
+  it("bounds identifiers and revisions", () => {
+    expect(isDraftIdentifier("draft_1")).toBe(true);
+    expect(isDraftIdentifier("")).toBe(false);
+    expect(isDraftIdentifier("../draft")).toBe(false);
+    expect(isDraftIdentifier("a".repeat(129))).toBe(false);
+    expect([0, 1, 2 ** 31 - 1].every(isDraftRevision)).toBe(true);
+    expect([-1, 1.5, 2 ** 31, "1", null].some(isDraftRevision)).toBe(false);
+  });
+});

@@ -76,7 +76,7 @@ export function RosterStudentRowActions({
           ariaLabel={`${deleting ? "Delete" : "Archive"} ${studentDisplayName}?`}
           description={
             deleting
-              ? `Permanently delete ${studentDisplayName} and all their evidence, including photos? This cannot be undone.`
+              ? `Permanently delete ${studentDisplayName} with all their evidence, photos and drafts? This cannot be undone.`
               : `Archive ${studentDisplayName}? They will leave the active roster and Capture. You can restore them with their saved evidence from the archive.`
           }
           tone={deleting ? "destructive" : "default"}

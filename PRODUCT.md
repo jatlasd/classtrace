@@ -61,9 +61,9 @@ Confirmed capability:
   from workspace creation through today.
 - Saved evidence contains a reviewed note, one validated photo, or both. Raw
   capture text and original photo bytes are not part of the durable record.
-- Unvalidated drafts may use a workspace-scoped, versioned `sessionStorage`
-  manifest plus encrypted local photo bytes in IndexedDB until validation,
-  deletion, or the next device-local midnight.
+- Unapproved drafts belong to the workspace, so a teacher can capture on one
+  device and finish review on another. A draft lasts until approval, deletion,
+  or seven days after capture. Its photo stays on the device that added it.
 - Paged global feed, student timeline, date-filtered printable report, and
   one-student CSV export.
 - Explore Evidence runs an explicit transient question across active saved
@@ -83,9 +83,9 @@ Confirmed constraints:
   video, PDFs, arbitrary files, or a general attachment repository.
 - No gradebook, SIS, LMS, IEP writer, parent communication, district/admin
   organization model, analytics, billing, or surveillance.
-- Never log raw notes or photo bytes. Never store raw notes in the database,
-  exports, timelines, reports, `localStorage`, analytics, or server-side draft
-  storage.
+- Never log raw notes or photo bytes. Raw notes may be stored only in
+  unapproved drafts, never in evidence records, exports, timelines, reports,
+  `localStorage`, or analytics.
 - Do not send student notes or photos to external AI or telemetry services.
 - Do not claim compliance, legal de-identification, district approval, or
   production safety.

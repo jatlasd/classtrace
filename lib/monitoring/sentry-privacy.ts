@@ -18,6 +18,9 @@ const SAFE_OPERATIONS = [
   "class.create",
   "class.rename",
   "class.restore",
+  "draft.discard",
+  "draft.list",
+  "draft.save",
   "evidence.delete",
   "evidence.export",
   "evidence.explore",
@@ -55,6 +58,7 @@ const SAFE_TAG_KEYS = [
 const SAFE_STATIC_ROUTE_TEMPLATES = new Set([
   "/",
   "/app",
+  "/app/drafts",
   "/app/explore",
   "/app/feed",
   "/app/roster",

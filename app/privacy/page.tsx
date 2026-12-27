@@ -45,9 +45,11 @@ export default async function PrivacyPage() {
             Nothing becomes a permanent record until you review and approve it.
           </li>
           <li>
-            Until then, a draft stays in this browser and clears at the next
-            midnight. Only what you approve is saved: the Evidence note, its
-            details, and at most one photo.
+            Until then, a draft stays in your account for up to seven days so
+            you can finish it on another device. Its photo stays on the device
+            that added it. Approving or deleting a draft erases it, including
+            your original wording. Only what you approve is kept: the Evidence
+            note, its details, and at most one photo.
           </li>
           <li>
             Your workspace belongs to your account. No school, district, or
@@ -88,6 +90,10 @@ export default async function PrivacyPage() {
             names, mention handles, and optional school-local IDs;
           </li>
           <li>
+            drafts you have not approved yet, including each note as you typed
+            it, for up to seven days;
+          </li>
+          <li>
             evidence notes, one optional validated photo per record, and the
             structured details you review and save; and
           </li>
@@ -108,24 +114,43 @@ export default async function PrivacyPage() {
         title="Drafts and saved evidence are different"
       >
         <p>
-          Before you capture, a note exists only in the page&apos;s local state.
-          After capture, an unvalidated draft may remain in this browser&apos;s
-          <strong> session storage</strong> until you validate it, delete it, or
-          reach the next device-local midnight. A selected photo is normalized
-          and stripped of embedded metadata on the device, then its encrypted
-          bytes may be kept in IndexedDB using a key limited to the current
-          browser-tab session. Closing the tab removes usable access to that
-          key. Drafts are scoped to your workspace on that browser.
+          Before you capture, a note exists only on the page. When you capture,
+          ClassTrace saves a <strong>draft</strong> to your account. It holds
+          the note exactly as you typed it, the student you chose, and the
+          changes you make during review, so you can capture on one device and
+          finish on another. Other teachers cannot open it. Like your saved
+          evidence, it is stored in the ClassTrace database.
         </p>
         <p>
-          Raw capture text is not stored in the ClassTrace database, reports,
+          A draft lasts seven days from when you capture it, and editing does
+          not extend that. Approving it, deleting it, or deleting its student
+          erases its contents right away. An entry with no student or note
+          remains until the seven days end, so another device cannot bring the
+          draft back. After seven days no one can open the draft. ClassTrace
+          then removes it from the database the next time any teacher opens
+          their drafts, not at a set time.
+        </p>
+        <p>
+          A draft&apos;s <strong>photo</strong> stays on the device that added
+          it, resized and stripped of embedded metadata, until you choose
+          Approve and save. Your other devices see only that a photo is
+          attached.
+        </p>
+        <p>
+          So that a lost connection or closed page does not lose your work,
+          this browser keeps encrypted copies of draft photos and of changes
+          that have not reached your account. It removes them once they are no
+          longer needed. After seven days ClassTrace stops using them, and
+          removes any that are left the next time you open it in that browser.
+          Signing out removes all of them, so sign out when you finish on a
+          shared device. If your browser blocks this storage, ClassTrace asks
+          you to keep the page open.
+        </p>
+        <p>
+          Your original wording is never copied into saved evidence, reports,
           exports, timelines, analytics, or application logs. A permanent
           evidence record is created only after you review and approve the
-          Evidence note or approve a photo. Photo bytes do not leave the device
-          until you choose Approve and save. The reviewed note, optional
-          structured fields, and validated photo are then saved to your
-          workspace. If local browser storage is unavailable, the current
-          preview may not survive a refresh.
+          Evidence note or approve a photo.
         </p>
       </PublicInfoSection>
 
@@ -133,8 +158,8 @@ export default async function PrivacyPage() {
         <p>
           In Settings, you can download a ZIP of your own workspace. It includes
           your classes, students, saved evidence, and photos, including archived
-          classes and students. It does not include temporary drafts or raw
-          capture text. ClassTrace does not keep a copy of the ZIP.
+          classes and students. It does not include drafts or your original
+          wording. ClassTrace does not keep a copy of the ZIP.
         </p>
         <p>
           The ZIP is unencrypted and contains every student name, note, and
@@ -185,17 +210,18 @@ export default async function PrivacyPage() {
           individual records or request deletion of the account. Deleting an
           evidence record also deletes its photo. Archived data
           remains stored until it is permanently deleted. The beta does not yet
-          publish a separate inactivity-based retention schedule.
+          publish a separate inactivity-based retention schedule. Unapproved
+          drafts are the exception, and expire after seven days.
         </p>
         <p>
           A completed account-deletion request removes the ClassTrace teacher
-          profile, workspace, classes, roster students, evidence records, and
-          evidence photos,
-          followed separately by the Clerk sign-in account. A narrow operator
-          audit can remain after deletion. It records account identifiers,
+          profile, workspace, classes, roster students, drafts, evidence
+          records, and evidence photos, followed separately by the Clerk
+          sign-in account. A narrow operator audit can remain after deletion. It records account identifiers,
           aggregate item counts, action outcome, and timestamps. It does not
-          record student names, evidence content, or raw notes. Copies may also remain in
-          provider backups until those backups expire; the beta backup-retention
+          record student names, evidence content, or raw notes. Copies of
+          deleted information, including drafts, may also remain in provider
+          backups until those backups expire; the beta backup-retention
           process is still being finalized.
         </p>
         <PublicActionLink href={routes.dataDeletion}>

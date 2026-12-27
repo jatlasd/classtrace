@@ -74,6 +74,12 @@ function createDatabase(options?: {
           options && "profile" in options ? options.profile : buildProfile()
         ),
     },
+    evidenceDraft: {
+      deleteMany: vi.fn(async ({ where }) => {
+        calls.deletedWorkspaceIds.push(where.workspaceId);
+        return { count: 0 };
+      }),
+    },
     classGroup: {
       deleteMany: vi.fn(async ({ where }) => {
         calls.deletedWorkspaceIds.push(where.workspaceId);
@@ -150,6 +156,7 @@ describe("demo workspace reset", () => {
     ).resolves.toMatchObject(canonicalCounts);
 
     expect(calls.deletedWorkspaceIds).toEqual([
+      "workspace_demo",
       "workspace_demo",
       "workspace_demo",
       "workspace_demo",

@@ -128,6 +128,10 @@ export function OverviewPlayer({
           </button>
         )}
       </div>
+      <p className="mt-3 text-sm">
+        Drafts work differently since this video was made. They’re now on all
+        your devices for seven days.
+      </p>
       {failed && (
         <p role="status" className="mt-3">
           Having trouble playing the video?{" "}

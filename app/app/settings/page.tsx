@@ -83,8 +83,9 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
               ))}
             </dl>
             <p className="my-3 text-sm leading-relaxed text-fg-2">
-              Your account provider manages sign-in. Signing out clears temporary drafts on this
-              device.
+              Your account provider manages sign-in. Signing out removes draft
+              photos and unsaved changes from this device. Drafts saved to your
+              account stay for you to finish.
             </p>
             <SettingsSignOutAction />
           </section>
@@ -96,7 +97,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
             <p className="mt-3 text-sm leading-relaxed text-fg-2">
               Download all classes, students and saved evidence, including archived
               classes and students. The ZIP contains spreadsheets (CSV), JSON and
-              saved photos. Temporary drafts are excluded.
+              saved photos. Drafts are excluded.
             </p>
             <p id="export-privacy" className="my-3 text-sm font-medium leading-relaxed">
               This ZIP is unencrypted and contains every student name, note and

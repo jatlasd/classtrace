@@ -140,7 +140,9 @@ describe("ClassRosterManager", () => {
     const remove = screen.getByRole("button", { name: "Delete student Mary" });
     fireEvent.click(remove);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.getByRole("alertdialog").textContent).toContain("including photos");
+    expect(screen.getByRole("alertdialog").textContent).toContain(
+      "with all their evidence, photos and drafts"
+    );
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(document.activeElement).toBe(remove);
     expect(mocks.deleteRosterStudent).not.toHaveBeenCalled();

@@ -48,7 +48,10 @@ describe("public trust and support pages", () => {
     expect(markup.indexOf("The short version")).toBeLessThan(
       markup.indexOf("does not claim FERPA compliance"),
     );
-    expect(markup).toContain("session storage");
+    expect(markup).toContain("note exactly as you typed it");
+    expect(markup).toContain("A draft lasts seven days from when you capture it");
+    expect(markup).toContain("stays on the device that added");
+    expect(markup).not.toMatch(/midnight|session storage/i);
     expect(markup).toContain("does not claim FERPA compliance");
     expect(markup).toContain("backup-retention process is still being finalized");
     expect(markup).toContain('href="' + routes.dataDeletion + '"');

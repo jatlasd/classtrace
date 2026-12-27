@@ -25,8 +25,9 @@ ClassTrace is not a gradebook, SIS, IEP writer, parent communication tool, admin
 - Every saved evidence record belongs to exactly one student in the authenticated teacher workspace.
 - Teacher validation is required before evidence becomes permanent.
 - New evidence stores the teacher-approved Evidence note and reviewed structured fields.
-- Raw capture text is not stored in PostgreSQL, logs, exports, timelines, or reports.
-- Unvalidated drafts may use workspace-scoped, versioned `sessionStorage` until validation, deletion, or the next device-local midnight.
+- Unapproved drafts, including the raw capture text, are stored in the teacher's workspace for at most seven days so any signed-in device can finish them. Approval or deletion erases their content.
+- Raw capture text is never stored in evidence records, logs, exports, timelines, or reports.
+- Draft photos stay encrypted on the device that added them until approval.
 - Parsing is deterministic and does not call an AI service.
 
 These are engineering boundaries, not claims of FERPA compliance or district approval. See [context/architecture.md](context/architecture.md) for the complete data flow and privacy contract.

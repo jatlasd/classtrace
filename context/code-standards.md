@@ -83,7 +83,8 @@ Never accept or trust a client-provided user/workspace ID. Do not place domain r
 - Permanent evidence never includes raw capture/source text.
 - The Evidence note is stored exactly as teacher-approved after allowed trimming/validation.
 - Parser output remains a draft until validation.
-- Session draft manifests go through `lib/evidence/session-draft-storage.ts`; encrypted temporary photo bytes go only through `lib/evidence/photo-draft-storage.ts`.
+- Drafts go through `lib/drafts`. Components change them only through the page's `DraftStore`; only `evidence-drafts.ts` touches the `EvidenceDraft` table; only `device-draft-store.ts` writes drafts or photos to the browser.
+- A new reviewable draft field belongs in `DraftContent`, its parser, and the merge, or it will not survive a change of device.
 
 ## React and UI
 

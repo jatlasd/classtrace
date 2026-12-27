@@ -8,6 +8,7 @@ export const routes = {
   betaAcknowledgements: "/beta-acknowledgements",
   app: "/app",
   feed: "/app/feed",
+  drafts: "/app/drafts",
   explore: "/app/explore",
   roster: "/app/roster",
   studentsPrefix: "/app/students",

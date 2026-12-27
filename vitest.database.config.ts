@@ -4,7 +4,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
-    include: ["lib/db/database-integrity.integration.test.ts"],
+    include: ["lib/**/*.integration.test.ts"],
     fileParallelism: false,
   },
   resolve: {

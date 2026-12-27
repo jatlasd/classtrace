@@ -65,6 +65,14 @@ const evidenceSourceDraftMigrationPath = join(
   "migration.sql"
 );
 
+const evidenceDraftMigrationPath = join(
+  projectRoot,
+  "prisma",
+  "migrations",
+  "20261226010000_add_evidence_drafts",
+  "migration.sql"
+);
+
 const schema = readFileSync(schemaPath, "utf8");
 const envExample = readFileSync(envExamplePath, "utf8");
 const packageJson = JSON.parse(readFileSync(packageJsonPath, "utf8")) as {
@@ -220,6 +228,24 @@ describe("Prisma database foundation", () => {
       'ON "EvidenceRecord"("workspaceId", "sourceDraftId")'
     );
     expect(migration).not.toMatch(/NOT NULL|UPDATE|DELETE|DROP/);
+  });
+
+  it("keeps drafts apart from evidence, for seven days and one workspace", () => {
+    const migration = readFileSync(evidenceDraftMigrationPath, "utf8");
+    const fields = getPrismaModelFields("EvidenceDraft");
+
+    expect(fields).toContain("content Json?");
+    expect(fields).toContain("rosterStudentId String?");
+    expect(fields).not.toContain("photo EvidencePhoto?");
+    expect(schema).toContain("@@id([workspaceId, id])");
+    expect(migration).toContain(
+      `CHECK ("expiresAt" = "capturedAt" + INTERVAL '7 days')`
+    );
+    expect(migration).toContain('CONSTRAINT "EvidenceDraft_ended_is_empty"');
+    expect(migration).toContain(
+      'REFERENCES "RosterStudent"("workspaceId", "id")'
+    );
+    expect(migration).not.toMatch(/ALTER TABLE "(?!EvidenceDraft)|DROP|UPDATE "/);
   });
 
   it("enforces same-workspace database relations without rewriting drifted data", () => {

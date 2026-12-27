@@ -2,7 +2,14 @@
 
 import { LogOut, Menu, X } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   APP_NAVIGATION_ITEMS,
   isAppNavigationItemActive,
@@ -26,7 +33,7 @@ const TRUST_LINKS = [
 
 type AppShellDrawerProps = {
   draftCount?: number;
-  signOutFailed?: boolean;
+  signOutNotice?: ReactNode;
   isSigningOut: boolean;
   onSignOut: () => void;
   pathname: string;
@@ -34,7 +41,7 @@ type AppShellDrawerProps = {
 
 export function AppShellDrawer({
   draftCount = 0,
-  signOutFailed,
+  signOutNotice,
   isSigningOut,
   onSignOut,
   pathname,
@@ -213,9 +220,7 @@ export function AppShellDrawer({
                 </ul>
               </nav>
 
-              {signOutFailed ? (
-                <p role="alert" className="mt-3 text-sm text-danger">Couldn’t sign out. Check your connection and try again.</p>
-              ) : null}
+              {signOutNotice ? <div className="mt-5">{signOutNotice}</div> : null}
               <button
                 type="button"
                 disabled={isSigningOut}

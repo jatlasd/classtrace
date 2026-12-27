@@ -90,6 +90,7 @@ async function evidenceInputFromFormData(
 
   if (
     typeof parsed.sourceDraftId !== "string" ||
+    typeof parsed.draftRevision !== "number" ||
     typeof parsed.rosterStudentId !== "string" ||
     typeof parsed.evidenceDate !== "string" ||
     !hasOptionalString(parsed.evidenceNote) ||
@@ -126,6 +127,7 @@ async function evidenceInputFromFormData(
 
   return {
     sourceDraftId: parsed.sourceDraftId,
+    draftRevision: parsed.draftRevision,
     rosterStudentId: parsed.rosterStudentId,
     evidenceDate: parsed.evidenceDate,
     evidenceDateOffsetMinutes: parsed.evidenceDateOffsetMinutes,

@@ -37,7 +37,7 @@ export default defineConfig({
     {
       name: "authenticated-chromium",
       dependencies: ["auth-setup"],
-      testMatch: /(?:authenticated-page|capture-review-queue|explore-evidence)\.spec\.ts/,
+      testMatch: /(?:authenticated-page|capture-review-queue|cross-device-drafts|explore-evidence)\.spec\.ts/,
       use: {
         ...devices["Desktop Chrome"],
         storageState: authenticatedStorageStatePath,

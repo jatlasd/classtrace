@@ -1,0 +1,873 @@
+import type {
+  DeviceDraftStore,
+  DraftBase,
+  UnsyncedDraft,
+} from "@/lib/drafts/device-draft-store";
+import {
+  createDraftContent,
+  DRAFT_LIFETIME_MS,
+  sameDraftContent,
+  type DraftContent,
+  type DraftEnding,
+  type DraftListing,
+  type DraftMoved,
+  type DraftReviewChanges,
+} from "@/lib/drafts/draft-content";
+import {
+  DraftTransportError,
+  type DraftTransport,
+} from "@/lib/drafts/draft-transport";
+import {
+  acceptTheirs,
+  mergeDrafts,
+  sameField,
+  type DraftField,
+} from "@/lib/drafts/merge-draft";
+import type { DraftPhotoState } from "@/lib/evidence/capture-validation";
+import type { PhotoDraft } from "@/lib/evidence/normalize-evidence-photo";
+
+/** `waiting` means the server has not confirmed the latest work and cannot now. */
+export type DraftSync = "saved" | "saving" | "waiting";
+
+export type OpenDraft = {
+  id: string;
+  capturedAt: number;
+  expiresAt: number;
+  content: DraftContent;
+  photoState: DraftPhotoState;
+  photo?: PhotoDraft;
+  /** The photo is only in memory, so closing the page would lose it. */
+  photoAtRisk: boolean;
+  sync: DraftSync;
+  /** Why the server will not take this draft, until something changes. */
+  syncError: string;
+  conflict: { theirs: DraftContent; fields: DraftField[] } | null;
+  /** Ended on another device while this one had different work. */
+  endedAs: DraftEnding | null;
+  /** Counts the times another device's work has changed this draft here. */
+  remoteChanges: number;
+};
+
+export type DraftsSnapshot = {
+  /** `unavailable` means the saved list could not be loaded yet. */
+  status: "loading" | "ready" | "unavailable";
+  drafts: OpenDraft[];
+  /** False once this browser has refused to keep unsynced work. */
+  keepsUnsyncedWork: boolean;
+};
+
+/** Fired just before the snapshot that reflects it. */
+export type DraftEvent =
+  | { type: "removed"; id: string; reason: DraftEnding; here: boolean }
+  /** Ended on another device, but this one still has different work. */
+  | { type: "left_behind"; id: string; reason: DraftEnding }
+  | { type: "updated"; id: string }
+  | { type: "restored"; id: string }
+  | { type: "other_account" };
+
+type ApprovalResult = { success: boolean; draft?: DraftMoved };
+
+type Entry = {
+  id: string;
+  capturedAt: number;
+  expiresAt: number;
+  content: DraftContent;
+  /** The server's version that `content` starts from. Zero is never confirmed. */
+  base: DraftBase;
+  /** Saves sent without an answer. The server may still have taken any of them. */
+  writeIds: string[];
+  lastWrite: { id: string; content: DraftContent } | null;
+  conflicts: DraftField[];
+  endedAs: DraftEnding | null;
+  discarding: boolean;
+  approving: boolean;
+  /** Approved without an answer, so a later "already approved" can be ours. */
+  approvalSent: DraftContent | null;
+  syncError: string;
+  /** The server did not answer last time, and has not since. */
+  unanswered: boolean;
+  /** When the next save may start. */
+  dueAt: number;
+  request: Promise<void> | null;
+  /** The listing clock when the server last confirmed this draft. */
+  confirmedAt: number;
+  photo: { id: string; state: DraftPhotoState; draft?: PhotoDraft; atRisk: boolean };
+  remoteChanges: number;
+  view: OpenDraft | null;
+};
+
+const AUTOSAVE_DELAY_MS = 700;
+const RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000, 60_000];
+const MAX_TIMER_MS = 2 ** 31 - 1;
+const APPROVAL_ATTEMPTS = 3;
+const NO_PHOTO: Entry["photo"] = { id: "", state: "none", atRisk: false };
+
+const CHANGED_ELSEWHERE =
+  "This draft was just changed on another device. Review it again before approving.";
+
+/**
+ * Keeps one page's drafts in step with the server. Every change shows here at
+ * once, is kept in this browser until the server confirms it, and is only ever
+ * saved over the version it was based on.
+ */
+export class DraftStore {
+  readonly #transport: DraftTransport;
+  readonly #openDevice: () => DeviceDraftStore;
+  #device: DeviceDraftStore;
+  readonly #entries = new Map<string, Entry>();
+  /** Finished here, so an older listing cannot bring them back. */
+  readonly #finished = new Set<string>();
+  readonly #listeners = new Set<() => void>();
+  readonly #eventListeners = new Set<(event: DraftEvent) => void>();
+
+  #status: DraftsSnapshot["status"] = "loading";
+  #keepsUnsyncedWork = true;
+  #snapshot: DraftsSnapshot | null = null;
+  #refreshing: Promise<void> | null = null;
+  #refreshedAt = 0;
+  /** Advances with each listing and confirmation, to tell which came first. */
+  #clock = 0;
+  #failures = 0;
+  #retryAt = 0;
+  #syncTimer: ReturnType<typeof setTimeout> | undefined;
+  #expiryTimer: ReturnType<typeof setTimeout> | undefined;
+  #isClosed = false;
+
+  constructor(transport: DraftTransport, openDevice: () => DeviceDraftStore) {
+    this.#transport = transport;
+    this.#openDevice = openDevice;
+    this.#device = openDevice();
+  }
+
+  // Reading
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  };
+
+  onEvent(listener: (event: DraftEvent) => void): () => void {
+    this.#eventListeners.add(listener);
+    return () => this.#eventListeners.delete(listener);
+  }
+
+  getSnapshot = (): DraftsSnapshot => {
+    this.#snapshot ??= {
+      status: this.#status,
+      keepsUnsyncedWork: this.#keepsUnsyncedWork,
+      drafts: [...this.#entries.values()]
+        .filter((entry) => !entry.discarding)
+        .sort((first, second) => second.capturedAt - first.capturedAt)
+        .map((entry) => (entry.view ??= this.#describe(entry))),
+    };
+    return this.#snapshot;
+  };
+
+  /** Work that signing out now would lose. */
+  get atRisk(): { drafts: number; photos: number } {
+    const entries = [...this.#entries.values()];
+    return {
+      drafts: entries.filter((entry) => !entry.endedAs && isUnsynced(entry))
+        .length,
+      photos: entries.filter(
+        (entry) => !entry.discarding && entry.photo.state === "ready"
+      ).length,
+    };
+  }
+
+  // The teacher's work
+
+  capture(capture: {
+    rawNote: string;
+    rosterStudentId: string | null;
+    photo?: PhotoDraft;
+  }): string {
+    const capturedAt = Date.now();
+    const content = createDraftContent({
+      rawNote: capture.rawNote,
+      capturedAt,
+      rosterStudentId: capture.rosterStudentId,
+      photoId: null,
+    });
+    const entry = this.#add({
+      id: crypto.randomUUID(),
+      capturedAt,
+      expiresAt: capturedAt + DRAFT_LIFETIME_MS,
+      content,
+      base: { revision: 0, writeId: "", content },
+    });
+    if (capture.photo) this.#attach(entry, capture.photo);
+    this.#changed(entry, 0);
+    return entry.id;
+  }
+
+  change(id: string, changes: DraftReviewChanges): void {
+    const entry = this.#entries.get(id);
+    if (!entry || entry.approving || entry.endedAs) return;
+    const content = { ...entry.content, ...changes };
+    if (sameDraftContent(content, entry.content)) return;
+    this.#setContent(entry, content);
+    this.#changed(entry, AUTOSAVE_DELAY_MS);
+  }
+
+  attachPhoto(id: string, photo: PhotoDraft): void {
+    const entry = this.#entries.get(id);
+    if (!entry || entry.approving || entry.endedAs) return;
+    this.#attach(entry, photo);
+    this.#changed(entry, 0);
+  }
+
+  removePhoto(id: string): void {
+    this.change(id, { photoId: null });
+  }
+
+  /** Settles every disagreement on a draft in favor of one device. */
+  settleConflict(id: string, keep: "mine" | "theirs"): void {
+    const entry = this.#entries.get(id);
+    if (!entry || entry.conflicts.length === 0) return;
+    if (keep === "theirs") {
+      this.#setContent(
+        entry,
+        acceptTheirs(entry.content, entry.base.content, entry.conflicts)
+      );
+    }
+    entry.conflicts = [];
+    this.#changed(entry, 0);
+  }
+
+  discard(id: string): void {
+    const entry = this.#entries.get(id);
+    if (!entry || entry.approving) return;
+    const reachedServer = entry.base.revision > 0 || entry.writeIds.length > 0;
+    if (entry.endedAs || !reachedServer) {
+      this.#finish(entry, "discarded", true);
+      return;
+    }
+    entry.discarding = true;
+    entry.conflicts = [];
+    this.#emit({ type: "removed", id, reason: "discarded", here: true });
+    this.#changed(entry, 0);
+  }
+
+  /** Starts a separate draft from work whose original has already ended. */
+  keepAsNew(id: string): string | null {
+    const entry = this.#entries.get(id);
+    if (!entry?.endedAs) return null;
+    const { capturedAt, photo } = entry;
+    const content = { ...entry.content, photoId: null };
+    const copy = this.#add({
+      id: crypto.randomUUID(),
+      capturedAt,
+      // The capture is as old as it was, so the copy lasts no longer.
+      expiresAt: capturedAt + DRAFT_LIFETIME_MS,
+      content,
+      base: { revision: 0, writeId: "", content },
+    });
+    if (photo.draft) this.#attach(copy, photo.draft);
+    this.#finish(entry, "discarded", true);
+    this.#changed(copy, 0);
+    return copy.id;
+  }
+
+  /**
+   * Submits exactly the content the teacher reviewed, against the version it
+   * came from. If either moved, nothing is saved and the teacher looks again.
+   */
+  async approve<Result extends ApprovalResult>(
+    id: string,
+    reviewed: DraftContent,
+    submit: (revision: number) => Promise<Result>
+  ): Promise<Result | { success: false; error: string }> {
+    const entry = this.#entries.get(id);
+    if (!entry || entry.approving) {
+      return { success: false, error: "This draft is no longer open." };
+    }
+
+    entry.approving = true;
+    this.#touch(entry);
+    try {
+      await entry.request;
+      for (let attempt = 0; attempt < APPROVAL_ATTEMPTS; attempt += 1) {
+        if (
+          this.#entries.get(id) !== entry ||
+          entry.conflicts.length > 0 ||
+          entry.endedAs ||
+          !sameDraftContent(entry.content, reviewed)
+        ) {
+          return { success: false, error: CHANGED_ELSEWHERE };
+        }
+
+        entry.approvalSent = reviewed;
+        const result = await submit(entry.base.revision);
+        if (result.success) {
+          this.#finish(entry, "approved", true);
+          return result;
+        }
+        if (!result.draft) return result;
+
+        entry.approvalSent = null;
+        if (result.draft.status === "ended") {
+          this.#setEnded(entry, result.draft.as);
+          return result;
+        }
+        this.#receive(entry, result.draft.draft);
+      }
+      return { success: false, error: CHANGED_ELSEWHERE };
+    } finally {
+      entry.approving = false;
+      if (this.#entries.get(id) === entry) this.#changed(entry, 0);
+    }
+  }
+
+  // Staying in step
+
+  /** Begins, or begins again after `close`, such as when signing out failed. */
+  start(): Promise<void> {
+    if (this.#isClosed) {
+      this.#isClosed = false;
+      this.#status = "loading";
+      this.#device = this.#openDevice();
+    }
+    return this.refresh();
+  }
+
+  /** Loads other devices' work, and anything a closed page left here. */
+  refresh(): Promise<void> {
+    if (this.#isClosed) return Promise.resolve();
+    this.#refreshing ??= this.#refresh().finally(() => {
+      this.#refreshing = null;
+      this.#schedule();
+    });
+    return this.#refreshing;
+  }
+
+  refreshIfOlderThan(ageMs: number): void {
+    if (Date.now() - this.#refreshedAt > ageMs) void this.refresh();
+  }
+
+  /** Sends waiting work now, for a page that may be about to close. */
+  saveBeforeHiding(): void {
+    for (const entry of this.#entries.values()) {
+      if (this.#canSend(entry)) void this.#send(entry, true);
+    }
+  }
+
+  /** Resolves once everything is confirmed, or when time runs out. */
+  async flush(timeoutMs: number): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    const timeUp = new Promise<void>((resolve) => setTimeout(resolve, timeoutMs));
+    while (!this.#isClosed && Date.now() < deadline) {
+      const requests: Promise<void>[] = [];
+      for (const entry of this.#entries.values()) {
+        if (this.#canSend(entry)) void this.#send(entry);
+        if (entry.request) requests.push(entry.request);
+      }
+      const failures = this.#failures;
+      if (requests.length === 0) return;
+      await Promise.race([Promise.all(requests), timeUp]);
+      if (this.#failures > failures) return;
+    }
+  }
+
+  /** Stops syncing and forgets everything here, synced or not. */
+  async close(): Promise<void> {
+    this.#isClosed = true;
+    clearTimeout(this.#syncTimer);
+    clearTimeout(this.#expiryTimer);
+    this.#entries.clear();
+    this.#publish();
+    await this.#device.close();
+  }
+
+  async #refresh(): Promise<void> {
+    this.#refreshedAt = Date.now();
+    for (const work of await this.#device.claim()) this.#resume(work);
+    if (this.#isClosed) return;
+    this.#publish();
+
+    const startedAt = ++this.#clock;
+    let listing: DraftListing;
+    try {
+      listing = await this.#transport.list();
+    } catch (error) {
+      this.#handleFailure(error);
+      for (const entry of this.#entries.values()) {
+        if (entry.request) continue;
+        entry.unanswered = true;
+        this.#touch(entry);
+      }
+      if (this.#status === "loading") this.#status = "unavailable";
+      this.#publish();
+      return;
+    }
+    if (this.#isClosed) return;
+
+    this.#refreshedAt = Date.now();
+    this.#handleSuccess();
+    this.#status = "ready";
+    this.#receiveListing(listing, startedAt);
+    for (const entry of this.#entries.values()) {
+      // Whatever the server refused may be fine now, such as a full list.
+      if (entry.syncError) {
+        entry.syncError = "";
+        this.#touch(entry);
+      }
+    }
+    this.#publish();
+    await this.#device.sweep(listing.ended.map(({ id }) => id));
+  }
+
+  #receiveListing({ drafts, ended }: DraftListing, startedAt: number): void {
+    const listed = new Set<string>();
+    for (const draft of drafts) {
+      listed.add(draft.id);
+      const entry = this.#entries.get(draft.id);
+      if (entry) {
+        if (!entry.approving) this.#receive(entry, draft);
+      } else if (!this.#finished.has(draft.id)) {
+        this.#add({ ...draft, base: draft });
+      }
+    }
+    for (const { id, as } of ended) {
+      listed.add(id);
+      const entry = this.#entries.get(id);
+      if (entry && !entry.approving) this.#receiveEnding(entry, as);
+    }
+    for (const entry of [...this.#entries.values()]) {
+      const wasConfirmed =
+        entry.base.revision > 0 && entry.confirmedAt < startedAt;
+      if (wasConfirmed && !listed.has(entry.id) && !entry.approving) {
+        this.#receiveEnding(entry, "expired");
+      }
+    }
+  }
+
+  /** Takes the server's current version of a draft this page has open. */
+  #receive(entry: Entry, theirs: DraftBase & { expiresAt: number }): void {
+    if (theirs.revision <= entry.base.revision) return;
+
+    const isOwnSave = entry.writeIds.includes(theirs.writeId);
+    const before = entry.content;
+    if (!isOwnSave) {
+      const merged = mergeDrafts(entry.base.content, before, theirs.content);
+      entry.conflicts = [
+        ...new Set([...entry.conflicts, ...merged.conflicts]),
+      ].filter((field) => !sameField(merged.content, theirs.content, field));
+      this.#setContent(entry, merged.content);
+      if (!sameDraftContent(before, entry.content) || entry.conflicts.length > 0) {
+        entry.remoteChanges += 1;
+        if (!entry.discarding) this.#emit({ type: "updated", id: entry.id });
+      }
+      if (entry.discarding) {
+        // Someone kept working on it elsewhere, so that work wins.
+        entry.discarding = false;
+        this.#emit({ type: "restored", id: entry.id });
+      }
+    }
+    this.#confirm(entry, theirs, theirs.expiresAt);
+  }
+
+  #receiveEnding(entry: Entry, as: DraftEnding): void {
+    // The teacher is already deciding what to do with the work here.
+    if (entry.endedAs) return;
+    const isOwnApproval =
+      as === "approved" &&
+      entry.approvalSent !== null &&
+      sameDraftContent(entry.approvalSent, entry.content);
+    const hasOtherWork =
+      !entry.discarding && !isOwnApproval && isUnsynced(entry);
+    if (hasOtherWork) this.#setEnded(entry, as);
+    else this.#finish(entry, as, isOwnApproval || entry.discarding);
+  }
+
+  #setEnded(entry: Entry, as: DraftEnding): void {
+    entry.endedAs = as;
+    entry.conflicts = [];
+    this.#touch(entry);
+    this.#emit({ type: "left_behind", id: entry.id, reason: as });
+  }
+
+  #confirm(entry: Entry, confirmed: DraftBase, expiresAt: number): void {
+    const { revision, writeId, content } = confirmed;
+    if (revision < entry.base.revision) return;
+    entry.base = { revision, writeId, content };
+    entry.expiresAt = expiresAt;
+    entry.writeIds = [];
+    entry.lastWrite = null;
+    entry.confirmedAt = ++this.#clock;
+    this.#touch(entry);
+    this.#store(entry);
+  }
+
+  #canSend(entry: Entry): boolean {
+    return (
+      !this.#isClosed &&
+      !entry.request &&
+      !entry.approving &&
+      !entry.endedAs &&
+      !entry.syncError &&
+      entry.conflicts.length === 0 &&
+      isUnsynced(entry)
+    );
+  }
+
+  #send(entry: Entry, keepalive = false): Promise<void> {
+    const request = (
+      entry.discarding ? this.#sendDiscard(entry) : this.#sendSave(entry, keepalive)
+    )
+      .then(() => {
+        entry.unanswered = false;
+        this.#handleSuccess();
+      })
+      .catch((error: unknown) => this.#handleFailure(error, entry))
+      .finally(() => {
+        entry.request = null;
+        this.#touch(entry);
+        this.#publish();
+        this.#schedule();
+      });
+    entry.request = request;
+    this.#touch(entry);
+    this.#publish();
+    return request;
+  }
+
+  async #sendSave(entry: Entry, keepalive: boolean): Promise<void> {
+    const { content } = entry;
+    // The same content keeps its write ID, so the server sees one save.
+    if (!entry.lastWrite || !sameDraftContent(entry.lastWrite.content, content)) {
+      entry.lastWrite = { id: crypto.randomUUID(), content };
+      entry.writeIds.push(entry.lastWrite.id);
+      this.#store(entry);
+    }
+    const writeId = entry.lastWrite.id;
+    const result = await this.#transport.save(
+      {
+        id: entry.id,
+        revision: entry.base.revision,
+        writeId,
+        ageMs: Date.now() - entry.capturedAt,
+        content,
+      },
+      { keepalive }
+    );
+    if (this.#entries.get(entry.id) !== entry) return;
+    switch (result.status) {
+      case "saved":
+        this.#confirm(
+          entry,
+          { revision: result.revision, writeId, content },
+          result.expiresAt
+        );
+        return;
+      case "changed":
+        this.#receive(entry, result.draft);
+        return;
+      case "ended":
+        this.#receiveEnding(entry, result.as);
+        return;
+      case "rejected":
+        entry.syncError = result.error;
+    }
+  }
+
+  async #sendDiscard(entry: Entry): Promise<void> {
+    const { id } = entry;
+    const result = await this.#transport.discard({
+      id,
+      revision: entry.base.revision,
+    });
+    if (this.#entries.get(id) !== entry) return;
+    if (result.status === "ended") this.#finish(entry, "discarded", true);
+    else this.#receive(entry, result.draft);
+  }
+
+  #handleSuccess(): void {
+    this.#failures = 0;
+    this.#retryAt = 0;
+  }
+
+  #handleFailure(error: unknown, entry?: Entry): void {
+    const kind = error instanceof DraftTransportError ? error.kind : "unreachable";
+    if (kind === "other_account") {
+      this.#emit({ type: "other_account" });
+      this.#isClosed = true;
+      return;
+    }
+    if (kind === "refused" && entry) {
+      entry.syncError = "This draft could not be synced.";
+      return;
+    }
+    const delay =
+      RETRY_DELAYS_MS[Math.min(this.#failures, RETRY_DELAYS_MS.length - 1)];
+    this.#failures += 1;
+    this.#retryAt = Date.now() + delay;
+    if (entry) entry.unanswered = true;
+  }
+
+  /** One timer covers the next autosave, retry or reload of the list. */
+  #schedule(): void {
+    clearTimeout(this.#syncTimer);
+    if (this.#isClosed) return;
+
+    const due = [...this.#entries.values()]
+      .filter((entry) => this.#canSend(entry))
+      .map((entry) => entry.dueAt);
+    if (this.#status === "unavailable" && !this.#refreshing) {
+      due.push(this.#retryAt);
+    }
+    if (due.length === 0) return;
+
+    const next = Math.max(Math.min(...due), this.#retryAt);
+    this.#syncTimer = setTimeout(
+      () => this.#syncDue(),
+      Math.max(0, next - Date.now())
+    );
+  }
+
+  #syncDue(): void {
+    if (this.#status === "unavailable") void this.refresh();
+    const now = Date.now();
+    for (const entry of this.#entries.values()) {
+      if (entry.dueAt <= now && this.#canSend(entry)) void this.#send(entry);
+    }
+    this.#schedule();
+  }
+
+  // Entries
+
+  #add(
+    draft: Pick<Entry, "id" | "capturedAt" | "expiresAt" | "content" | "base">
+  ): Entry {
+    const entry: Entry = {
+      id: draft.id,
+      capturedAt: draft.capturedAt,
+      expiresAt: draft.expiresAt,
+      content: draft.content,
+      base: draft.base,
+      writeIds: [],
+      lastWrite: null,
+      conflicts: [],
+      endedAs: null,
+      discarding: false,
+      approving: false,
+      approvalSent: null,
+      syncError: "",
+      unanswered: false,
+      dueAt: 0,
+      request: null,
+      confirmedAt: this.#clock,
+      photo: NO_PHOTO,
+      remoteChanges: 0,
+      view: null,
+    };
+    this.#entries.set(entry.id, entry);
+    this.#loadPhoto(entry);
+    this.#touch(entry);
+    return entry;
+  }
+
+  /** Continues work that another page on this device left unsynced. */
+  #resume(work: UnsyncedDraft): void {
+    if (work.expiresAt <= Date.now()) return;
+    const open = this.#entries.get(work.id);
+    if (open && isUnsynced(open)) {
+      // Two pages changed the same draft. The one still open settles it.
+      const { content } = mergeDrafts(
+        work.base.content,
+        open.content,
+        work.content
+      );
+      open.writeIds.push(...work.writeIds);
+      this.#setContent(open, content);
+      this.#store(open);
+      return;
+    }
+
+    const entry = open ?? this.#add(work);
+    const { base, expiresAt } = entry;
+    entry.base = work.base;
+    entry.writeIds = [...work.writeIds];
+    entry.conflicts = [...work.conflicts];
+    entry.discarding = work.discarding;
+    entry.content = work.content;
+    this.#receive(entry, { ...base, expiresAt });
+    this.#loadPhoto(entry);
+    this.#touch(entry);
+    this.#store(entry);
+  }
+
+  #changed(entry: Entry, delayMs: number): void {
+    entry.syncError = "";
+    entry.dueAt = Date.now() + delayMs;
+    this.#touch(entry);
+    this.#store(entry);
+    this.#publish();
+    if (delayMs === 0 && this.#canSend(entry)) {
+      void this.#send(entry);
+    }
+    this.#schedule();
+  }
+
+  #setContent(entry: Entry, content: DraftContent): void {
+    const previousPhotoId = entry.content.photoId;
+    entry.content = content;
+    this.#touch(entry);
+    if (content.photoId === previousPhotoId) return;
+    if (previousPhotoId) void this.#device.removePhoto(entry.id, previousPhotoId);
+    this.#loadPhoto(entry);
+  }
+
+  #attach(entry: Entry, draft: PhotoDraft): void {
+    const photoId = crypto.randomUUID();
+    const photo: Entry["photo"] = {
+      id: photoId,
+      state: "ready",
+      draft,
+      atRisk: false,
+    };
+    entry.photo = photo;
+    this.#setContent(entry, { ...entry.content, photoId });
+    const { id: draftId, expiresAt } = entry;
+    void this.#device
+      .savePhoto({ draftId, photoId, expiresAt }, draft)
+      .then((isStored) => {
+        if (isStored || entry.photo !== photo) return;
+        entry.photo = { ...photo, atRisk: true };
+        this.#touch(entry);
+        this.#publish();
+      });
+  }
+
+  #loadPhoto(entry: Entry): void {
+    const { photoId } = entry.content;
+    if (!photoId) {
+      entry.photo = NO_PHOTO;
+      return;
+    }
+    if (entry.photo.id === photoId) return;
+    const loading: Entry["photo"] = {
+      id: photoId,
+      state: "loading",
+      atRisk: false,
+    };
+    entry.photo = loading;
+    void this.#device.loadPhoto(entry.id, photoId).then((draft) => {
+      if (entry.photo !== loading) return;
+      entry.photo = draft
+        ? { ...loading, state: "ready", draft }
+        : { ...loading, state: "elsewhere" };
+      this.#touch(entry);
+      this.#publish();
+    });
+  }
+
+  /** Keeps unsynced work in this browser, and only while it is unsynced. */
+  #store(entry: Entry): void {
+    if (!isUnsynced(entry)) {
+      void this.#device.remove(entry.id);
+      return;
+    }
+    const { id, capturedAt, expiresAt, content, base } = entry;
+    void this.#device
+      .put({
+        id,
+        capturedAt,
+        expiresAt,
+        content,
+        base,
+        writeIds: [...entry.writeIds],
+        conflicts: [...entry.conflicts],
+        discarding: entry.discarding,
+      })
+      .then((isKept) => {
+        if (isKept === this.#keepsUnsyncedWork || this.#isClosed) return;
+        this.#keepsUnsyncedWork = isKept;
+        this.#publish();
+      });
+  }
+
+  #finish(entry: Entry, reason: DraftEnding, here: boolean): void {
+    if (this.#entries.get(entry.id) !== entry) return;
+    this.#entries.delete(entry.id);
+    this.#finished.add(entry.id);
+    void this.#device.remove(entry.id);
+    if (entry.content.photoId) {
+      void this.#device.removePhoto(entry.id, entry.content.photoId);
+    }
+    if (!entry.discarding) {
+      this.#emit({ type: "removed", id: entry.id, reason, here });
+    }
+    this.#publish();
+  }
+
+  #expire(): void {
+    const now = Date.now();
+    for (const entry of [...this.#entries.values()]) {
+      if (entry.expiresAt <= now) this.#finish(entry, "expired", false);
+    }
+    this.#scheduleExpiry();
+  }
+
+  #scheduleExpiry(): void {
+    clearTimeout(this.#expiryTimer);
+    if (this.#isClosed || this.#entries.size === 0) return;
+    const next = Math.min(
+      ...[...this.#entries.values()].map((entry) => entry.expiresAt)
+    );
+    this.#expiryTimer = setTimeout(
+      () => this.#expire(),
+      Math.min(Math.max(0, next - Date.now()), MAX_TIMER_MS)
+    );
+  }
+
+  // Publishing
+
+  #describe(entry: Entry): OpenDraft {
+    const isPending = isUnsynced(entry);
+    const cannotSend =
+      Boolean(entry.syncError) || entry.conflicts.length > 0 || entry.unanswered;
+    return {
+      id: entry.id,
+      capturedAt: entry.capturedAt,
+      expiresAt: entry.expiresAt,
+      content: entry.content,
+      photoState: entry.photo.state,
+      photo: entry.photo.draft,
+      photoAtRisk: entry.photo.atRisk,
+      sync: !isPending ? "saved" : cannotSend ? "waiting" : "saving",
+      syncError: entry.syncError,
+      conflict:
+        entry.conflicts.length > 0
+          ? { theirs: entry.base.content, fields: entry.conflicts }
+          : null,
+      endedAs: entry.endedAs,
+      remoteChanges: entry.remoteChanges,
+    };
+  }
+
+  #touch(entry: Entry): void {
+    entry.view = null;
+    this.#snapshot = null;
+  }
+
+  #emit(event: DraftEvent): void {
+    for (const listener of this.#eventListeners) listener(event);
+  }
+
+  #publish(): void {
+    this.#snapshot = null;
+    this.#scheduleExpiry();
+    for (const listener of this.#listeners) listener();
+  }
+}
+
+/** Whether this page has anything the server has not confirmed. */
+function isUnsynced(entry: Entry): boolean {
+  return (
+    entry.base.revision === 0 ||
+    entry.discarding ||
+    entry.conflicts.length > 0 ||
+    !sameDraftContent(entry.content, entry.base.content)
+  );
+}

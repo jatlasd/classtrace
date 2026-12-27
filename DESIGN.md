@@ -217,11 +217,12 @@ The Feed separates work in progress from the saved record. At desktop, the
 composer and pending drafts stay together beside Saved evidence. On phones,
 they come first and the saved day headings offer a shortcut back to capture.
 
-“What happened?” heads an ink panel with a white writing area, a sea glass focus
-ring and a marigold Capture action. A teacher can type an `@handle` or insert it
-from the roster before or after writing. The camera and library remain
-available without entering text. Capturing clears the field for the next
-observation and adds a temporary draft to the visible, bounded list.
+“What happened?” heads an ink panel with a white writing area, a sea glass
+focus ring and a marigold Capture action. A teacher can type an `@handle` or
+insert it from the roster before or after writing. The camera and library
+remain available without entering text. Capturing clears the field for the next
+observation and adds a draft to the visible, bounded list. The draft is ready
+on the teacher's other devices when they turn to them.
 
 Review opens directly on one draft. A desktop list and previous/next controls
 support switching without losing edits. Phones use the same controls in a
@@ -236,6 +237,12 @@ what it replaced and offers Undo. Editing the note never changes its filing
 silently; when the new wording reads differently, the teacher chooses whether
 to use that reading. A missing student match comes first and offers the closest
 roster handles.
+
+Work from another device appears in place and says so. ClassTrace combines
+changes to different parts of a draft. When two devices change the same part,
+or a draft ends on one device while another has different work, that decision
+replaces the review until the teacher makes it. Say when work is only on this
+device; for synced work, the line above the list is enough.
 
 “Approve and save” commits one record and stays in one place at the bottom of
 the review. While something is unsettled, the same button names that step and

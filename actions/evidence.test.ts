@@ -60,6 +60,7 @@ const workspace = {
 
 const saveInput = {
   sourceDraftId: "draft_1",
+  draftRevision: 3,
   rosterStudentId: "student_mary",
   evidenceDate: "2026-06-16",
   evidenceDateOffsetMinutes: 240,

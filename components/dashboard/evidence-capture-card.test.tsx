@@ -9,62 +9,108 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ normalizeEvidencePhoto: vi.fn() }));
-vi.mock("@/lib/evidence/photo-draft-storage", async (importOriginal) => {
-  const original = await importOriginal<
-    typeof import("@/lib/evidence/photo-draft-storage")
-  >();
-  return { ...original, normalizeEvidencePhoto: mocks.normalizeEvidencePhoto };
-});
-import { buildNoteDraft } from "@/lib/note-processing/build-note-draft";
+vi.mock("@/lib/evidence/normalize-evidence-photo", () => ({
+  normalizeEvidencePhoto: mocks.normalizeEvidencePhoto,
+}));
+import { createDraftContent } from "@/lib/drafts/draft-content";
+import { describeDraft } from "@/lib/drafts/draft-review";
+import type { OpenDraft } from "@/lib/drafts/draft-store";
 import { EvidenceCaptureCard } from "./evidence-capture-card";
 
-const roster = [
-  {
-    id: "student_mary",
-    displayName: "Mary",
-    mentionHandle: "mary",
-    classGroupName: "Reading",
-  },
-];
+const roster = ["Mary", "Jeff"].map((displayName) => ({
+  id: `student_${displayName.toLowerCase()}`,
+  displayName,
+  mentionHandle: displayName.toLowerCase(),
+  classGroupName: "Reading",
+}));
+const capturedAt = new Date(2026, 5, 16, 10).getTime();
+const content = createDraftContent({
+  rawNote: "@Mary used a reading strategy independently #reading",
+  capturedAt,
+  rosterStudentId: "student_mary",
+  photoId: null,
+});
+const photo = {
+  blob: new Blob([new Uint8Array([1])], { type: "image/webp" }),
+  contentType: "image/webp" as const,
+  byteSize: 1,
+  width: 100,
+  height: 80,
+};
 
-const draft = buildNoteDraft(
-  "@Mary used a reading strategy independently #reading"
-);
+type CardProps = ComponentProps<typeof EvidenceCaptureCard>;
 
-type CaptureHarnessProps = Partial<ComponentProps<typeof EvidenceCaptureCard>>;
-
-function CaptureHarness(props: CaptureHarnessProps) {
+function CardHarness({
+  draft: changes,
+  ...props
+}: Partial<Omit<CardProps, "draft">> & { draft?: Partial<OpenDraft> }) {
+  const draft: OpenDraft = {
+    id: "draft_1",
+    capturedAt,
+    expiresAt: capturedAt + 7 * 86_400_000,
+    content,
+    photoState: "none",
+    photoAtRisk: false,
+    sync: "saved",
+    syncError: "",
+    conflict: null,
+    endedAs: null,
+    remoteChanges: 0,
+    ...changes,
+  };
   return (
     <EvidenceCaptureCard
       draft={draft}
-      workspaceCreatedAt="2026-06-01T12:00:00.000Z"
+      review={describeDraft(draft.content, {
+        roster,
+        photo: draft.photoState,
+        earliestDate: "2026-06-01",
+      })}
+      timestamp="10:00 AM"
+      earliestDate="2026-06-01"
       rosterStudents={roster}
       classGroups={[{ id: "class_reading", name: "Reading" }]}
-      onValidate={vi.fn().mockResolvedValue({
-        success: true,
-        evidenceId: "evidence_1",
-        isFirstWorkspaceEvidence: false,
-      })}
-      onDelete={vi.fn()}
+      isChangingStudent={false}
+      onChange={vi.fn()}
+      onChangingStudentChange={vi.fn()}
+      onApprove={vi.fn()}
       onSaved={vi.fn()}
       onCreateStudent={vi.fn()}
+      onPhotoAttach={vi.fn()}
+      onPhotoRemove={vi.fn()}
+      onSettleConflict={vi.fn()}
+      onKeepAsNew={vi.fn()}
+      onDelete={vi.fn()}
       {...props}
     />
   );
 }
+
+const photoContent = { ...content, photoId: "photo_1" };
+
+beforeEach(() => {
+  Object.defineProperty(URL, "createObjectURL", {
+    configurable: true,
+    value: vi.fn(() => "blob:preview"),
+  });
+  Object.defineProperty(URL, "revokeObjectURL", {
+    configurable: true,
+    value: vi.fn(),
+  });
+});
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
 
-describe("EvidenceCaptureCard review flow", () => {
-  it("pauses the review and confirms before deleting a draft", async () => {
+describe("EvidenceCaptureCard", () => {
+  it("pauses the review and confirms before deleting a draft everywhere", async () => {
     const onDelete = vi.fn();
-    render(<CaptureHarness onDelete={onDelete} />);
+    render(<CardHarness onDelete={onDelete} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Delete draft" }));
     expect(screen.getByRole("heading", { name: "Mary" })).toBeTruthy();
@@ -73,139 +119,182 @@ describe("EvidenceCaptureCard review flow", () => {
     const confirmation = screen.getByRole("alertdialog", {
       name: "Confirm draft deletion",
     });
-    expect(
-      within(confirmation).getByText(/removed from this browser/i)
-    ).toBeTruthy();
-    expect(onDelete).not.toHaveBeenCalled();
-
+    expect(within(confirmation).getByText(/from all your devices/)).toBeTruthy();
     const confirmButton = within(confirmation).getByRole("button", {
       name: "Delete this draft",
     });
     expect(document.activeElement).toBe(confirmButton);
 
     fireEvent.keyDown(confirmButton, { key: "Escape" });
-    expect(
-      screen.queryByRole("alertdialog", { name: "Confirm draft deletion" })
-    ).toBeNull();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
     const deleteButton = screen.getByRole("button", { name: "Delete draft" });
     await waitFor(() => expect(document.activeElement).toBe(deleteButton));
     expect(screen.getByRole("button", { name: "Approve and save" })).toBeTruthy();
+    expect(onDelete).not.toHaveBeenCalled();
 
     fireEvent.click(deleteButton);
-    fireEvent.click(
-      within(
-        screen.getByRole("alertdialog", { name: "Confirm draft deletion" })
-      ).getByRole("button", { name: "Delete this draft" })
-    );
-
+    fireEvent.click(screen.getByRole("button", { name: "Delete this draft" }));
     expect(onDelete).toHaveBeenCalledOnce();
   });
 
-  it("keeps a missing restored photo visible and blocks save until it is resolved", () => {
+  it("blocks approval until the teacher settles a photo on another device", () => {
+    const inputClick = vi.spyOn(HTMLInputElement.prototype, "click");
     const onPhotoRemove = vi.fn();
     render(
-      <CaptureHarness
-        photoMissing
-        photoRecoveryWarning="The draft photo could not be restored. Choose it again before saving."
+      <CardHarness
+        draft={{ content: photoContent, photoState: "elsewhere" }}
         onPhotoRemove={onPhotoRemove}
       />
     );
 
-    expect(screen.getByRole("alert").textContent).toContain(
-      "The draft photo could not be restored."
-    );
-    expect(screen.getByRole("button", { name: "Choose photo again" })).toBeTruthy();
+    expect(
+      screen.getByText("This draft’s photo is not on this device.")
+    ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Approve and save" })).toBeNull();
+
+    const input = screen.getByLabelText("Choose photo evidence again");
+    expect(input.getAttribute("tabindex")).toBe("-1");
+    fireEvent.click(screen.getByRole("button", { name: "Choose photo again" }));
+    expect(inputClick).toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Continue without photo" }));
     expect(onPhotoRemove).toHaveBeenCalledOnce();
   });
 
-  it("keeps the proxied review photo input out of the tab order", () => {
-    const inputClick = vi.spyOn(HTMLInputElement.prototype, "click");
+  it("does not offer to continue without a photo that is all there is", () => {
     render(
-      <CaptureHarness
-        photoMissing
-        photoRecoveryWarning="Choose the photo again before saving."
+      <CardHarness
+        draft={{
+          content: { ...photoContent, rawNote: "", evidenceNote: "" },
+          photoState: "elsewhere",
+        }}
       />
     );
-
-    const input = screen.getByLabelText("Choose photo evidence again");
-    expect(input.getAttribute("tabindex")).toBe("-1");
-    const replaceButton = screen.getByRole("button", {
-      name: "Choose photo again",
-    });
-    expect((replaceButton as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(replaceButton);
-    expect(inputClick).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Continue without photo" })).toBeNull();
   });
 
-  it("waits for replacement persistence and submits the reviewed photo snapshot", async () => {
-    let finishPersistence: (() => void) | undefined;
-    const persistence = new Promise<void>((resolve) => {
-      finishPersistence = resolve;
-    });
-    const oldPhoto = {
-      blob: new Blob([new Uint8Array([1])], { type: "image/webp" }),
-      contentType: "image/webp" as const,
-      byteSize: 1,
-      width: 100,
-      height: 80,
-    };
-    const replacementPhoto = {
-      ...oldPhoto,
-      blob: new Blob([new Uint8Array([2])], { type: "image/webp" }),
-    };
-    const onValidate = vi.fn().mockResolvedValue({
-      success: true,
-      evidenceId: "evidence_1",
-      isFirstWorkspaceEvidence: false,
-    });
-    mocks.normalizeEvidencePhoto.mockResolvedValue({
-      success: true,
-      photo: replacementPhoto,
-    });
-    Object.defineProperty(URL, "createObjectURL", {
-      configurable: true,
-      value: vi.fn(() => "blob:preview"),
-    });
-    Object.defineProperty(URL, "revokeObjectURL", {
-      configurable: true,
-      value: vi.fn(),
-    });
+  it("warns when the browser could not store the photo", () => {
+    render(
+      <CardHarness
+        draft={{
+          content: photoContent,
+          photoState: "ready",
+          photo,
+          photoAtRisk: true,
+        }}
+      />
+    );
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /could not store the photo/
+    );
+  });
+
+  it("waits for a replacement photo before it can be approved", async () => {
+    let finishProcessing: (result: unknown) => void = () => undefined;
+    mocks.normalizeEvidencePhoto.mockReturnValue(
+      new Promise((resolve) => {
+        finishProcessing = resolve;
+      })
+    );
+    const replacement = { ...photo, byteSize: 2 };
+    const onPhotoAttach = vi.fn();
+    const onApprove = vi.fn();
 
     function PhotoHarness() {
-      const [photo, setPhoto] = useState(oldPhoto);
+      const [attached, setAttached] = useState(photo);
       return (
-        <CaptureHarness
-          photo={photo}
-          onValidate={onValidate}
-          onPhotoChange={async (nextPhoto) => {
-            await persistence;
-            setPhoto(nextPhoto);
+        <CardHarness
+          draft={{ content: photoContent, photoState: "ready", photo: attached }}
+          onApprove={onApprove}
+          onPhotoAttach={(next) => {
+            onPhotoAttach(next);
+            setAttached(next as typeof photo);
           }}
         />
       );
     }
-
     render(<PhotoHarness />);
     fireEvent.change(screen.getByLabelText("Replace photo evidence"), {
       target: {
-        files: [new File([new Uint8Array([9])], "replacement.png", { type: "image/png" })],
+        files: [new File([new Uint8Array([9])], "new.png", { type: "image/png" })],
       },
     });
 
-    const saveButton = screen.getByRole("button", { name: "Approve and save" });
-    expect((saveButton as HTMLButtonElement).disabled).toBe(true);
-    expect(onValidate).not.toHaveBeenCalled();
+    const save = screen.getByRole("button", { name: "Approve and save" });
+    expect(save).toHaveProperty("disabled", true);
+    fireEvent.click(save);
+    expect(onApprove).not.toHaveBeenCalled();
 
-    finishPersistence?.();
-    await vi.waitFor(() =>
-      expect((saveButton as HTMLButtonElement).disabled).toBe(false)
-    );
-    fireEvent.click(saveButton);
-
-    await vi.waitFor(() => expect(onValidate).toHaveBeenCalledOnce());
-    expect(onValidate.mock.calls[0][1]).toBe(replacementPhoto);
+    finishProcessing({ success: true, photo: replacement });
+    await waitFor(() => expect(save).toHaveProperty("disabled", false));
+    expect(onPhotoAttach).toHaveBeenCalledExactlyOnceWith(replacement);
   });
+
+  it("shows both versions and withholds approval while devices disagree", () => {
+    const onSettleConflict = vi.fn();
+    render(
+      <CardHarness
+        draft={{
+          content: { ...content, evidenceNote: "Mine." },
+          conflict: {
+            theirs: {
+              ...content,
+              evidenceNote: "Theirs.",
+              rosterStudentId: "student_jeff",
+            },
+            fields: ["evidenceNote", "rosterStudentId"],
+          },
+        }}
+        onSettleConflict={onSettleConflict}
+      />
+    );
+
+    const decision = screen.getByRole("region", { name: "Changed on two devices" });
+    expect(document.activeElement).toBe(decision);
+    expect(
+      within(decision).getAllByRole("definition").map((value) => value.textContent)
+    ).toEqual(["Mine.", "Mary", "Theirs.", "Jeff"]);
+    expect(screen.queryByRole("button", { name: "Approve and save" })).toBeNull();
+
+    fireEvent.click(
+      within(decision).getByRole("button", { name: "Keep this device’s version" })
+    );
+    fireEvent.click(
+      within(decision).getByRole("button", { name: "Use the other version" })
+    );
+    expect(onSettleConflict.mock.calls).toEqual([["mine"], ["theirs"]]);
+  });
+
+  it.each([
+    ["approved", "Already approved"],
+    ["discarded", "Deleted on another device"],
+    ["expired", "No longer in your account"],
+  ] as const)(
+    "offers to keep work left on a draft that was %s",
+    (endedAs, title) => {
+      const onKeepAsNew = vi.fn();
+      const onDelete = vi.fn();
+      render(
+        <CardHarness
+          draft={{ endedAs, content: { ...content, evidenceNote: "Unsent." } }}
+          onKeepAsNew={onKeepAsNew}
+          onDelete={onDelete}
+        />
+      );
+
+      const decision = screen.getByRole("region", { name: title });
+      expect(within(decision).getByText("Unsent.")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Approve and save" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Delete draft" })).toBeNull();
+
+      fireEvent.click(
+        within(decision).getByRole("button", { name: "Keep as a new draft" })
+      );
+      expect(onKeepAsNew).toHaveBeenCalledOnce();
+      fireEvent.click(
+        within(decision).getByRole("button", { name: "Delete these changes" })
+      );
+      expect(onDelete).toHaveBeenCalledOnce();
+    }
+  );
 });

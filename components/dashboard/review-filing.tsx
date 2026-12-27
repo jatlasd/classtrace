@@ -5,6 +5,7 @@ import { ChevronDown, Pencil, Plus } from "lucide-react";
 import { EvidenceTypeMark } from "@/components/evidence/evidence-classification";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import type { FilingKey, FilingValues } from "@/lib/drafts/draft-content";
 import { formatTagLabel } from "@/lib/format-tag";
 import { parseCommaSeparated, parseTags } from "@/lib/evidence/capture-validation";
 import {
@@ -17,18 +18,7 @@ import {
   type FilingReason,
   type FilingReasons,
 } from "@/lib/note-processing/draft-to-display";
-
-/** Lists are held as the text a teacher would type to correct them. */
-export type FilingValues = {
-  evidenceType: string;
-  topic: string;
-  performance: string;
-  behavior: string;
-  tags: string;
-  followUpNotes: string;
-};
-
-export type FilingKey = keyof FilingValues;
+import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 type TextFilingKey = Exclude<FilingKey, "evidenceType">;
 
@@ -221,6 +211,7 @@ export function ReviewFiling({
       id: inputId,
       value: values[key],
       disabled,
+      maxLength: INPUT_LIMITS.draftField,
       "aria-describedby": hint ? hintId : undefined,
     };
 

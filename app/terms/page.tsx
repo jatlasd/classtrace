@@ -93,6 +93,11 @@ export default async function TermsPage() {
           not inspect, describe, classify, or recognize the contents of a photo.
         </p>
         <p>
+          A draft you have not approved expires seven days after you capture it
+          and cannot be recovered. Its photo is only on the device that added
+          it. Approve what you want to keep before then.
+        </p>
+        <p>
           You remain responsible for professional decisions and for deciding
           whether a ClassTrace record is appropriate for any meeting, report,
           or other use. ClassTrace does not provide educational, legal, or

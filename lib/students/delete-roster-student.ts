@@ -1,6 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/db/prisma";
+import { discardStudentDrafts } from "@/lib/drafts/evidence-drafts";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
 import { normalizeIdentifier } from "@/lib/validation/normalize-identifier";
 
@@ -57,7 +58,12 @@ export type DeleteRosterStudentResult =
 const deleteRosterStudentDatabase: DeleteRosterStudentDatabase = {
   rosterStudent: {
     findFirst: (args) => prisma.rosterStudent.findFirst(args),
-    deleteMany: (args) => prisma.rosterStudent.deleteMany(args),
+    deleteMany: (args) =>
+      prisma.$transaction(async (transaction) => {
+        const { id: rosterStudentId, workspaceId } = args.where;
+        await discardStudentDrafts(transaction, { workspaceId, rosterStudentId });
+        return transaction.rosterStudent.deleteMany(args);
+      }),
   },
   evidenceRecord: {
     count: (args) => prisma.evidenceRecord.count(args),

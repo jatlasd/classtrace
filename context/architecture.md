@@ -145,6 +145,7 @@ admin, district, organization, and membership models remains in force.
 - `ClassGroup` organizes roster setup.
 - `RosterStudent` is a teacher-owned student entry with a mention handle and one active class assignment during the limited beta.
 - `EvidenceRecord` stores an optional teacher-approved Evidence note plus reviewed structured fields. It never stores the raw capture.
+- `EvidenceDraft` stores one unapproved draft about one student. It is the only table that may hold raw capture text, for at most seven days from capture.
 - `EvidencePhoto` stores one server-validated WebP for an evidence record through a composite same-workspace relation. Ordinary read models select only whether a photo exists.
 
 See `prisma/schema.prisma` and committed migrations for exact constraints.
@@ -154,7 +155,8 @@ See `prisma/schema.prisma` and committed migrations for exact constraints.
 ```text
 composer React state
   → Capture
-  → sessionStorage manifest + encrypted IndexedDB photo draft (optional, temporary)
+  → DraftStore on the page ⇄ EvidenceDraft row (≤ 7 days) ⇄ the teacher's other devices
+    with an encrypted IndexedDB copy of unsynced work and photos on this device
   → deterministic parser/matchers
   → unmatched-student resolution (match existing or create in active class)
   → review UI
@@ -164,24 +166,67 @@ composer React state
   → feed / timeline / report / student CSV / workspace ZIP
 ```
 
-### Temporary raw-note boundary
+### Draft boundary
 
-Before Capture, text exists only in component state. After Capture, an unvalidated draft may be stored in `sessionStorage` with:
+Before Capture, text exists only in component state. After Capture, a draft is
+one `EvidenceDraft` row that every device signed in to the workspace can resume.
 
-- schema version
-- workspace ID
-- draft ID
-- raw note
-- capture timestamp
-- device-local midnight expiry
-- whether an encrypted local photo exists
+**What it holds.** `DraftContent` in `lib/drafts/draft-content.ts` holds the
+capture as typed, its local calendar day, the chosen student, the Evidence
+note, the teacher's corrections, the evidence date and a photo ID. Filing that
+ClassTrace reads from the note is recomputed on each device, so only teacher
+decisions are stored. Every draft carries its own single student. A future
+multi-student capture could create several ordinary drafts without changing
+this model.
 
-The storage helpers reject malformed, mismatched, oversized, or expired data and cap draft count/size. Photo bytes are normalized and metadata-stripped locally, encrypted with a session-scoped key, and stored only in IndexedDB until validation. A draft is removed after successful validation or explicit deletion. Raw notes and unvalidated photos must not use `localStorage`, PostgreSQL, server draft storage, logs, exports, timelines, reports, analytics, or telemetry.
+**Lifetime.** A database constraint fixes expiry at seven days from capture, and
+every read and write filters on it, so access stops on time. ClassTrace has no
+scheduled jobs: expired rows are physically deleted when any teacher next
+loads drafts. That delete is the one draft query without a workspace predicate;
+it matches only on expiry and returns nothing.
 
-Sign-out waits for current-tab draft cleanup and broadcasts a content-free signal so every other open teacher-product tab clears its own session manifest and photo key before the account session ends.
-The authenticated shell may read and display only the current tab's pending
-draft count. Same-tab updates use a content-free browser event; draft text and
-photo data remain inside the approved temporary stores.
+**Ending.** Approval and deletion erase the content and student in the same
+statement that ends the draft, and approval does so in the transaction that
+saves the evidence. The empty row stays until expiry so a device that was
+offline cannot bring the draft back. Ended drafts are never reopened. Deleting
+a student also ends their drafts, including unassigned ones whose note names
+only that student. An unassigned draft that names several students stays until
+it is resolved or expires.
+
+**Concurrency.** Each row has a `revision`. Save, delete and approve all name the
+revision the device last saw, and anything else changes nothing and returns the
+current draft. The client then merges by field against the last version both
+sides had. Different fields combine; the same field changed twice becomes a
+decision for the teacher. A device chooses a `writeId` for each save, so it can
+recognize its own save after a lost response.
+
+**Transport.** `/app/drafts` is a route handler, because Server Actions from one
+page run in turn and a slow autosave would hold up approval. It requires a
+same-origin request and the current accepted workspace. The client also sends
+the workspace its page was opened for. A mismatch is refused, so a page left
+open across accounts cannot mix their work; the header never selects a workspace.
+
+**On the device.** `DraftStore` keeps one state per page. It saves shortly after
+each change and when the page is hidden, retries while the server is
+unreachable, and refreshes when the page regains focus or connection, or is used
+again after 30 seconds. It does not poll. IndexedDB holds only work the server
+has not confirmed, and draft photos. Both are encrypted with a non-extractable
+key and removed when synced, approved, deleted or signed out. Expired copies are
+ignored, and removed when drafts next load in that browser. The key is in the
+same browser profile, so this protects against casual inspection, not against
+someone using that profile. If storage is refused, the page says so and asks to
+stay open.
+
+**Photos.** Photo bytes are normalized and metadata-stripped locally and stay on
+that device until approval. The draft carries only a photo ID, so other devices
+can say that a photo exists elsewhere.
+
+**Sign-out.** Sign-out first tries to sync, then asks before deleting anything
+only this device has. It clears IndexedDB, its key and the report handoff, and
+broadcasts a content-free signal so other open tabs clear too.
+
+Draft text must not reach `localStorage`, logs, exports, timelines, reports,
+analytics or telemetry. Draft failures are reported by operation name only.
 
 ### Permanent evidence boundary
 
@@ -199,20 +244,20 @@ The client submits only the reviewed Evidence note, structured fields, optional 
 
 A save response can be lost after the record is committed. `EvidenceRecord.sourceDraftId`
 holds the draft ID and is unique within the workspace, so one draft can create at
-most one record. The draft keeps its ID across failed attempts and refreshes.
+most one record. The draft keeps its ID across failed attempts, refreshes and
+devices.
 
 - An identical retry returns the original record. The summary and class are
   ignored in that comparison because they are derived.
 - A retry whose reviewed content or photo changed is refused with an
   explanation. The saved record is never overwritten.
-- Deleting the saved record frees the draft to be approved again.
 - After any failed write the server checks for the draft's record before
   reporting failure. The client describes a missing response as unconfirmed.
 
 Evidence saved before this column has a null draft ID. The ID is not shown,
 logged, or exported.
 
-An unmatched mention may remain only in the temporary draft. During review,
+An unmatched mention may remain only in the draft. During review,
 the teacher may match it to an active roster student or create a roster student
 through the existing workspace-scoped student mutation. Student creation alone
 does not approve or save the evidence; the later evidence save still rechecks
@@ -234,7 +279,7 @@ Saved evidence has no archived state. A record is shown wherever its student is 
 ### Client Components
 
 - Own composer, review, filter, confirmation, and pending state.
-- Use `sessionStorage` through the draft-storage and student report handoff helpers.
+- Reach drafts only through the page's `DraftStore`, and `sessionStorage` only through the student report handoff helper.
 - Call Server Actions with domain input, never ownership identity.
 - Optimistically hide rows only after a successful action result and then refresh the server view.
 
@@ -389,7 +434,7 @@ requires a same-origin request and resolves the current accepted workspace.
 current acceptance in a repeatable-read snapshot. It selects workspace and
 teacher display metadata, every class and roster entry (including archived
 ones), all saved evidence and photo metadata. Clerk identifiers, account
-agreement history, operator audit rows, temporary drafts and saved draft IDs
+agreement history, operator audit rows, unapproved drafts and saved draft IDs
 are outside the workspace export.
 
 `workspaceFiles` emits one workspace's relative files independently of HTTP

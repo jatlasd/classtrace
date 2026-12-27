@@ -40,6 +40,7 @@ model Workspace {
   rosterStudents   RosterStudent[]
   evidenceRecords  EvidenceRecord[]
   evidencePhotos   EvidencePhoto[]
+  evidenceDrafts   EvidenceDraft[]
 }
 
 model ClassGroup {
@@ -72,6 +73,7 @@ model RosterStudent {
   workspace       Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   classGroup      ClassGroup?      @relation(fields: [workspaceId, classGroupId], references: [workspaceId, id], onDelete: SetNull)
   evidenceRecords EvidenceRecord[]
+  evidenceDrafts  EvidenceDraft[]
 
   @@unique([workspaceId, mentionHandle])
   @@unique([workspaceId, schoolLocalId])
@@ -128,6 +130,34 @@ model EvidencePhoto {
   evidenceRecord   EvidenceRecord @relation(fields: [workspaceId, evidenceRecordId], references: [workspaceId, id], onDelete: Cascade)
 
   @@unique([workspaceId, evidenceRecordId])
+}
+
+/// An unapproved draft about one student. `content` holds the original capture
+/// text and the teacher's review work. This is the only table allowed to hold
+/// unapproved text, for at most seven days. Ending a draft erases `content` and
+/// leaves an empty row, so a device that was offline cannot bring it back.
+model EvidenceDraft {
+  id              String
+  workspaceId     String
+  rosterStudentId String?
+  content         Json?
+  revision        Int                   @default(1)
+  writeId         String
+  capturedAt      DateTime
+  expiresAt       DateTime
+  endedAs         EvidenceDraftOutcome?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  workspace       Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  rosterStudent   RosterStudent?        @relation(fields: [workspaceId, rosterStudentId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@id([workspaceId, id])
+  @@index([expiresAt])
+}
+
+enum EvidenceDraftOutcome {
+  APPROVED
+  DISCARDED
 }
 
 enum OperatorAuditAction {

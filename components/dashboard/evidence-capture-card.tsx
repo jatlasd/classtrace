@@ -3,9 +3,10 @@
 import { useId, useRef, useState } from "react";
 import { ImagePlus, Trash2, X } from "lucide-react";
 import {
-  InterpretationReviewPanel,
-  type DraftReviewProjection,
-} from "@/components/dashboard/interpretation-review-panel";
+  DraftConflictDecision,
+  EndedDraftDecision,
+} from "@/components/dashboard/draft-decisions";
+import { InterpretationReviewPanel } from "@/components/dashboard/interpretation-review-panel";
 import type {
   CreateStudentFromReviewInput,
   CreateStudentFromReviewResult,
@@ -14,64 +15,70 @@ import type {
 import { LocalPhotoPreview } from "@/components/evidence/local-photo-preview";
 import { Button } from "@/components/ui/button";
 import { ConfirmationPanel } from "@/components/ui/confirmation-panel";
+import type { DraftReviewChanges } from "@/lib/drafts/draft-content";
+import {
+  describeConflicts,
+  type DraftDescription,
+} from "@/lib/drafts/draft-review";
+import type { OpenDraft } from "@/lib/drafts/draft-store";
 import {
   normalizeEvidencePhoto,
   type PhotoDraft,
-} from "@/lib/evidence/photo-draft-storage";
+} from "@/lib/evidence/normalize-evidence-photo";
 import type {
   ReviewedEvidenceInput,
   SaveValidatedEvidenceResult,
   SaveValidatedEvidenceSuccess,
 } from "@/lib/evidence/save-validated-evidence";
-import { draftToDisplay } from "@/lib/note-processing/draft-to-display";
-import type { NoteDraft } from "@/lib/note-processing/types";
 import type { CaptureRosterStudent } from "@/lib/students/resolve-capture-students";
 
 type EvidenceCaptureCardProps = {
-  draft: NoteDraft;
-  timestamp?: string;
-  capturedAt?: number;
-  workspaceCreatedAt: string;
+  draft: OpenDraft;
+  review: DraftDescription;
+  timestamp: string;
+  earliestDate: string;
   rosterStudents: CaptureRosterStudent[];
   classGroups: StudentResolutionClassOption[];
-  onValidate: (
-    reviewed: ReviewedEvidenceInput,
-    reviewedPhoto?: PhotoDraft
+  isChangingStudent: boolean;
+  onChange: (changes: DraftReviewChanges) => void;
+  onChangingStudentChange: (isChanging: boolean) => void;
+  onApprove: (
+    reviewed: ReviewedEvidenceInput
   ) => Promise<SaveValidatedEvidenceResult>;
-  onDelete: () => void;
   onSaved: (
     result: SaveValidatedEvidenceSuccess,
     student: CaptureRosterStudent
   ) => void;
-  onReviewProjectionChange?: (projection: DraftReviewProjection) => void;
   onCreateStudent: (
     input: CreateStudentFromReviewInput
   ) => Promise<CreateStudentFromReviewResult>;
-  photo?: PhotoDraft;
-  photoMissing?: boolean;
-  photoRecoveryWarning?: string;
-  onPhotoChange?: (photo: PhotoDraft) => Promise<void> | void;
-  onPhotoRemove?: () => void;
+  onPhotoAttach: (photo: PhotoDraft) => void;
+  onPhotoRemove: () => void;
+  onSettleConflict: (keep: "mine" | "theirs") => void;
+  onKeepAsNew: () => void;
+  onDelete: () => void;
 };
 
 export function EvidenceCaptureCard({
   draft,
+  review,
   timestamp,
-  capturedAt,
-  workspaceCreatedAt,
+  earliestDate,
   rosterStudents,
   classGroups,
-  onValidate,
-  onDelete,
+  isChangingStudent,
+  onChange,
+  onChangingStudentChange,
+  onApprove,
   onSaved,
-  onReviewProjectionChange,
   onCreateStudent,
-  photo,
-  photoMissing = false,
-  photoRecoveryWarning,
-  onPhotoChange,
+  onPhotoAttach,
   onPhotoRemove,
+  onSettleConflict,
+  onKeepAsNew,
+  onDelete,
 }: EvidenceCaptureCardProps) {
+  const { content, conflict, endedAs, photo, photoState } = draft;
   const photoErrorId = useId();
   const [isReviewSavePending, setIsReviewSavePending] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
@@ -79,7 +86,7 @@ export function EvidenceCaptureCard({
   const photoInputRef = useRef<HTMLInputElement>(null);
   const [photoError, setPhotoError] = useState("");
   const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
-  const hasNote = Boolean(draft.parsed.rawNote.trim());
+  const hasNote = Boolean(review.evidenceNote || content.rawNote.trim());
   const isPhotoLocked = isProcessingPhoto || isReviewSavePending;
 
   async function handlePhotoFile(file: File | undefined): Promise<void> {
@@ -92,7 +99,7 @@ export function EvidenceCaptureCard({
         setPhotoError(result.error);
         return;
       }
-      await onPhotoChange?.(result.photo);
+      onPhotoAttach(result.photo);
     } catch {
       setPhotoError("This photo could not be attached. Choose it again.");
     } finally {
@@ -154,9 +161,10 @@ export function EvidenceCaptureCard({
             <p className="text-[13px] leading-relaxed text-fg-2">
               This photo stays on this device until you approve and save it.
             </p>
-            {photoRecoveryWarning ? (
+            {draft.photoAtRisk ? (
               <p role="alert" className="text-[13px] text-danger">
-                {photoRecoveryWarning}
+                This browser could not store the photo. Approve it before you
+                close or reload this page.
               </p>
             ) : null}
             {photoMessages}
@@ -189,13 +197,29 @@ export function EvidenceCaptureCard({
       );
     }
 
-    if (!photoMissing) return null;
-    return (
-      <div className="space-y-3 rounded-lg border-l-2 border-danger bg-danger-soft p-3">
-        {photoInput}
-        <p role="alert" className="text-sm leading-relaxed text-danger">
-          {photoRecoveryWarning}
+    if (photoState === "none") return null;
+    if (photoState === "loading") {
+      return (
+        <p role="status" className="text-sm text-fg-2">
+          Loading photo…
         </p>
+      );
+    }
+    return (
+      <div className="space-y-3 rounded-lg bg-live-soft p-3 sm:p-4">
+        {photoInput}
+        <div className="space-y-1 text-sm leading-relaxed">
+          <p className="font-semibold text-fg">
+            This draft’s photo is not on this device.
+          </p>
+          <p className="text-fg-2">
+            Photos stay on the device that added them. Approve the draft there,
+            or choose the photo again here.
+            {hasNote
+              ? " Continuing without it removes the photo from this draft everywhere."
+              : ""}
+          </p>
+        </div>
         {photoMessages}
         <div className="flex flex-wrap gap-2">
           <Button
@@ -224,20 +248,57 @@ export function EvidenceCaptureCard({
     );
   }
 
+  let interruption: React.ReactNode = null;
+  if (endedAs) {
+    interruption = (
+      <EndedDraftDecision
+        endedAs={endedAs}
+        note={review.preview.note}
+        onKeepAsNew={onKeepAsNew}
+        onDelete={onDelete}
+      />
+    );
+  } else if (isConfirmingDelete) {
+    interruption = (
+      <ConfirmationPanel
+        ariaLabel="Confirm draft deletion"
+        description="Delete this draft from all your devices? This cannot be undone."
+        confirmLabel="Delete this draft"
+        tone="destructive"
+        onConfirm={() => {
+          setIsConfirmingDelete(false);
+          onDelete();
+        }}
+        onCancel={handleCancelDelete}
+      />
+    );
+  } else if (conflict) {
+    interruption = (
+      <DraftConflictDecision
+        choices={describeConflicts(
+          content,
+          conflict.theirs,
+          conflict.fields,
+          rosterStudents
+        )}
+        onSettle={onSettleConflict}
+      />
+    );
+  }
+
   return (
     <InterpretationReviewPanel
-      display={draftToDisplay(draft, rosterStudents)}
-      capturedAt={capturedAt}
+      content={content}
+      review={review}
       timestamp={timestamp}
-      workspaceCreatedAt={workspaceCreatedAt}
+      earliestDate={earliestDate}
       rosterStudents={rosterStudents}
       classGroups={classGroups}
-      hasPhoto={Boolean(photo)}
+      isChangingStudent={isChangingStudent}
       photoChangePending={isProcessingPhoto}
-      photoResolutionRequired={photoMissing && !photo}
       photo={renderPhoto()}
       actions={
-        isConfirmingDelete ? null : (
+        isConfirmingDelete || endedAs ? null : (
           <Button
             ref={deleteButtonRef}
             type="button"
@@ -253,26 +314,13 @@ export function EvidenceCaptureCard({
           </Button>
         )
       }
-      interruption={
-        isConfirmingDelete ? (
-          <ConfirmationPanel
-            ariaLabel="Confirm draft deletion"
-            description="Delete this draft? It will be removed from this browser. This cannot be undone."
-            confirmLabel="Delete this draft"
-            tone="destructive"
-            onConfirm={() => {
-              setIsConfirmingDelete(false);
-              onDelete();
-            }}
-            onCancel={handleCancelDelete}
-          />
-        ) : null
-      }
-      onConfirm={(reviewed) => onValidate(reviewed, photo)}
+      interruption={interruption}
+      onChange={onChange}
+      onChangingStudentChange={onChangingStudentChange}
+      onConfirm={onApprove}
       onSaved={onSaved}
       onCreateStudent={onCreateStudent}
       onSavePendingChange={setIsReviewSavePending}
-      onReviewProjectionChange={onReviewProjectionChange}
     />
   );
 }

@@ -21,6 +21,8 @@ import {
   saveValidatedEvidenceForWorkspace as saveValidatedEvidenceForWorkspaceDomain,
   type SaveValidatedEvidenceDatabase,
 } from "@/lib/evidence/save-validated-evidence";
+import type { DraftVersion } from "@/lib/drafts/draft-content";
+import { DraftNotCurrentError } from "@/lib/drafts/evidence-drafts";
 import { SAVED_EVIDENCE_CLASSIFICATION_LABELS } from "@/lib/evidence/evidence-classifications";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
@@ -31,12 +33,18 @@ type DomainArgs = Parameters<typeof saveValidatedEvidenceForWorkspaceDomain>[0];
 type TestDomainArgs = Omit<DomainArgs, "workspaceCreatedAt" | "input"> & {
   input: Omit<
     DomainArgs["input"],
-    "sourceDraftId" | "evidenceDate" | "evidenceDateOffsetMinutes"
+    | "sourceDraftId"
+    | "draftRevision"
+    | "evidenceDate"
+    | "evidenceDateOffsetMinutes"
   > &
     Partial<
       Pick<
         DomainArgs["input"],
-        "sourceDraftId" | "evidenceDate" | "evidenceDateOffsetMinutes"
+        | "sourceDraftId"
+    | "draftRevision"
+    | "evidenceDate"
+    | "evidenceDateOffsetMinutes"
       >
     >;
 };
@@ -52,6 +60,7 @@ function saveValidatedEvidenceForWorkspace(
       input: {
         ...args.input,
         sourceDraftId: args.input.sourceDraftId ?? "draft_1",
+        draftRevision: args.input.draftRevision ?? 1,
         evidenceDate: args.input.evidenceDate ?? "2026-06-16",
         evidenceDateOffsetMinutes:
           args.input.evidenceDateOffsetMinutes ?? 240,
@@ -378,6 +387,7 @@ describe("saveValidatedEvidenceForWorkspace", () => {
         sourceDraftId: "draft_1",
         validatedAt: now,
       },
+      draftRevision: 1,
       select: { id: true },
     });
     expect(JSON.stringify(calls.create[0])).not.toMatch(
@@ -869,6 +879,7 @@ describe("saveValidatedEvidenceForWorkspace", () => {
         workspaceCreatedAt,
         input: {
           sourceDraftId: "draft_1",
+          draftRevision: 1,
           rosterStudentId: "student_mary",
           evidenceDate: undefined as unknown as string,
           evidenceDateOffsetMinutes: 240,
@@ -1093,7 +1104,10 @@ describe("retrying the save of one approved draft", () => {
 
       const retry = await save(changes);
 
-      expect(retry).toMatchObject({ success: false, alreadySaved: true });
+      expect(retry).toMatchObject({
+        success: false,
+        draft: { status: "ended", as: "approved" },
+      });
       expect(!retry.success && retry.error).toMatch(/already saved/i);
       expect([...state.records.values()]).toEqual(before);
     }
@@ -1114,7 +1128,7 @@ describe("retrying the save of one approved draft", () => {
     for (const changed of [otherPhoto, undefined]) {
       expect(await save({ photoBytes: changed })).toMatchObject({
         success: false,
-        alreadySaved: true,
+        draft: { status: "ended", as: "approved" },
       });
     }
     expect(state.records.size).toBe(1);
@@ -1153,13 +1167,49 @@ describe("retrying the save of one approved draft", () => {
     expect(state.records.size).toBe(0);
   });
 
-  it.each([" ", "d".repeat(INPUT_LIMITS.identifier + 1), 7])(
-    "rejects an unusable draft ID before database access",
-    async (sourceDraftId) => {
+  it.each([
+    [
+      "changed",
+      {
+        status: "changed",
+        draft: { id: "draft_1", revision: 4 } as DraftVersion,
+      },
+      /changed on another device/,
+    ],
+    ["ended", { status: "ended", as: "discarded" }, /no longer open/],
+  ] as const)(
+    "saves nothing when the draft %s after it was reviewed",
+    async (_label, moved, error) => {
+      const { state, save } = buildStore();
+      state.beforeCreate = async () => {
+        throw new DraftNotCurrentError(moved);
+      };
+
+      expect(await save()).toEqual({
+        success: false,
+        draft: moved,
+        error: expect.stringMatching(error),
+      });
+      expect(state.records.size).toBe(0);
+      expect(captureOperationalError).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    { sourceDraftId: " " },
+    { sourceDraftId: "d".repeat(INPUT_LIMITS.identifier + 1) },
+    { sourceDraftId: 7 as unknown as string },
+    { sourceDraftId: "draft/1" },
+    { draftRevision: -1 },
+    { draftRevision: 1.5 },
+    { draftRevision: 2 ** 31 },
+  ])(
+    "rejects an unusable draft reference before database access: %o",
+    async (reference) => {
       const { state, save } = buildStore();
       state.failLookups = true;
 
-      expect(await save({ sourceDraftId: sourceDraftId as string })).toEqual({
+      expect(await save(reference)).toEqual({
         success: false,
         error: "Review the evidence and try again.",
       });

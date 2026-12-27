@@ -121,7 +121,11 @@ describe("public landing page", () => {
     const { container } = render(await Home());
     const text = container.textContent ?? "";
     expect(text).toMatch(/you approve every record for one student/i);
-    expect(text).toMatch(/drafts expire at midnight/i);
+    expect(text).toMatch(/they stay in your account for seven days/i);
+    expect(text).toMatch(/photo stays on the device that added it/i);
+    expect(text.replace(/\s+/g, " ")).toContain(
+      "They’re now on all your devices for seven days."
+    );
     expect(text).toMatch(/no generative AI/i);
     expect(text.replace(/no generative AI/gi, "")).not.toMatch(/\bAI\b/i);
     expect(text).not.toMatch(/free trial|pricing|app store|google play/i);

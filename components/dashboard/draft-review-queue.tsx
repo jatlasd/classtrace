@@ -4,7 +4,8 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
-  Clock3,
+  CloudOff,
+  History,
   Image as ImageIcon,
   Inbox,
   X,
@@ -51,13 +52,20 @@ function getVisibleTabStops(dialog: HTMLElement | null): HTMLElement[] {
 export type DraftReviewQueueItem = {
   id: string;
   studentLabel: string;
-  studentContext?: string;
   note: string;
   filing: string;
   timestamp: string;
   /** What still has to be settled, or empty when it can be approved. */
   attention: string;
   hasPhoto: boolean;
+  /** The latest work is on this device only. */
+  isWaiting: boolean;
+  /** Where the latest work is, or empty when a decision comes first. */
+  sync: string;
+  expiry: string;
+  isExpiringSoon: boolean;
+  /** Counts how often another device changed this draft while it was open. */
+  remoteChanges: number;
 };
 
 /**
@@ -76,8 +84,31 @@ function DraftAttention({ children }: { children: string }) {
   );
 }
 
+/** What a list shows beside the time, for a photo or work not yet synced. */
+function DraftIcons({ item }: { item: DraftReviewQueueItem }) {
+  return (
+    <>
+      {item.hasPhoto && (
+        <ImageIcon
+          aria-label="Photo included"
+          className="size-4 shrink-0 text-fg-2"
+        />
+      )}
+      {item.isWaiting && (
+        <CloudOff
+          aria-label="Only on this device"
+          className="size-4 shrink-0 text-fg-2"
+        />
+      )}
+    </>
+  );
+}
+
 type DraftReviewQueueProps = {
   items: DraftReviewQueueItem[];
+  /** Whether drafts from the teacher's account have been loaded. */
+  status: "loading" | "ready" | "unavailable";
+  onRetryLoading: () => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   activeDraftId: string | null;
@@ -89,6 +120,8 @@ type DraftReviewQueueProps = {
 
 export function DraftReviewQueue({
   items,
+  status,
+  onRetryLoading,
   open,
   onOpenChange,
   activeDraftId,
@@ -142,6 +175,18 @@ export function DraftReviewQueue({
       ?.querySelector<HTMLElement>('[aria-expanded="true"]')
       ?.scrollIntoView?.({ block: "nearest" });
   }, [activeDraftId, visibleOpen]);
+
+  const activeRemoteChanges = items[activeIndex]?.remoteChanges ?? 0;
+  const seenRef = useRef({ id: "", remoteChanges: 0 });
+  useLayoutEffect(() => {
+    const id = items[activeIndex]?.id ?? "";
+    const seen = seenRef.current;
+    seenRef.current = { id, remoteChanges: activeRemoteChanges };
+    // Another device's changes make this a record the teacher has not seen.
+    if (seen.id === id && seen.remoteChanges !== activeRemoteChanges) {
+      arrivedAtRef.current = performance.now();
+    }
+  }, [activeIndex, activeRemoteChanges, items]);
 
   function stepTo(index: number) {
     onActiveDraftChange(items[index].id);
@@ -242,13 +287,38 @@ export function DraftReviewQueue({
     };
   }, [closeQueue, visibleOpen]);
 
+  const loadingFailed = (
+    <p role="status" className="flex flex-wrap items-center gap-x-2">
+      Couldn’t load drafts from your account.
+      <button
+        type="button"
+        onClick={onRetryLoading}
+        className="focus-ring min-h-11 rounded-sm font-semibold text-fg underline decoration-line-2 underline-offset-4 hover:decoration-fg lg:min-h-0"
+      >
+        Try again
+      </button>
+    </p>
+  );
+
   if (items.length === 0) {
     return (
       <div className="mt-6 flex items-center gap-3 px-2 text-fg-2">
         <Inbox aria-hidden="true" className="size-6 shrink-0" />
         <div>
-          <h2 className="font-semibold text-fg">No drafts to review</h2>
-          <p className="text-sm">New drafts stay in this tab until midnight.</p>
+          <h2 className="font-semibold text-fg">
+            {status === "loading"
+              ? "Loading drafts…"
+              : status === "ready"
+                ? "No drafts to review"
+                : "Drafts to review"}
+          </h2>
+          <div className="text-sm">
+            {status === "unavailable" ? (
+              loadingFailed
+            ) : (
+              <p>Drafts are on all your devices for seven days.</p>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -278,10 +348,18 @@ export function DraftReviewQueue({
           <ArrowRight aria-hidden="true" className="ml-auto size-5" />
         </button>
       </h2>
-      <p className="mb-3 flex items-center gap-1.5 px-1 text-[13px] text-fg-2">
-        <Clock3 aria-hidden="true" className="size-3.5" />
-        This tab only · Clears at midnight
-      </p>
+      <div className="mb-3 px-1 text-[13px] text-fg-2">
+        {status === "unavailable" ? (
+          loadingFailed
+        ) : (
+          <p className="flex items-center gap-1.5">
+            <History aria-hidden="true" className="size-3.5" />
+            {items.some((item) => item.isWaiting)
+              ? "Some drafts are only on this device for now"
+              : "On all your devices · Kept for seven days"}
+          </p>
+        )}
+      </div>
       <ul className="max-h-60 divide-y divide-line overflow-y-auto rounded-xl border border-line bg-plate lg:max-h-[clamp(10rem,100dvh-34rem,22rem)]">
         {items.map((item) => (
           <li key={item.id}>
@@ -296,12 +374,7 @@ export function DraftReviewQueue({
                   <span className="min-w-0 truncate font-semibold">
                     {item.studentLabel}
                   </span>
-                  {item.hasPhoto && (
-                    <ImageIcon
-                      aria-label="Photo included"
-                      className="size-4 shrink-0 text-fg-2"
-                    />
-                  )}
+                  <DraftIcons item={item} />
                   <span className="ml-auto shrink-0 text-[13px] tabular-nums text-fg-2">
                     {item.timestamp}
                   </span>
@@ -312,6 +385,11 @@ export function DraftReviewQueue({
                 <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[13px] text-fg-2">
                   {item.attention && (
                     <DraftAttention>{item.attention}</DraftAttention>
+                  )}
+                  {item.isExpiringSoon && (
+                    <span className="shrink-0 font-semibold text-fg">
+                      {item.expiry}
+                    </span>
                   )}
                   <span className="min-w-0 truncate">{item.filing}</span>
                 </span>
@@ -394,7 +472,11 @@ export function DraftReviewQueue({
                 <div role="status" className="min-w-0">
                   {notification}
                 </div>
-                {notification ? null : <p>Clears at midnight</p>}
+                {notification ? null : (
+                  <p className="truncate">
+                    {[active.sync, active.expiry].filter(Boolean).join(" · ")}
+                  </p>
+                )}
               </div>
             </header>
             <div className="flex min-h-0 flex-1">
@@ -415,12 +497,7 @@ export function DraftReviewQueue({
                         <span className="min-w-0 truncate font-semibold">
                           {item.studentLabel}
                         </span>
-                        {item.hasPhoto && (
-                          <ImageIcon
-                            aria-label="Photo included"
-                            className="size-4 shrink-0"
-                          />
-                        )}
+                        <DraftIcons item={item} />
                         <span className="ml-auto shrink-0 text-[13px] tabular-nums text-fg-2">
                           {item.timestamp}
                         </span>

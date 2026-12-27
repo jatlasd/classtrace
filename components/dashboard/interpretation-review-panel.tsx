@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  useEffect,
-  useEffectEvent,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { Check, Pencil } from "lucide-react";
 import {
   StudentResolutionField,
@@ -15,56 +8,47 @@ import {
   type CreateStudentFromReviewResult,
   type StudentResolutionClassOption,
 } from "@/components/dashboard/student-resolution-field";
-import {
-  ReviewFiling,
-  type FilingKey,
-  type FilingValues,
-} from "@/components/dashboard/review-filing";
+import { ReviewFiling } from "@/components/dashboard/review-filing";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { formatTagLabel } from "@/lib/format-tag";
 import {
-  buildValidatedEvidenceSummary,
-  displayToInterpretationFields,
-  joinFollowUpNotes,
-  joinOptionalList,
-  parseCommaSeparated,
-  parseFollowUpNotes,
-  parseTags,
-  reviewDraft,
-  validateSingleStudentForInterpretation,
-  type ApprovalBlocker,
-  type InterpretationFields,
-} from "@/lib/evidence/capture-validation";
-import { dateKeyAtOffset } from "@/lib/evidence/date-key";
+  localDateKey,
+  type DraftContent,
+  type DraftReviewChanges,
+  type FilingKey,
+} from "@/lib/drafts/draft-content";
+import {
+  correctFiling,
+  offerReread,
+  toReviewedEvidence,
+  type DraftDescription,
+} from "@/lib/drafts/draft-review";
+import type { ApprovalBlocker } from "@/lib/evidence/capture-validation";
 import type {
   ReviewedEvidenceInput,
   SaveValidatedEvidenceResult,
   SaveValidatedEvidenceSuccess,
 } from "@/lib/evidence/save-validated-evidence";
-import { buildNoteDraft } from "@/lib/note-processing/build-note-draft";
-import {
-  draftToDisplay,
-  type DraftDisplay,
-  type FilingReasons,
-} from "@/lib/note-processing/draft-to-display";
+import { buildEvidenceNotePrefill } from "@/lib/note-processing/build-evidence-note-prefill";
 import type { CaptureRosterStudent } from "@/lib/students/resolve-capture-students";
+import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 type InterpretationReviewPanelProps = {
-  display: DraftDisplay;
-  capturedAt?: number;
-  timestamp?: string;
-  workspaceCreatedAt: string;
+  content: DraftContent;
+  review: DraftDescription;
+  timestamp: string;
+  earliestDate: string;
   rosterStudents: CaptureRosterStudent[];
   classGroups: StudentResolutionClassOption[];
-  hasPhoto?: boolean;
+  isChangingStudent: boolean;
   photoChangePending?: boolean;
-  photoResolutionRequired?: boolean;
   /** Controls that act on the whole draft, shown beside the student. */
   actions?: React.ReactNode;
   /** A decision about the whole draft that pauses its review. */
   interruption?: React.ReactNode;
   photo?: React.ReactNode;
+  onChange: (changes: DraftReviewChanges) => void;
+  onChangingStudentChange: (isChanging: boolean) => void;
   onConfirm: (
     reviewed: ReviewedEvidenceInput
   ) => Promise<SaveValidatedEvidenceResult>;
@@ -76,16 +60,6 @@ type InterpretationReviewPanelProps = {
     input: CreateStudentFromReviewInput
   ) => Promise<CreateStudentFromReviewResult>;
   onSavePendingChange?: (isPending: boolean) => void;
-  onReviewProjectionChange?: (projection: DraftReviewProjection) => void;
-};
-
-export type DraftReviewProjection = {
-  note: string;
-  filing: string;
-  /** What the teacher still has to settle, or empty when it can be approved. */
-  attention: string;
-  /** Who approval would save to, or nobody while that is unsettled. */
-  student?: CaptureRosterStudent;
 };
 
 /** What approval says, and the step its button offers, while it is blocked. */
@@ -100,6 +74,10 @@ const BLOCKED_APPROVAL: Record<
   student_change: {
     message: "Choose the new student, or keep the current one.",
     action: "Choose a student",
+  },
+  photo_loading: {
+    message: "Loading the photo from this device.",
+    action: "Go to the photo",
   },
   photo: {
     message: "Choose the photo again or continue without it.",
@@ -120,131 +98,30 @@ const BLOCKED_APPROVAL: Record<
   },
 };
 
-/** One reading of a note: the values ClassTrace filled in, and why. */
-type NoteReading = {
-  note: string;
-  values: FilingValues;
-  reasons: FilingReasons;
-  suggestedFollowUps: string[];
-};
-
-const FILING_NOUNS: Record<FilingKey, string> = {
-  evidenceType: "type",
-  topic: "topic",
-  performance: "performance",
-  behavior: "behavior",
-  tags: "tags",
-  followUpNotes: "follow-up",
-};
-const FILING_KEYS = Object.keys(FILING_NOUNS) as FilingKey[];
-
 const LONG_NOTE_LENGTH = 280;
-
-function localDateKey(timestamp = Date.now()): string {
-  const date = new Date(timestamp);
-  return dateKeyAtOffset(date, date.getTimezoneOffset());
-}
 
 function focusOnArrival(element: HTMLElement | null): void {
   element?.focus();
 }
 
-function formatTags(tags: string[]): string {
-  return tags.map(formatTagLabel).join(", ");
-}
-
-function readDisplay(display: DraftDisplay): NoteReading {
-  const fields = displayToInterpretationFields(display);
-  return {
-    note: display.cleanText.trim(),
-    values: {
-      evidenceType: fields.evidenceType,
-      topic: fields.topic ?? "",
-      performance: fields.performance ?? "",
-      behavior: joinOptionalList(fields.behavior),
-      tags: formatTags(parseTags(joinOptionalList(fields.tags))),
-      followUpNotes: joinFollowUpNotes(fields.followUpNotes),
-    },
-    reasons: display.reasons,
-    suggestedFollowUps: display.suggestedFollowUps,
-  };
-}
-
-/** A draft without a note gives ClassTrace nothing to read. */
-const NOTHING_READ: NoteReading = {
-  note: "",
-  values: {
-    evidenceType: "",
-    topic: "",
-    performance: "",
-    behavior: "",
-    tags: "",
-    followUpNotes: "",
-  },
-  reasons: {},
-  suggestedFollowUps: [],
-};
-
-const HASHTAG_SAFE_TAG = /^[a-z0-9_-]+$/;
-
-/**
- * Reads an edited note with the same rules as a capture. Tags already on the
- * record are the teacher's own filing, so they stay and still inform the
- * reading even when the new wording no longer includes them.
- */
-function rereadNote(note: string, tagText: string): NoteReading {
-  const tags = parseTags(tagText);
-  const hashtags = tags.filter((tag) => HASHTAG_SAFE_TAG.test(tag));
-  const next = readDisplay(
-    draftToDisplay(
-      buildNoteDraft([note, ...hashtags.map(formatTagLabel)].join(" ")),
-      []
-    )
-  );
-  return {
-    ...next,
-    note,
-    values: {
-      ...next.values,
-      tags: formatTags(parseTags(`${tagText},${next.values.tags}`)),
-    },
-  };
-}
-
-function toInterpretationFields(
-  values: FilingValues,
-  studentName: string
-): InterpretationFields {
-  const behavior = parseCommaSeparated(values.behavior);
-  return {
-    students: [studentName],
-    evidenceType: values.evidenceType,
-    topic: values.topic.trim() || undefined,
-    performance: values.performance.trim() || undefined,
-    behavior: behavior.length > 0 ? behavior : undefined,
-    tags: parseTags(values.tags),
-    followUpNotes: parseFollowUpNotes(values.followUpNotes),
-  };
-}
-
 export function InterpretationReviewPanel({
-  display,
-  capturedAt,
+  content,
+  review,
   timestamp,
-  workspaceCreatedAt,
+  earliestDate,
   rosterStudents,
   classGroups,
-  hasPhoto = false,
+  isChangingStudent,
   photoChangePending = false,
-  photoResolutionRequired = false,
   actions,
   interruption,
   photo,
+  onChange,
+  onChangingStudentChange,
   onConfirm,
   onSaved,
   onCreateStudent,
   onSavePendingChange,
-  onReviewProjectionChange,
 }: InterpretationReviewPanelProps) {
   const idPrefix = useId();
   const noteInputId = `${idPrefix}-note`;
@@ -260,16 +137,7 @@ export function InterpretationReviewPanel({
   const dateRef = useRef<HTMLInputElement>(null);
   const noteWhenOpenedRef = useRef("");
 
-  const [note, setNote] = useState(display.cleanText);
   const [isEditingNote, setIsEditingNote] = useState(false);
-  const [reading, setReading] = useState<NoteReading>(() =>
-    display.cleanText.trim() ? readDisplay(display) : NOTHING_READ
-  );
-  const [corrections, setCorrections] = useState<Partial<FilingValues>>({});
-  const [capturedDate] = useState(() => localDateKey(capturedAt));
-  const [evidenceDate, setEvidenceDate] = useState(capturedDate);
-  const [chosenStudentId, setChosenStudentId] = useState("");
-  const [isChangingStudent, setIsChangingStudent] = useState(false);
   const [isResolvingStudent, setIsResolvingStudent] = useState(false);
   const [studentError, setStudentError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -277,95 +145,37 @@ export function InterpretationReviewPanel({
   const [savedEvidenceId, setSavedEvidenceId] = useState("");
   const [filingAnnouncement, setFilingAnnouncement] = useState("");
 
-  const mentioned = validateSingleStudentForInterpretation(display);
+  const { blocker, draftStudent, student, evidenceNote, photoOnly } = review;
   const unmatchedMention =
-    mentioned.status === "unresolved_student" &&
-    mentioned.studentNames.length === 1
-      ? mentioned.studentNames[0]
-      : "";
-  const chosenStudent = rosterStudents.find(({ id }) => id === chosenStudentId);
-  const mentionedStudent =
-    mentioned.status === "valid_one_student" ? mentioned.student : undefined;
-  // A choice that has left the roster must be made again. It never falls back
-  // to the student the teacher moved this record away from.
-  const student = chosenStudentId ? chosenStudent : mentionedStudent;
-
-  const evidenceNote = note.trim();
-  const photoOnly = hasPhoto && !evidenceNote;
-  const values: FilingValues = { ...reading.values, ...corrections };
-  const fields = toInterpretationFields(values, student?.displayName ?? "");
-  const minimumDate = localDateKey(
-    new Date(workspaceCreatedAt).getTime()
+    draftStudent.status === "unmatched" ? draftStudent.mention : "";
+  const originalNote = useMemo(
+    () => buildEvidenceNotePrefill(content.rawNote),
+    [content.rawNote]
   );
-  const maximumDate = localDateKey();
+  const reread = useMemo(() => offerReread(content), [content]);
   const isLocked = isSaving || isResolvingStudent || Boolean(savedEvidenceId);
 
-  // Editing the note never changes its filing on its own. When the new wording
-  // would be read differently, the teacher decides whether to use that reading.
-  const reread = useMemo(() => {
-    if (!evidenceNote || evidenceNote === reading.note) return null;
-    const next = rereadNote(
-      evidenceNote,
-      corrections.tags ?? reading.values.tags
-    );
-    const changes = FILING_KEYS.filter(
-      (key) => !(key in corrections) && next.values[key] !== reading.values[key]
-    ).map((key) => next.values[key] || `no ${FILING_NOUNS[key]}`);
-    return changes.length > 0 ? { next, changes: changes.join(", ") } : null;
-  }, [corrections, evidenceNote, reading]);
-
-  const { blocker, filing, preview } = reviewDraft({
-    studentResolved: Boolean(student),
-    studentChanging: isChangingStudent,
-    photoMissing: photoResolutionRequired,
-    hasPhoto,
-    evidenceNote,
-    fields,
-    dateValid: evidenceDate >= minimumDate && evidenceDate <= maximumDate,
-  });
-
-  // Suggestions respond to the capture as ClassTrace read it, so they go away
-  // once the teacher changes the note or performance they were based on.
-  const suggestedFollowUps =
-    evidenceNote !== reading.note || "performance" in corrections
-      ? []
-      : reading.suggestedFollowUps;
-
-  const { note: previewNote, filing: previewFiling, attention } = preview;
-  const publishReview = useEffectEvent((projection: DraftReviewProjection) => {
-    onReviewProjectionChange?.(projection);
-  });
-
-  useEffect(() => {
-    publishReview({
-      note: previewNote,
-      filing: previewFiling,
-      attention,
-      student,
-    });
-  }, [attention, previewFiling, previewNote, student]);
+  function change(changes: DraftReviewChanges): void {
+    setSaveError("");
+    onChange(changes);
+  }
 
   function focusSoon(target: React.RefObject<HTMLElement | null>): void {
     window.requestAnimationFrame(() => target.current?.focus());
   }
 
   function handleCorrection(key: FilingKey, value: string): void {
-    setCorrections((current) => {
-      const next = { ...current };
-      if (value === reading.values[key]) delete next[key];
-      else next[key] = value;
-      return next;
-    });
+    change(correctFiling(content, key, value));
   }
 
-  function handleReread(next: NoteReading): void {
-    setReading(next);
+  function handleReread(reading: DraftContent["reading"]): void {
+    change({ reading });
     setFilingAnnouncement("Filing updated from your note.");
     focusSoon(filingHeadingRef);
   }
 
   function openNoteEditor(): void {
-    noteWhenOpenedRef.current = note;
+    noteWhenOpenedRef.current = content.evidenceNote;
     setIsEditingNote(true);
     window.requestAnimationFrame(() => {
       const input = noteInputRef.current;
@@ -385,16 +195,15 @@ export function InterpretationReviewPanel({
   }
 
   function handleStudentResolved(next: CaptureRosterStudent): void {
-    setChosenStudentId(next.id);
-    setIsChangingStudent(false);
+    change({ rosterStudentId: next.id });
+    onChangingStudentChange(false);
     setStudentError("");
-    setSaveError("");
     focusSoon(studentHeadingRef);
   }
 
   function openStudentChange(): void {
     setStudentError("");
-    setIsChangingStudent(true);
+    onChangingStudentChange(true);
     window.requestAnimationFrame(() =>
       studentResolverRef.current?.querySelector<HTMLElement>("input")?.focus()
     );
@@ -402,7 +211,7 @@ export function InterpretationReviewPanel({
 
   function keepStudent(): void {
     setStudentError("");
-    setIsChangingStudent(false);
+    onChangingStudentChange(false);
     focusSoon(changeStudentRef);
   }
 
@@ -414,6 +223,7 @@ export function InterpretationReviewPanel({
           ?.querySelector<HTMLElement>("button, input")
           ?.focus();
         return;
+      case "photo_loading":
       case "photo":
         photoRef.current?.focus();
         return;
@@ -430,25 +240,15 @@ export function InterpretationReviewPanel({
 
   async function handleApprove(): Promise<void> {
     if (isLocked || photoChangePending) return;
-    if (blocker || !student) {
+    const reviewed = toReviewedEvidence(
+      content,
+      review,
+      new Date().getTimezoneOffset()
+    );
+    if (blocker || !student || !reviewed) {
       goToBlocker(blocker ?? "student");
       return;
     }
-
-    const hasFiling = Boolean(filing) || fields.followUpNotes.length > 0;
-    const reviewed: ReviewedEvidenceInput = {
-      rosterStudentId: student.id,
-      evidenceDate,
-      evidenceDateOffsetMinutes: new Date().getTimezoneOffset(),
-      evidenceNote: evidenceNote || undefined,
-      summary: hasFiling ? buildValidatedEvidenceSummary(fields) : undefined,
-      evidenceType: fields.evidenceType || undefined,
-      topic: fields.topic,
-      performance: fields.performance,
-      behavior: fields.behavior,
-      tags: fields.tags,
-      followUpNotes: fields.followUpNotes,
-    };
 
     setSaveError("");
     setIsSaving(true);
@@ -496,7 +296,9 @@ export function InterpretationReviewPanel({
               ? student.displayName
               : unmatchedMention
                 ? `Who is @${unmatchedMention}?`
-                : "Who is this about?"}
+                : draftStudent.status === "unavailable"
+                  ? "Choose the student again"
+                  : "Who is this about?"}
           </h3>
           <div className="-mr-2 flex shrink-0 items-center">
             {student && !interruption ? (
@@ -523,7 +325,9 @@ export function InterpretationReviewPanel({
                 .join(" · ")
             : unmatchedMention
               ? "No one on your roster has that handle."
-              : "Choose one student from your roster."}
+              : draftStudent.status === "unavailable"
+                ? "The student you chose is not on your active roster."
+                : "Choose one student from your roster."}
         </p>
       </div>
 
@@ -612,15 +416,16 @@ export function InterpretationReviewPanel({
                   id={noteInputId}
                   aria-labelledby={`${idPrefix}-note-heading`}
                   aria-describedby={`${idPrefix}-note-hint`}
-                  value={note}
+                  value={content.evidenceNote}
                   rows={3}
+                  maxLength={INPUT_LIMITS.draftNote}
                   disabled={isLocked}
                   className="min-h-24! resize-none py-2.5! text-[17px]"
-                  onChange={(event) => setNote(event.target.value)}
+                  onChange={(event) => change({ evidenceNote: event.target.value })}
                   onKeyDown={(event) => {
                     if (event.key !== "Escape") return;
                     event.preventDefault();
-                    setNote(noteWhenOpenedRef.current);
+                    change({ evidenceNote: noteWhenOpenedRef.current });
                     closeNoteEditor();
                   }}
                 />
@@ -632,13 +437,13 @@ export function InterpretationReviewPanel({
                     Saved exactly as written here.
                   </p>
                   <div className="ml-auto flex gap-1">
-                    {note !== display.cleanText ? (
+                    {content.evidenceNote !== originalNote ? (
                       <Button
                         type="button"
                         variant="ghost"
                         disabled={isLocked}
                         onClick={() => {
-                          setNote(display.cleanText);
+                          change({ evidenceNote: originalNote });
                           noteInputRef.current?.focus();
                         }}
                       >
@@ -667,7 +472,7 @@ export function InterpretationReviewPanel({
                 }`}
               >
                 {evidenceNote ||
-                  (hasPhoto
+                  (photoOnly
                     ? "This photo has no note. You can approve it as it is."
                     : "Nothing written yet.")}
               </p>
@@ -694,34 +499,34 @@ export function InterpretationReviewPanel({
                   variant="outline"
                   size="sm"
                   disabled={isLocked}
-                  onClick={() => handleReread(reread.next)}
+                  onClick={() => handleReread(reread.source)}
                 >
                   Use new reading
                 </Button>
               </div>
             ) : null}
             <ReviewFiling
-              values={values}
-              readValues={reading.values}
-              reasons={reading.reasons}
+              values={review.values}
+              readValues={review.readValues}
+              reasons={review.reasons}
               photoOnly={photoOnly}
               disabled={isLocked}
               date={{
-                value: evidenceDate,
-                initialValue: capturedDate,
-                min: minimumDate,
-                max: maximumDate,
+                value: content.evidenceDate,
+                initialValue: content.capturedOn,
+                min: earliestDate,
+                max: localDateKey(),
                 capturedAt: timestamp,
               }}
               typeRef={typeRef}
               dateRef={dateRef}
               onChange={handleCorrection}
-              onDateChange={setEvidenceDate}
+              onDateChange={(evidenceDate) => change({ evidenceDate })}
             />
-            {suggestedFollowUps.length > 0 ? (
+            {review.suggestedFollowUps.length > 0 ? (
               <p className="mt-2 text-[13px] leading-relaxed text-fg-2">
                 <span className="font-semibold">Suggestion, not saved:</span>{" "}
-                {suggestedFollowUps.join(" · ")}
+                {review.suggestedFollowUps.join(" · ")}
               </p>
             ) : null}
             <p role="status" className="sr-only">

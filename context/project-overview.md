@@ -45,7 +45,9 @@ The strongest early users are special education teachers, case managers, interve
   student or resolved by creating a student in an active class.
 - Permanent evidence must resolve to exactly one active roster student.
 - Deterministic rules suggest evidence type, topic, performance, behavior, tags, and summary. Follow-up suggestions appear only as review hints; a saved follow-up is always written by the teacher.
-- Captured drafts collect in a temporary review queue. Each draft shows the student, exact Evidence note, optional photo, date, and deterministic filing, with the words from the note that led to each value. The teacher can correct any one value in place or approve the record as shown. Editing the note does not refile it unless the teacher chooses the new reading. A draft that still needs a student, photo decision, note, type, or valid date names that step instead of offering approval. Evidence dates are limited to the teacher-local calendar window from workspace creation through today.
+- Captured drafts collect in one review queue shared by all the teacher's devices. Corrections, student choices and note edits save as the teacher works, so review can stop on one device and resume on another. A draft expires seven days after capture, and editing does not extend it.
+- A draft photo stays on the device that added it. Other devices say so, and can approve the draft only without the photo or with a new one.
+- Each draft shows the student, exact Evidence note, optional photo, date, and deterministic filing, with the words from the note that led to each value. The teacher can correct any one value in place or approve the record as shown. Editing the note does not refile it unless the teacher chooses the new reading. A draft that still needs a student, photo decision, note, type, or valid date names that step instead of offering approval. Evidence dates are limited to the teacher-local calendar window from workspace creation through today.
 - Saving creates a permanent evidence record containing a reviewed note, one validated photo, or both; raw capture text and original photo data are not part of that record.
 - Approving the same draft again after a lost response never creates a second record.
 - Every successful save produces transient confirmation that the observation was saved to the student's trace, with a direct link to open that trace. The first workspace save may use stronger copy without creating a separate onboarding state.
@@ -74,8 +76,8 @@ The strongest early users are special education teachers, case managers, interve
 ## Evidence states
 
 1. Composer text — transient React state.
-2. Captured draft — optional workspace/version-scoped `sessionStorage` manifest with encrypted local photo bytes in IndexedDB, expiring at next device-local midnight.
-3. Structured draft — deterministic interpretation for review.
+2. Captured draft — workspace-scoped `EvidenceDraft` row, expiring seven days after capture, plus encrypted IndexedDB copies of photos and unsynced work on the device that made them.
+3. Structured draft — deterministic interpretation recomputed from the draft, with the teacher's corrections on top.
 4. Teacher-approved evidence — durable database record.
 5. Read models — feed, Explore, timeline, report, and export derived from durable evidence.
 

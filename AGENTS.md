@@ -40,8 +40,9 @@ Do not turn ClassTrace into a notebook, gradebook, SIS, IEP writer, parent commu
 ## Privacy contract
 
 - Never log raw notes or photo bytes.
-- Never store raw notes in the database, exports, timelines, reports, `localStorage`, analytics, or server-side draft storage.
-- The only approved post-capture draft persistence is a workspace-scoped, versioned `sessionStorage` manifest plus encrypted photo bytes in IndexedDB until successful validation, explicit deletion, or the next device-local midnight. The usable photo key remains session-scoped.
+- Raw notes may be stored only in unapproved drafts. Never store them in evidence records, exports, timelines, reports, `localStorage`, or analytics.
+- The only approved draft persistence is the workspace-scoped `EvidenceDraft` table plus encrypted IndexedDB copies of draft photos and unsynced work on the device that made them. Approval or deletion erases a draft's content, and no draft outlives seven days from capture. Sign-out clears the device copies.
+- Unapproved photos stay on the device that added them. They reach the server only with approval.
 - Do not send student notes or photos to external AI or telemetry services.
 - Do not claim compliance, legal de-identification, district approval, or production safety.
 - Use only the canonical fictional demo identities Jeremy, Stacy, Jeff, Mary,

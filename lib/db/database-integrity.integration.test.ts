@@ -463,6 +463,7 @@ describe("retried evidence saves", () => {
       workspaceId: fixture.workspaceA.id,
       workspaceCreatedAt: new Date(Date.now() - 2 * 86_400_000),
       input: {
+        draftRevision: 0,
         rosterStudentId: fixture.studentA.id,
         evidenceDate,
         evidenceDateOffsetMinutes: 0,
@@ -499,7 +500,10 @@ describe("retried evidence saves", () => {
 
     expect(
       await save({ ...draft, evidenceNote: "Mary changed her answer." })
-    ).toMatchObject({ success: false, alreadySaved: true });
+    ).toMatchObject({
+      success: false,
+      draft: { status: "ended", as: "approved" },
+    });
     expect(await savedForDraft(draft.sourceDraftId)).toEqual([saved]);
   });
 
@@ -517,8 +521,8 @@ describe("retried evidence saves", () => {
     }
   });
 
-  it("lets a teacher replace a saved record by deleting it first", async () => {
-    const draft = { sourceDraftId: "draft_replaced" };
+  it("does not save an approved draft again after its record is deleted", async () => {
+    const draft = { sourceDraftId: "draft_deleted" };
     const first = await save(draft);
     if (!first.success) throw new Error(first.error);
     await deleteEvidenceForWorkspace({
@@ -526,13 +530,11 @@ describe("retried evidence saves", () => {
       input: { evidenceId: first.evidenceId },
     });
 
-    const evidenceNote = "Mary explained both steps.";
-    await expect(save({ ...draft, evidenceNote })).resolves.toMatchObject({
-      success: true,
+    await expect(save(draft)).resolves.toMatchObject({
+      success: false,
+      draft: { status: "ended", as: "approved" },
     });
-    expect(await savedForDraft(draft.sourceDraftId)).toMatchObject([
-      { evidenceNote },
-    ]);
+    expect(await savedForDraft(draft.sourceDraftId)).toEqual([]);
   });
 
   it("scopes draft IDs to a workspace and allows evidence without one", async () => {

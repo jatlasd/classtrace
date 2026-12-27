@@ -72,11 +72,14 @@ Keep the logo link named in both layouts.
 - Each draft opens directly to review. Prioritize student matching when needed,
   then the exact Evidence note, then the filing and date. Show why each value
   was read from the note and let the teacher correct it in place. Do not add a
-  separate edit mode. Preserve in-memory changes when switching drafts or
-  closing review. Require a separate approval for every record.
+  separate edit mode. Preserve changes when switching drafts, closing review
+  or moving to another device. Require a separate approval for every record.
 - Never change a value the teacher corrected, or refile an edited note, without
   the teacher choosing it.
-- Never allow approval while the student is being changed.
+- Never allow approval while the student is being changed, or while two
+  devices' versions of the draft disagree.
+- Name the device state only when it matters: work that has not left this
+  device, a photo that is on another one, or a change that arrived from one.
 - Teacher validation is the transition from provisional to saved.
   Never make a deterministic interpretation look permanently saved.
 - Successful approval states that the record was saved to the student's trace
