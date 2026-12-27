@@ -145,7 +145,7 @@ admin, district, organization, and membership models remains in force.
 - `ClassGroup` organizes roster setup.
 - `RosterStudent` is a teacher-owned student entry with a mention handle and one active class assignment during the limited beta.
 - `EvidenceRecord` stores an optional teacher-approved Evidence note plus reviewed structured fields. It never stores the raw capture.
-- `EvidenceDraft` stores one unapproved draft about one student. It is the only table that may hold raw capture text, for at most seven days from capture.
+- `EvidenceDraft` stores one unapproved draft and its photo as encrypted data that ClassTrace cannot read, for at most seven days from capture. No table holds raw capture text.
 - `EvidencePhoto` stores one server-validated WebP for an evidence record through a composite same-workspace relation. Ordinary read models select only whether a photo exists.
 
 See `prisma/schema.prisma` and committed migrations for exact constraints.
@@ -155,8 +155,10 @@ See `prisma/schema.prisma` and committed migrations for exact constraints.
 ```text
 composer React state
   → Capture
-  → DraftStore on the page ⇄ EvidenceDraft row (≤ 7 days) ⇄ the teacher's other devices
-    with an encrypted IndexedDB copy of unsynced work and photos on this device
+  → DraftStore on the page, with encrypted IndexedDB copies of unsynced work
+    ⇄ sealed on the device with the teacher's draft key
+    ⇄ EvidenceDraft row the server cannot read (≤ 7 days)
+    ⇄ opened on the teacher's other connected devices
   → deterministic parser/matchers
   → unmatched-student resolution (match existing or create in active class)
   → review UI
@@ -168,65 +170,134 @@ composer React state
 
 ### Draft boundary
 
-Before Capture, text exists only in component state. After Capture, a draft is
-one `EvidenceDraft` row that every device signed in to the workspace can resume.
+> Unapproved observations are encrypted on the teacher's device with a key
+> ClassTrace never receives. Our servers may hold the encrypted copy for up to
+> seven days. Approval is the only action that sends us a readable observation.
 
-**What it holds.** `DraftContent` in `lib/drafts/draft-content.ts` holds the
-capture as typed, its local calendar day, the chosen student, the Evidence
-note, the teacher's corrections, the evidence date and a photo ID. Filing that
-ClassTrace reads from the note is recomputed on each device, so only teacher
-decisions are stored. Every draft carries its own single student. A future
-multi-student capture could create several ordinary drafts without changing
-this model.
+Two requirements carry equal weight: the backend can never read an unapproved
+observation, and a draft captured on a phone is waiting on the laptop, photo
+included, with no step to repeat. A change that trades one for the other is a
+product decision, not an implementation choice.
+
+**The key.** The first device that saves a draft makes a random 16-character
+draft code (80 bits, in an alphabet without look-alike letters). PBKDF2 with the
+workspace ID as salt stretches it into an AES-256-GCM key and a key ID, a
+one-way label. The teacher types the code once in each other browser. The code
+is never chosen by a person, so it cannot be guessed, and it is never placed in
+a URL, a password field, the clipboard or a request. A password manager would
+file it beside the ClassTrace sign-in, and could later fill it into that form
+and send it to Clerk.
+
+The server stores only the key ID on `Workspace`, so a new browser can tell that
+a code already exists and check a typed one without sending it. The server takes
+no part in handing over the key, so it cannot add a device of its own. A wrong
+or dishonest key ID can stop sync but reveals nothing.
+
+**Losing the key.** Any connected browser can show the code again. If none is
+left, nobody can open the waiting drafts, including ClassTrace. The teacher can
+start over with a new code, which deletes the unreadable drafts after a
+confirmation. Saved evidence is never affected.
+
+**Capture never waits for a code.** An unconnected browser captures, reviews and
+approves its own drafts. They stay on that browser until it is connected, and
+then sync.
+
+**Managed devices.** Setup needs no install, extension, camera, pairing or
+direct connection between devices, only the ordinary HTTPS requests ClassTrace
+already makes. A school that inspects traffic sees encrypted drafts. Some
+schools clear site data whenever the browser closes. ClassTrace cannot prevent
+that, so such a browser asks for the code after each sign-in. Drafts are not
+lost. If that proves common on the laptops teachers use, it conflicts with
+the second requirement above and has to be decided again, not patched.
+
+**The draft.** `DraftContent` in `lib/drafts/draft-content.ts` holds the capture
+as typed, its local calendar day, the chosen student, the Evidence note, the
+teacher's corrections, the evidence date and a photo ID. It exists only on
+devices. Filing that ClassTrace reads from the note is recomputed on each
+device, so only teacher decisions are kept. Every draft carries its own single
+student.
+
+`lib/drafts/sealed-draft.ts` is the only module that turns a draft or its photo
+into something that may leave the device. Text becomes `v1.` and base64url over
+a random nonce and the ciphertext, padded so its length says little. A photo
+becomes a version byte, a nonce and the ciphertext, with its type and size
+inside. Each is bound to its workspace, draft and purpose, so the server cannot
+swap one for another.
+
+**What the server knows.** Random draft and photo IDs, the key ID, a revision,
+capture and expiry times, how a draft ended, approximate sizes, and whether a
+photo exists. It does not know the student.
 
 **Lifetime.** A database constraint fixes expiry at seven days from capture, and
 every read and write filters on it, so access stops on time. ClassTrace has no
-scheduled jobs: expired rows are physically deleted when any teacher next
-loads drafts. That delete is the one draft query without a workspace predicate;
-it matches only on expiry and returns nothing.
+scheduled jobs: expired rows are physically deleted when any teacher next loads
+drafts. That delete is the one draft query without a workspace predicate; it
+matches only on expiry and returns nothing.
 
-**Ending.** Approval and deletion erase the content and student in the same
+**Ending.** Approval and deletion erase the sealed draft and photo in the same
 statement that ends the draft, and approval does so in the transaction that
 saves the evidence. The empty row stays until expiry so a device that was
-offline cannot bring the draft back. Ended drafts are never reopened. Deleting
-a student also ends their drafts, including unassigned ones whose note names
-only that student. An unassigned draft that names several students stays until
-it is resolved or expires.
+offline cannot bring the draft back. Ended drafts are never reopened.
+
+The server cannot tell which drafts are about a student. After a teacher deletes
+a student, the browser that did it deletes the drafts it can open that belong
+only to them. A draft it cannot open stays unreadable to the server, asks for a
+student wherever it is opened, and expires.
 
 **Concurrency.** Each row has a `revision`. Save, delete and approve all name the
 revision the device last saw, and anything else changes nothing and returns the
-current draft. The client then merges by field against the last version both
-sides had. Different fields combine; the same field changed twice becomes a
-decision for the teacher. A device chooses a `writeId` for each save, so it can
-recognize its own save after a lost response.
+current sealed draft. If this device also has different unsaved work, it keeps
+both: the saved draft stays as it is and the work here becomes a second draft
+that says where it came from. There is no merging. A device chooses a `writeId`
+for each save, so it can recognize its own save after a lost response.
 
-**Transport.** `/app/drafts` is a route handler, because Server Actions from one
-page run in turn and a slow autosave would hold up approval. It requires a
-same-origin request and the current accepted workspace. The client also sends
-the workspace its page was opened for. A mismatch is refused, so a page left
-open across accounts cannot mix their work; the header never selects a workspace.
+**Photos.** Photo bytes are normalized and metadata-stripped locally, sealed,
+and uploaded once, after the draft's text. Text edits never send the photo
+again. Until it arrives, other devices say it is still on the device that took
+it. iOS stops a page soon after the phone locks and has no background sync, so
+an interrupted upload finishes the next time ClassTrace is opened there.
+
+**Transport.** `/app/drafts` and `/app/drafts/photo` are route handlers, because
+Server Actions from one page run in turn and a slow autosave would hold up
+approval. They require a same-origin request and the current accepted workspace.
+The client also sends the workspace its page was opened for. A mismatch is
+refused, so a page left open across accounts cannot mix their work; the header
+never selects a workspace.
 
 **On the device.** `DraftStore` keeps one state per page. It saves shortly after
 each change and when the page is hidden, retries while the server is
 unreachable, and refreshes when the page regains focus or connection, or is used
-again after 30 seconds. It does not poll. IndexedDB holds only work the server
-has not confirmed, and draft photos. Both are encrypted with a non-extractable
-key and removed when synced, approved, deleted or signed out. Expired copies are
-ignored, and removed when drafts next load in that browser. The key is in the
-same browser profile, so this protects against casual inspection, not against
-someone using that profile. If storage is refused, the page says so and asks to
-stay open.
-
-**Photos.** Photo bytes are normalized and metadata-stripped locally and stay on
-that device until approval. The draft carries only a photo ID, so other devices
-can say that a photo exists elsewhere.
+again after 30 seconds. It does not poll. IndexedDB holds the draft code and
+key, work the server has not confirmed, and draft photos, encrypted with a
+separate non-extractable key. That key is in the same browser profile, so it
+protects against casual inspection, not against someone using that profile. If
+storage is refused, the page says so and asks to stay open.
 
 **Sign-out.** Sign-out first tries to sync, then asks before deleting anything
-only this device has. It clears IndexedDB, its key and the report handoff, and
-broadcasts a content-free signal so other open tabs clear too.
+only this device has, including a draft code that no other device is known to
+have. It clears IndexedDB, its keys and the report handoff, and broadcasts a
+content-free signal so other open tabs clear too. An expired sign-in clears
+nothing, and another account on the same browser never uses this key.
 
-Draft text must not reach `localStorage`, logs, exports, timelines, reports,
-analytics or telemetry. Draft failures are reported by operation name only.
+**What keeps it true.** Each of these fails a check when broken:
+
+- The server has nothing to read with. A schema test lists every `EvidenceDraft`
+  column, and database constraints accept only the sealed form.
+- Server code cannot import the readable draft or the key. Those modules are
+  marked `client-only`, which fails the build.
+- Transport functions accept only values made by `sealed-draft.ts`, and lint
+  refuses any other network call from browser code.
+- The promise test captures, edits, fails, reviews and signs out with a unique
+  phrase in the note, corrections and photo, then looks for that phrase, the
+  code and the key in every request to any host and in the database. It runs
+  against the real client code in `npm test`, and end to end in Playwright.
+
+**Limits.** ClassTrace also publishes the web app that does the encrypting, so a
+malicious or compromised release could break the promise. The checks above guard
+against mistakes, not against that. The promise does not cover someone using the
+teacher's unlocked device, software a school installs on it, or a student name
+the teacher adds to the roster during review. Say so wherever the promise is
+published.
 
 ### Permanent evidence boundary
 

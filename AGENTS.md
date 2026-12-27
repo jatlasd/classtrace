@@ -40,9 +40,10 @@ Do not turn ClassTrace into a notebook, gradebook, SIS, IEP writer, parent commu
 ## Privacy contract
 
 - Never log raw notes or photo bytes.
-- Raw notes may be stored only in unapproved drafts. Never store them in evidence records, exports, timelines, reports, `localStorage`, or analytics.
-- The only approved draft persistence is the workspace-scoped `EvidenceDraft` table plus encrypted IndexedDB copies of draft photos and unsynced work on the device that made them. Approval or deletion erases a draft's content, and no draft outlives seven days from capture. Sign-out clears the device copies.
-- Unapproved photos stay on the device that added them. They reach the server only with approval.
+- **Until a teacher approves an observation, ClassTrace's servers must not be able to read it.** The backend never receives a readable draft, or the draft code or key that opens one. This covers the note, corrections, chosen student, dates and photo, on every path: requests, logs, errors and telemetry. Approval is the only action that sends a readable observation.
+- The server may hold a draft only as the encrypted form made by `lib/drafts/sealed-draft.ts`, in the workspace-scoped `EvidenceDraft` table, for at most seven days from capture. Approval or deletion erases it.
+- Therefore never add server-side search, reminders, matching, previews or AI over drafts, a readable draft column, a way to recover a draft code, or a second way to send draft data. A feature that needs one needs a new product decision and a new beta agreement first, not a workaround.
+- Raw notes never appear in evidence records, exports, timelines, reports, `localStorage`, or analytics. On the device, unsynced drafts, photos and the draft key live only in encrypted IndexedDB. Sign-out clears them.
 - Do not send student notes or photos to external AI or telemetry services.
 - Do not claim compliance, legal de-identification, district approval, or production safety.
 - Use only the canonical fictional demo identities Jeremy, Stacy, Jeff, Mary,
