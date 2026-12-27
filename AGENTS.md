@@ -92,6 +92,8 @@ npm run test:coverage
 npm run build
 ```
 
+A second CI job runs `npm run test:db` against a disposable PostgreSQL.
+
 Run those full gates locally for broad or high-risk changes, release work, CI
 troubleshooting, or when the user explicitly requests them.
 

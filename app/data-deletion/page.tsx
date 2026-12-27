@@ -107,9 +107,9 @@ export default async function DataDeletionPage() {
           raw notes or photo metadata.
         </p>
         <p>
-          A browser where you used ClassTrace may still hold encrypted copies
-          of draft photos and unsaved changes. To remove them, sign out on each
-          device before you send the request.
+          A browser where you used ClassTrace may still hold your draft code
+          and encrypted copies of draft photos and unsaved changes. To remove
+          them, sign out on each device before you send the request.
         </p>
         <p>
           A support request may remain in Resend and the operator mailbox under

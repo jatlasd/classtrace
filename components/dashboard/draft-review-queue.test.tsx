@@ -30,7 +30,7 @@ function queueItem(
     attention: "",
     hasPhoto: false,
     isWaiting: false,
-    sync: "On all your devices",
+    sync: "Synced",
     expiry: "Expires Sat, Jan 2",
     isExpiringSoon: false,
     remoteChanges: 0,

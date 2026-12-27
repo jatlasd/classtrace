@@ -167,8 +167,8 @@ Files: `components/dashboard/draft-review-queue.tsx`,
 `components/dashboard/draft-decisions.tsx`
 
 - A counted heading and scrollable list show drafts, their capture times, note
-  previews, filing and photo state. The line under the heading says they are on
-  all devices for seven days, or that some are only on this device. A row marks
+  previews, filing and photo state. The line under the heading says they are
+  synced and kept for seven days, or that some are only on this device. A row marks
   a draft that has not synced and one that expires within a day. A marigold dot
   names what a draft still needs, such as “Needs a student”. Each row and the
   transient Review action open the selected draft directly.
@@ -215,13 +215,28 @@ Files: `components/dashboard/draft-review-queue.tsx`,
   saved”. They never prefill Follow-up notes and disappear once the teacher
   changes the note or performance. The marigold rule is only for follow-ups
   the teacher wrote.
-- A photo that is on another device, or missing, blocks approval until
-  reattached or explicitly omitted when a note remains. Removing the sole photo of an otherwise empty
+- A photo that has not arrived from another device, or is missing, blocks
+  approval until it arrives, is reattached or is explicitly omitted when a note
+  remains. Removing the sole photo of an otherwise empty
   draft requires confirmation.
 - Approve and save or confirmed deletion focuses the next surviving record.
   The final removal returns focus to capture. Passive expiry leaves unrelated
   focus alone. Save confirmation links to the student's trace, replacing the
   expiry line in the dialog header while drafts remain.
+
+## Draft code
+
+Files: `components/drafts/connect-browser.tsx`,
+`components/settings/draft-code-settings.tsx`
+
+- A browser without the code shows the connect form with the drafts on the Feed
+  and in Settings. It says how many drafts are waiting, where to find the code,
+  and accepts the code in any case or spacing. The field is plain text, not a
+  password field, so a password manager does not store it.
+- “No device has the code” is a quiet second action. Its confirmation states
+  that waiting drafts will be deleted and saved evidence is not affected.
+- Settings shows the code only on request, in a Well, with Hide draft code
+  beside it. There is no copy button.
 
 ## Feed and saved evidence trace
 
@@ -472,7 +487,8 @@ Files: `app/app/settings/page.tsx`,
 - Attached error references appear in a read-only Well.
 - Account details and resources use ruled rows. Sign out explains what
   leaves this device and reports failures. Everywhere it appears, it first
-  tries to sync, then asks before deleting photos or work only this device has.
+  tries to sync, then asks before deleting work or a draft code only this
+  device has.
 
 ## Acknowledgement, recovery, and operator surfaces
 

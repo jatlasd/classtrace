@@ -50,7 +50,9 @@ describe("public trust and support pages", () => {
     );
     expect(markup).toContain("note exactly as you typed it");
     expect(markup).toContain("A draft lasts seven days from when you capture it");
-    expect(markup).toContain("stays on the device that added");
+    expect(markup).toContain("is not sent to ClassTrace");
+    expect(markup).toContain("cannot recover a lost code");
+    expect(markup).toContain("has not had an independent security review");
     expect(markup).not.toMatch(/midnight|session storage/i);
     expect(markup).toContain("does not claim FERPA compliance");
     expect(markup).toContain("backup-retention process is still being finalized");

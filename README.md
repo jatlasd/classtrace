@@ -25,9 +25,8 @@ ClassTrace is not a gradebook, SIS, IEP writer, parent communication tool, admin
 - Every saved evidence record belongs to exactly one student in the authenticated teacher workspace.
 - Teacher validation is required before evidence becomes permanent.
 - New evidence stores the teacher-approved Evidence note and reviewed structured fields.
-- Unapproved drafts, including the raw capture text, are stored in the teacher's workspace for at most seven days so any signed-in device can finish them. Approval or deletion erases their content.
-- Raw capture text is never stored in evidence records, logs, exports, timelines, or reports.
-- Draft photos stay encrypted on the device that added them until approval.
+- Unapproved drafts and their photos are encrypted in the teacher's browser with a code the server never receives. The server holds only the encrypted copy, for at most seven days, so the teacher can finish on another device. Approval or deletion erases it.
+- Raw capture text is never sent to the server in readable form, or stored in evidence records, logs, exports, timelines, or reports.
 - Parsing is deterministic and does not call an AI service.
 
 These are engineering boundaries, not claims of FERPA compliance or district approval. See [context/architecture.md](context/architecture.md) for the complete data flow and privacy contract.
@@ -93,7 +92,7 @@ The default `onboarding@resend.dev` sender can deliver only to the email associa
 
 For authenticated visual QA, set `E2E_CLERK_USER_EMAIL` to an existing user in the configured Clerk development instance and install Chromium once with `npx playwright install chromium`. The Playwright setup project signs that user in through Clerk, writes ignored reusable state under `playwright/.auth/`, and then opens the protected Settings page headlessly.
 
-CI runs install, lint, coverage-enforced tests, and a production build. Database integration tests remain a separate gate until a dedicated disposable CI database is configured.
+CI runs install, lint, coverage-enforced tests, and a production build. A second job runs the database integration tests against a disposable PostgreSQL.
 
 ## Database migrations
 

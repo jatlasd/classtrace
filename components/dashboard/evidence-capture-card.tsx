@@ -159,7 +159,7 @@ export function EvidenceCaptureCard({
             {draft.photoAtRisk ? (
               <p role="alert" className="text-[13px] text-danger">
                 This browser could not store the photo. Keep this page open
-                until the draft is on all your devices.
+                until the draft has synced.
               </p>
             ) : null}
             {photoMessages}

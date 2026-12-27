@@ -10,7 +10,7 @@ This is strategic direction, not an active implementation queue. Any item still 
 - Deterministic draft interpretation
 - Teacher-approved Evidence notes and structured fields
 - One teacher-validated photo per evidence record
-- Drafts that follow the teacher across devices for seven days, with device-local photos
+- Encrypted drafts and photos that follow the teacher across devices for seven days
 - Paged evidence feed, student timeline, printable report, and one-student CSV export
 - Archive/delete behavior with ownership checks
 - Private owner account administration with narrow destructive-action auditing

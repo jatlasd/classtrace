@@ -45,8 +45,9 @@ The strongest early users are special education teachers, case managers, interve
   student or resolved by creating a student in an active class.
 - Permanent evidence must resolve to exactly one active roster student.
 - Deterministic rules suggest evidence type, topic, performance, behavior, tags, and summary. Follow-up suggestions appear only as review hints; a saved follow-up is always written by the teacher.
-- Captured drafts collect in one review queue shared by all the teacher's devices. Corrections, student choices and note edits save as the teacher works, so review can stop on one device and resume on another. A draft expires seven days after capture, and editing does not extend it.
-- A draft photo stays on the device that added it. Other devices say so, and can approve the draft only without the photo or with a new one.
+- Captured drafts collect in one review queue shared by the teacher's connected devices. Corrections, student choices and note edits save as the teacher works, so review can stop on one device and resume on another. A draft expires seven days after capture, and editing does not extend it.
+- Drafts and their photos are encrypted on the device before they sync, with a draft code ClassTrace never receives. The first device makes the code; the teacher types it once in each other browser. Until then that browser still captures, reviews and approves its own drafts.
+- Until a photo has arrived from another device, a draft can be approved only without it or with a new one.
 - Each draft shows the student, exact Evidence note, optional photo, date, and deterministic filing, with the words from the note that led to each value. The teacher can correct any one value in place or approve the record as shown. Editing the note does not refile it unless the teacher chooses the new reading. A draft that still needs a student, photo decision, note, type, or valid date names that step instead of offering approval. Evidence dates are limited to the teacher-local calendar window from workspace creation through today.
 - Saving creates a permanent evidence record containing a reviewed note, one validated photo, or both; raw capture text and original photo data are not part of that record.
 - Approving the same draft again after a lost response never creates a second record.
@@ -76,7 +77,7 @@ The strongest early users are special education teachers, case managers, interve
 ## Evidence states
 
 1. Composer text — transient React state.
-2. Captured draft — workspace-scoped `EvidenceDraft` row, expiring seven days after capture, plus encrypted IndexedDB copies of photos and unsynced work on the device that made them.
+2. Captured draft — readable only on the teacher's devices. The server holds an encrypted copy in a workspace-scoped `EvidenceDraft` row until seven days after capture.
 3. Structured draft — deterministic interpretation recomputed from the draft, with the teacher's corrections on top.
 4. Teacher-approved evidence — durable database record.
 5. Read models — feed, Explore, timeline, report, and export derived from durable evidence.

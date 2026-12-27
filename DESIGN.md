@@ -221,8 +221,10 @@ they come first and the saved day headings offer a shortcut back to capture.
 focus ring and a marigold Capture action. A teacher can type an `@handle` or
 insert it from the roster before or after writing. The camera and library
 remain available without entering text. Capturing clears the field for the next
-observation and adds a draft to the visible, bounded list. The draft is ready
-on the teacher's other devices when they turn to them.
+observation and adds a draft to the visible, bounded list. The draft and its
+photo are ready on the teacher's other devices when they turn to them. Each
+browser asks for the draft code once, beside the drafts it opens, and never
+before a teacher can capture.
 
 Review opens directly on one draft. A desktop list and previous/next controls
 support switching without losing edits. Phones use the same controls in a

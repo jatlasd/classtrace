@@ -78,7 +78,7 @@ const BLOCKED_APPROVAL: Record<
     action: "Choose a student",
   },
   photo_loading: {
-    message: "Loading the photo from this device.",
+    message: "Loading the photo.",
     action: "Go to the photo",
   },
   photo: {

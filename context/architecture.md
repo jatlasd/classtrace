@@ -204,7 +204,8 @@ then sync.
 
 **Managed devices.** Setup needs no install, extension, camera, pairing or
 direct connection between devices, only the ordinary HTTPS requests ClassTrace
-already makes. A school that inspects traffic sees encrypted drafts. Some
+already makes. A school that inspects traffic sees encrypted drafts until one
+is approved. Some
 schools clear site data whenever the browser closes. ClassTrace cannot prevent
 that, so such a browser asks for the code after each sign-in. Drafts are not
 lost. If that proves common on the laptops teachers use, it conflicts with
@@ -252,15 +253,16 @@ that says where it came from. There is no merging. A device chooses a `writeId`
 for each save, so it can recognize its own save after a lost response.
 
 **Photos.** Photo bytes are normalized and metadata-stripped locally, sealed,
-and uploaded once, after the draft's text. Text edits never send the photo
-again. Until it arrives, other devices say it is still on the device that took
-it. iOS stops a page soon after the phone locks and has no background sync, so
+and uploaded once, after the draft's text, one photo at a time. Text edits
+never send the photo again. A workspace can hold 100 draft photos. Until a photo
+arrives, other devices say so. iOS stops a page soon after the phone locks and has no background sync, so
 an interrupted upload finishes the next time ClassTrace is opened there.
 
 **Transport.** `/app/drafts` and `/app/drafts/photo` are route handlers, because
 Server Actions from one page run in turn and a slow autosave would hold up
 approval. They require a same-origin request and the current accepted workspace.
-The client also sends the workspace its page was opened for. A mismatch is
+Requests refuse redirects, so an expired sign-in cannot send a draft on to
+another address. The client also sends the workspace its page was opened for. A mismatch is
 refused, so a page left open across accounts cannot mix their work; the header
 never selects a workspace.
 
@@ -288,9 +290,12 @@ nothing, and another account on the same browser never uses this key.
 - Transport functions accept only values made by `sealed-draft.ts`, and lint
   refuses any other network call from browser code.
 - The promise test captures, edits, fails, reviews and signs out with a unique
-  phrase in the note, corrections and photo, then looks for that phrase, the
-  code and the key in every request to any host and in the database. It runs
-  against the real client code in `npm test`, and end to end in Playwright.
+  phrase in the note, corrections and photo, then looks for that phrase and the
+  code in every request. It runs against the real client code in `npm test`.
+  `e2e/cross-device-drafts.spec.ts` repeats the search over every request to any
+  host from two real browsers; run it by hand, because CI has no sign-in.
+- CI runs the database tests, which prove the constraints and workspace
+  isolation against PostgreSQL.
 
 **Limits.** ClassTrace also publishes the web app that does the encrypting, so a
 malicious or compromised release could break the promise. The checks above guard
@@ -537,7 +542,7 @@ archive. The downloaded ZIP is unencrypted.
 1. Pure domain tests for parsing, matching, normalization, limits, and read-model conversion.
 2. Mocked domain/action tests for auth, ownership predicates, failures, and revalidation.
 3. Rendered interaction tests for review, form submission, route behavior, filtering, copy, and long content.
-4. Opt-in PostgreSQL integration tests for migration replay, composite constraints, cascades/nulling, and concurrency invariants.
+4. PostgreSQL integration tests, run in CI and opt-in locally, for migration replay, composite constraints, cascades/nulling, and concurrency invariants.
 5. Production build for framework/type integration.
 
 `npm run test:coverage` reports the whole selected application surface. Current global floors are intentionally conservative because untested presentational lines should not hide strong domain coverage; raise them only with real behavior tests.

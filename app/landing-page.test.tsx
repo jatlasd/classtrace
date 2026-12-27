@@ -121,10 +121,10 @@ describe("public landing page", () => {
     const { container } = render(await Home());
     const text = container.textContent ?? "";
     expect(text).toMatch(/you approve every record for one student/i);
-    expect(text).toMatch(/they stay in your account for seven days/i);
-    expect(text).toMatch(/photo stays on the device that added it/i);
+    expect(text).toMatch(/your browser encrypts each draft before saving it/i);
+    expect(text).toMatch(/enter a draft code once on each device/i);
     expect(text.replace(/\s+/g, " ")).toContain(
-      "They’re now on all your devices for seven days."
+      "They now sync to your other devices and last seven days."
     );
     expect(text).toMatch(/no generative AI/i);
     expect(text.replace(/no generative AI/gi, "")).not.toMatch(/\bAI\b/i);

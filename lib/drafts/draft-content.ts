@@ -40,7 +40,7 @@ export type DraftContent = {
   reading: FilingSource | null;
   corrections: Partial<FilingValues>;
   evidenceDate: string;
-  /** Names the attached photo. Its bytes stay on the device that added it. */
+  /** Names the attached photo. Its bytes are sealed and sent separately. */
   photoId: string | null;
   /** The draft this split from, when two devices changed it at the same time. */
   versionOf: string | null;

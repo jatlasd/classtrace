@@ -84,6 +84,9 @@ Never accept or trust a client-provided user/workspace ID. Do not place domain r
 - The Evidence note is stored exactly as teacher-approved after allowed trimming/validation.
 - Parser output remains a draft until validation.
 - Drafts go through `lib/drafts`. Components change them only through the page's `DraftStore`; only `evidence-drafts.ts` touches the `EvidenceDraft` table; only `device-draft-store.ts` writes drafts or photos to the browser.
+- Drafts and photos leave the browser only as `SealedDraft` and `SealedPhoto`, made by `sealed-draft.ts` and sent by `draft-transport.ts`. Lint refuses other network calls from browser code and casts to those types. Do not disable either rule to make a feature work; see the draft boundary in `architecture.md`.
+- Modules that handle a readable draft or the draft code import `client-only`. Keep that marker on any new one.
+- A new way for draft data to leave the device, or a new draft field, is added to `draft-privacy.test.tsx` in the same change.
 - A new reviewable draft field belongs in `DraftContent`, its parser, and `sameDraftContent`, or it will not survive a change of device.
 
 ## React and UI
@@ -117,6 +120,8 @@ npm run lint
 npm run test:coverage
 npm run build
 ```
+
+A second CI job runs `npm run test:db` against a disposable PostgreSQL.
 
 Run the full gates locally for broad or high-risk changes, release work, CI
 troubleshooting, or when explicitly requested.

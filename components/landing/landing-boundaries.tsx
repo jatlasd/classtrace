@@ -21,7 +21,7 @@ const questions = [
   ],
   [
     "What happens to unfinished drafts?",
-    "They stay in your account for seven days, so you can capture on your phone and finish on your laptop. A photo stays on the device that added it until you approve the draft. After seven days, a draft you haven’t approved expires.",
+    "They wait for seven days, so you can capture on your phone and finish on your laptop, photo included. Your browser encrypts each draft before saving it to your account, and you enter a draft code once on each device you add. After seven days, a draft you haven’t approved expires.",
   ],
   [
     "Can I use ClassTrace at my school?",

@@ -262,7 +262,7 @@ export function EvidenceFeed({
     let sync =
       draft.photoState === "elsewhere"
         ? "Photo still on another device"
-        : "On all your devices";
+        : "Synced";
     if (draft.endedAs) sync = "";
     else if (draft.sync === "saving") sync = "Saving…";
     else if (draft.syncError) sync = `${onlyHere}. ${draft.syncError}`;

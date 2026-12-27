@@ -79,7 +79,13 @@ Keep the logo link named in both layouts.
 - Never allow approval while the student is being changed.
 - Never drop or combine work when two devices change a draft. Keep both.
 - Name the device state only when it matters: work that has not left this
-  device, a photo that is on another one, or a change that arrived from one.
+  device, a photo that has not arrived, or a change that arrived from another
+  one.
+- Ask for the draft code once per browser and never as a condition for
+  capturing, reviewing or approving. Say what it does in the teacher's terms;
+  do not mention keys or ciphertext.
+- Do not say “all your devices” about sync. A browser without the code has no
+  synced drafts. “Synced” is enough.
 - Teacher validation is the transition from provisional to saved.
   Never make a deterministic interpretation look permanently saved.
 - Successful approval states that the record was saved to the student's trace

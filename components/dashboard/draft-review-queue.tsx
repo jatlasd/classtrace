@@ -316,7 +316,7 @@ export function DraftReviewQueue({
             {status === "unavailable" ? (
               loadingFailed
             ) : (
-              <p>Drafts are on all your devices for seven days.</p>
+              <p>Drafts sync to your other devices and last seven days.</p>
             )}
           </div>
         </div>
@@ -356,7 +356,7 @@ export function DraftReviewQueue({
             <History aria-hidden="true" className="size-3.5" />
             {items.some((item) => item.isWaiting)
               ? "Some drafts are only on this device for now"
-              : "On all your devices · Kept for seven days"}
+              : "Synced · Kept for seven days"}
           </p>
         )}
       </div>

@@ -45,11 +45,12 @@ export default async function PrivacyPage() {
             Nothing becomes a permanent record until you review and approve it.
           </li>
           <li>
-            Until then, a draft stays in your account for up to seven days so
-            you can finish it on another device. Its photo stays on the device
-            that added it. Approving or deleting a draft erases it, including
-            your original wording. Only what you approve is kept: the Evidence
-            note, its details, and at most one photo.
+            Until then, a draft waits for up to seven days so you can finish it
+            on another device. Your browser encrypts it first, including any
+            photo, with a draft code that is not sent to ClassTrace. Approving
+            or deleting a draft erases it, including your original wording.
+            Only what you approve is kept: the Evidence note, its details, and
+            at most one photo.
           </li>
           <li>
             Your workspace belongs to your account. No school, district, or
@@ -90,8 +91,9 @@ export default async function PrivacyPage() {
             names, mention handles, and optional school-local IDs;
           </li>
           <li>
-            drafts you have not approved yet, including each note as you typed
-            it, for up to seven days;
+            encrypted drafts you have not approved yet, for up to seven days,
+            with when each was captured, its approximate size, and whether it
+            has a photo;
           </li>
           <li>
             evidence notes, one optional validated photo per record, and the
@@ -115,36 +117,53 @@ export default async function PrivacyPage() {
       >
         <p>
           Before you capture, a note exists only on the page. When you capture,
-          ClassTrace saves a <strong>draft</strong> to your account. It holds
-          the note exactly as you typed it, the student you chose, and the
-          changes you make during review, so you can capture on one device and
-          finish on another. Other teachers cannot open it. Like your saved
-          evidence, it is stored in the ClassTrace database.
+          your browser encrypts a <strong>draft</strong> and saves it to your
+          account. The draft holds the note exactly as you typed it, the student
+          you chose, any photo, and the changes you make during review, so you
+          can capture on one device and finish on another. Photos are resized
+          and stripped of embedded metadata before they are encrypted.
+        </p>
+        <p>
+          The first browser you use makes a <strong>draft code</strong>. You
+          type it once in each other browser where you review drafts. The code
+          is not sent to ClassTrace. Without it, ClassTrace can see that a draft
+          exists, when it was captured, roughly how large it is, and whether it
+          has a photo, but not what it says or who it is about. ClassTrace also
+          cannot recover a lost code. If none of your browsers has it, you can
+          start over, which deletes the drafts waiting on your account.
+        </p>
+        <p>
+          This protection has limits. ClassTrace publishes the web app that does
+          the encrypting, so it depends on that app working as described, and it
+          has not had an independent security review. It does not protect drafts
+          from someone using your unlocked device or from software your school
+          installs on it. A student you add while reviewing a draft is saved to
+          your roster right away.
         </p>
         <p>
           A draft lasts seven days from when you capture it, and editing does
-          not extend that. Approving it, deleting it, or deleting its student
-          erases its contents right away. An entry with no student or note
-          remains until the seven days end, so another device cannot bring the
-          draft back. After seven days no one can open the draft. ClassTrace
-          then removes it from the database the next time any teacher opens
-          their drafts, not at a set time.
+          not extend that. Approving or deleting it erases its contents right
+          away. An empty entry remains until the seven days end, so another
+          device cannot bring the draft back. After seven days no one can open
+          the draft. ClassTrace then removes it from the database the next time
+          any teacher opens their drafts, not at a set time.
         </p>
         <p>
-          A draft&apos;s <strong>photo</strong> stays on the device that added
-          it, resized and stripped of embedded metadata, until you choose
-          Approve and save. Your other devices see only that a photo is
-          attached.
+          When you delete a student, this browser also deletes the drafts it can
+          open that are only about that student. ClassTrace cannot tell which
+          drafts those are. A draft this browser cannot open stays encrypted
+          until you delete it or it expires.
         </p>
         <p>
           So that a lost connection or closed page does not lose your work,
-          this browser keeps encrypted copies of draft photos and of changes
-          that have not reached your account. It removes them once they are no
-          longer needed. After seven days ClassTrace stops using them, and
-          removes any that are left the next time you open it in that browser.
-          Signing out removes all of them, so sign out when you finish on a
-          shared device. If your browser blocks this storage, ClassTrace asks
-          you to keep the page open.
+          this browser keeps your draft code, and encrypted copies of draft
+          photos and of changes that have not reached your account. It removes
+          the copies once they are no longer needed. After seven days ClassTrace
+          stops using them, and removes any that are left the next time you open
+          it in that browser. Signing out removes all of this, including the
+          draft code, so sign out when you finish on a shared device. If your
+          browser blocks this storage, ClassTrace asks you to keep the page
+          open.
         </p>
         <p>
           Your original wording is never copied into saved evidence, reports,
@@ -220,7 +239,7 @@ export default async function PrivacyPage() {
           sign-in account. A narrow operator audit can remain after deletion. It records account identifiers,
           aggregate item counts, action outcome, and timestamps. It does not
           record student names, evidence content, or raw notes. Copies of
-          deleted information, including drafts, may also remain in provider
+          deleted information, including encrypted drafts, may also remain in provider
           backups until those backups expire; the beta backup-retention
           process is still being finalized.
         </p>

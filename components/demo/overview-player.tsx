@@ -129,8 +129,8 @@ export function OverviewPlayer({
         )}
       </div>
       <p className="mt-3 text-sm">
-        Drafts work differently since this video was made. They’re now on all
-        your devices for seven days.
+        Drafts work differently since this video was made. They now sync to your
+        other devices and last seven days.
       </p>
       {failed && (
         <p role="status" className="mt-3">
