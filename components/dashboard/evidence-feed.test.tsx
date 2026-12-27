@@ -604,6 +604,13 @@ describe("EvidenceFeed capture review", () => {
         "A draft changed on two devices. Both versions were kept."
       )
     ).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Approve and save" }));
+    await waitFor(() => expect(mocks.saveValidatedEvidence).toHaveBeenCalledOnce());
+    const form = mocks.saveValidatedEvidence.mock.calls[0][0] as FormData;
+    const submission = JSON.parse(String(form.get("evidence")));
+    expect(submission.sourceDraftId).toBe(id);
+    expect(submission.versionId).toBeTruthy();
+    expect(submission.versionId).not.toBe(id);
     await other.close();
   });
 

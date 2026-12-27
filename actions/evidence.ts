@@ -89,6 +89,7 @@ async function evidenceInputFromFormData(
   }
 
   if (
+    !hasOptionalString(parsed.versionId) ||
     typeof parsed.sourceDraftId !== "string" ||
     typeof parsed.draftRevision !== "number" ||
     typeof parsed.rosterStudentId !== "string" ||
@@ -127,6 +128,7 @@ async function evidenceInputFromFormData(
 
   return {
     sourceDraftId: parsed.sourceDraftId,
+    versionId: stringValue(parsed.versionId),
     draftRevision: parsed.draftRevision,
     rosterStudentId: parsed.rosterStudentId,
     evidenceDate: parsed.evidenceDate,

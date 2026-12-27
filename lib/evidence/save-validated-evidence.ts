@@ -71,6 +71,7 @@ type EvidenceRecordCreateData = {
 };
 
 type EvidenceRecordCreateArgs = {
+  versionId?: string;
   data: EvidenceRecordCreateData;
   /** The draft version the teacher reviewed. It ends with the same save. */
   draftRevision: number;
@@ -102,6 +103,7 @@ type SourceDraftKey = Pick<
 >;
 
 type SavedDraftEvidence = EvidenceRecordCreateResult & {
+  otherVersion?: boolean;
   rosterStudentId: string;
   evidenceDate: Date;
   evidenceNote: string | null;
@@ -119,7 +121,7 @@ export type SaveValidatedEvidenceDatabase = {
     findFirst(args: RosterStudentFindFirstArgs): Promise<RosterStudentRecord | null>;
   };
   evidenceRecord: {
-    findBySourceDraft(key: SourceDraftKey): Promise<SavedDraftEvidence | null>;
+    findBySourceDraft(key: SourceDraftKey, versionId?: string): Promise<SavedDraftEvidence | null>;
     create(args: EvidenceRecordCreateArgs): Promise<EvidenceRecordCreateResult>;
   };
 };
@@ -127,6 +129,8 @@ export type SaveValidatedEvidenceDatabase = {
 export type SaveValidatedEvidenceInput = {
   /** Browser-generated draft ID. Retries of one approved draft must reuse it. */
   sourceDraftId: string;
+  /** A split version closes its own row but shares the capture ID. */
+  versionId?: string;
   /** The saved version the teacher reviewed, or 0 if it was never synced. */
   draftRevision: number;
   rosterStudentId: string;
@@ -146,7 +150,7 @@ export type SaveValidatedEvidenceInput = {
 /** What the teacher approved, before its draft ID and photo are attached. */
 export type ReviewedEvidenceInput = Omit<
   SaveValidatedEvidenceInput,
-  "sourceDraftId" | "draftRevision" | "photoBytes"
+  "sourceDraftId" | "versionId" | "draftRevision" | "photoBytes"
 >;
 
 export type SaveValidatedEvidenceSuccess = {
@@ -178,7 +182,7 @@ const evidenceDatabase: SaveValidatedEvidenceDatabase = {
     findFirst: (args) => prisma.rosterStudent.findFirst(args),
   },
   evidenceRecord: {
-    findBySourceDraft: async (key) => {
+    findBySourceDraft: async (key, versionId) => {
       const evidence = await prisma.evidenceRecord.findUnique({
         where: { workspaceId_sourceDraftId: key },
         select: {
@@ -197,10 +201,23 @@ const evidenceDatabase: SaveValidatedEvidenceDatabase = {
       });
       if (!evidence) return null;
 
+      // The unique evidence ID belongs to the capture. Only the approved
+      // version has an APPROVED tombstone. A sibling must remain available.
+      const version = await prisma.evidenceDraft.findUnique({
+        where: { workspaceId_id: {
+          workspaceId: key.workspaceId,
+          id: versionId ?? key.sourceDraftId,
+        } },
+        select: { endedAs: true },
+      });
       const evidenceCount = await prisma.evidenceRecord.count({
         where: { workspaceId: key.workspaceId },
       });
-      return { ...evidence, isFirstWorkspaceEvidence: evidenceCount === 1 };
+      return {
+        ...evidence,
+        otherVersion: version ? version.endedAs !== "APPROVED" : Boolean(versionId),
+        isFirstWorkspaceEvidence: evidenceCount === 1,
+      };
     },
     create: (args) =>
       withSerializableTransactionRetry(() =>
@@ -226,7 +243,7 @@ const evidenceDatabase: SaveValidatedEvidenceDatabase = {
 
             await closeApprovedDraft(
               transaction,
-              { workspaceId: args.data.workspaceId, id: args.data.sourceDraftId },
+              { workspaceId: args.data.workspaceId, id: args.versionId ?? args.data.sourceDraftId },
               args.draftRevision,
               args.data.validatedAt
             );
@@ -377,6 +394,12 @@ function resultForSavedDraft(
   saved: SavedDraftEvidence,
   submitted: Omit<EvidenceRecordCreateData, "classGroupId">
 ): SaveValidatedEvidenceResult {
+  if (saved.otherVersion) {
+    return {
+      success: false,
+      error: "Another version is already saved. Check the saved evidence before deleting this draft.",
+    };
+  }
   if (!matchesSavedEvidence(saved, submitted)) {
     return {
       success: false,
@@ -397,8 +420,10 @@ export async function saveValidatedEvidenceForWorkspace(
   database: SaveValidatedEvidenceDatabase = evidenceDatabase
 ): Promise<SaveValidatedEvidenceResult> {
   const sourceDraftId = normalizeRequiredText(args.input.sourceDraftId);
+  const { versionId } = args.input;
   if (
     !isDraftIdentifier(sourceDraftId) ||
+    (versionId !== undefined && !isDraftIdentifier(versionId)) ||
     !isDraftRevision(args.input.draftRevision)
   ) {
     return { success: false, error: "Review the evidence and try again." };
@@ -577,7 +602,7 @@ export async function saveValidatedEvidenceForWorkspace(
 
   // Checked before the student so a retry still succeeds if the student was
   // archived after the first attempt was saved.
-  const saved = await database.evidenceRecord.findBySourceDraft(draftKey);
+  const saved = await database.evidenceRecord.findBySourceDraft(draftKey, versionId);
   if (saved) return resultForSavedDraft(saved, submitted);
 
   const student = await database.rosterStudent.findFirst({
@@ -624,6 +649,7 @@ export async function saveValidatedEvidenceForWorkspace(
   try {
     const evidence = await database.evidenceRecord.create({
       data: { ...submitted, classGroupId: student.classGroupId },
+      ...(versionId ? { versionId } : {}),
       draftRevision: args.input.draftRevision,
       select: { id: true },
     });
@@ -644,7 +670,7 @@ export async function saveValidatedEvidenceForWorkspace(
     // The record can exist despite the error: another request saved this draft
     // first, or the commit succeeded and its reply was lost.
     const savedAnyway = await database.evidenceRecord
-      .findBySourceDraft(draftKey)
+      .findBySourceDraft(draftKey, versionId)
       .catch(() => null);
     if (savedAnyway) return resultForSavedDraft(savedAnyway, submitted);
 

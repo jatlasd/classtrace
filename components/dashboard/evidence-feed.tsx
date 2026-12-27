@@ -358,7 +358,8 @@ export function EvidenceFeed({
         (draftRevision) => {
           const input: SaveValidatedEvidenceInput = {
             ...reviewed,
-            sourceDraftId: draft.id,
+            sourceDraftId: draft.content.versionOf ?? draft.id,
+            versionId: draft.content.versionOf ? draft.id : undefined,
             draftRevision,
           };
           const formData = new FormData();

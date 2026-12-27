@@ -17,7 +17,7 @@ const ENDED_ELSEWHERE: Record<DraftEnding, { title: string; detail: string }> = 
   approved: {
     title: "Already approved",
     detail:
-      "Another version of this draft is saved. The changes you made here are not part of it.",
+      "Check the saved observation first. Keeping this work as a new draft lets you create a separate evidence record.",
   },
   discarded: {
     title: "Deleted on another device",

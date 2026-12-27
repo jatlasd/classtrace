@@ -106,6 +106,7 @@ function approve(
     ...reference
   }: {
     sourceDraftId: string;
+    versionId?: string;
     draftRevision: number;
     rosterStudentId: string;
     evidenceNote?: string;
@@ -549,6 +550,26 @@ describe("approving drafts", () => {
       endedAs: null,
       revision: 1,
     });
+  });
+
+  it("saves a capture only once across independent conflict rows", async () => {
+    const sourceDraftId = "capture_root";
+    const versionId = "capture_copy";
+    for (const id of [sourceDraftId, versionId]) {
+      await saveDraftForWorkspace(workspaceId, draftRequest(id));
+    }
+    const original = { sourceDraftId, draftRevision: 1, rosterStudentId: mary };
+    const inputs = [original, { ...original, versionId }];
+    const results = await Promise.all(inputs.map((input) => approve(workspaceId, input)));
+    const winner = results.findIndex((result) => result.success);
+    expect(winner).toBeGreaterThanOrEqual(0);
+    expect(results[1 - winner]).toMatchObject({
+      success: false, error: expect.stringContaining("Another version"),
+    });
+    expect((await approve(workspaceId, inputs[winner])).success).toBe(true);
+    expect(await findRow(workspaceId, winner ? sourceDraftId : versionId))
+      .toMatchObject({ endedAs: null, sealedDraft: expect.any(String) });
+    expect(await database.evidenceRecord.count({ where: { workspaceId, sourceDraftId } })).toBe(1);
   });
 
   it("gives one winner when two devices approve different versions", async () => {

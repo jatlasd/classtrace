@@ -300,7 +300,7 @@ export function EvidenceCaptureCard({
       interruption={interruption}
       notice={
         isOneOfTwoVersions
-          ? "This draft was changed on two devices, so both versions were kept. Delete the one you don’t need."
+          ? "This draft was changed on two devices, so both versions were kept. Compare them before approving. Only one version can become evidence."
           : ""
       }
       onChange={onChange}

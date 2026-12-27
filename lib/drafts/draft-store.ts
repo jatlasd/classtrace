@@ -548,7 +548,7 @@ export class DraftStore {
     } else if (sameDraftContent(mine, entry.base.content)) {
       this.#emit({ type: "updated", id: entry.id });
     } else {
-      copy = this.#copy(entry, { ...mine, versionOf: entry.id });
+      copy = this.#copy(entry, { ...mine, versionOf: mine.versionOf ?? entry.id });
       this.#emit({ type: "split", id: entry.id, copyId: copy.id });
     }
     entry.remoteChanges += 1;
@@ -904,7 +904,7 @@ export class DraftStore {
       open.writeIds.push(...work.writeIds);
       this.#store(open);
       if (work.discarding || sameDraftContent(work.content, open.content)) return;
-      const copy = this.#copy(open, { ...work.content, versionOf: open.id }, work.photoSource ?? work.id);
+      const copy = this.#copy(open, { ...work.content, versionOf: work.content.versionOf ?? open.id }, work.photoSource ?? work.id);
       this.#emit({ type: "split", id: open.id, copyId: copy.id });
       this.#changed(copy, 0);
       return;
