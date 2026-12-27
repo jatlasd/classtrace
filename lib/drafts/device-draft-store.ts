@@ -246,6 +246,20 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
     return `${workspaceId}/${draftId}/${photoId}`;
   }
 
+  // Photo bytes are shared by tabs, while recovery records belong to a page.
+  // A tab approving or deleting its version must leave other edits recoverable.
+  async function otherPendingDrafts(): Promise<Set<string>> {
+    const keys = await withStore(UNSYNCED, "readonly", (store) =>
+      result(store.getAllKeys())
+    );
+    const pending = new Set<string>();
+    for (const key of keys) {
+      const [workspace, page, id] = String(key).split("/");
+      if (workspace === workspaceId && page !== pageId) pending.add(id);
+    }
+    return pending;
+  }
+
   const codeKey = `${workspaceId}/draft-code`;
 
   async function openCode(stored: StoredCode): Promise<HeldDraftCode | null> {
@@ -489,6 +503,7 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
 
     async removePhoto(draftId, photoId) {
       try {
+        if ((await otherPendingDrafts()).has(draftId)) return;
         await withStore(PHOTOS, "readwrite", (store) =>
           result(store.delete(photoKey(draftId, photoId)))
         );
@@ -498,9 +513,12 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
     },
 
     async sweep(endedDraftIds) {
-      const endedPrefixes = endedDraftIds.map((id) => photoKey(id, ""));
       const expired = IDBKeyRange.upperBound(Date.now());
       try {
+        const protectedIds = endedDraftIds.length ? await otherPendingDrafts() : new Set<string>();
+        const endedPrefixes = endedDraftIds
+          .filter((id) => !protectedIds.has(id))
+          .map((id) => photoKey(id, ""));
         for (const name of [UNSYNCED, PHOTOS] as const) {
           await withStore(name, "readwrite", async (store) => {
             const gone = await result(store.index(EXPIRY).getAllKeys(expired));

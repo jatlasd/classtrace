@@ -176,6 +176,21 @@ describe("device draft store", () => {
     expect(browser.rows("draft-photos")).toEqual([]);
   });
 
+  it("leaves shared photo bytes for another tab with pending corrections", async () => {
+    const editor = createDeviceDraftStore("workspace_1");
+    const other = createDeviceDraftStore("workspace_1");
+    const work = draft("draft_1");
+    work.content.photoId = PHOTO.photoId;
+    await editor.put(work);
+    await editor.savePhoto(PHOTO, photo());
+    await other.removePhoto(PHOTO.draftId, PHOTO.photoId);
+    await other.sweep([PHOTO.draftId]);
+    expect(await editor.loadPhoto(PHOTO.draftId, PHOTO.photoId)).not.toBeNull();
+    await editor.remove(PHOTO.draftId);
+    await other.sweep([PHOTO.draftId]);
+    expect(browser.rows("draft-photos")).toHaveLength(0);
+  });
+
   it("limits how many photos wait on one device", async () => {
     const store = createDeviceDraftStore("workspace_1");
     await store.savePhoto(PHOTO, photo());
