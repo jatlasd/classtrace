@@ -70,6 +70,9 @@ export function createDraftTransport(workspaceId: string): DraftTransport {
               : undefined),
         },
         cache: "no-store",
+        // An expired sign-in answers with a redirect, which would send the
+        // request on to another address.
+        redirect: "error",
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (response.ok || response.status === 404) return await read(response);

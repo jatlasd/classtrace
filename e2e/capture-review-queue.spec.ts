@@ -2,10 +2,17 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /** Answers draft sync here, so tests share no drafts and leave none behind. */
 async function openCaptureWithoutDrafts(page: Page): Promise<void> {
+  let keyId: string | null = null;
   await page.route("**/app/drafts", async (route) => {
     const request = route.request();
     if (request.method() === "GET") {
-      return route.fulfill({ json: { drafts: [], ended: [] } });
+      return route.fulfill({
+        json: { keyId, drafts: [], ended: [], photoIds: [] },
+      });
+    }
+    if (request.method() === "POST") {
+      keyId = request.postDataJSON().to;
+      return route.fulfill({ json: { keyId } });
     }
     if (request.method() === "DELETE") {
       return route.fulfill({ json: { status: "ended", as: "discarded" } });

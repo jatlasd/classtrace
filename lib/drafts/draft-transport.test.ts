@@ -26,7 +26,7 @@ function answerWith(response: Response | Error) {
 describe("draft transport", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("names the workspace it was opened for and never uses a cache", async () => {
+  it("names its workspace, and is never cached or passed on", async () => {
     const saved = { status: "saved", revision: 1, expiresAt: 5 };
     const fetch = answerWith(Response.json(saved));
 
@@ -36,6 +36,7 @@ describe("draft transport", () => {
       expect.objectContaining({
         method: "PUT",
         cache: "no-store",
+        redirect: "error",
         keepalive: true,
         body: JSON.stringify(request),
         headers: {
