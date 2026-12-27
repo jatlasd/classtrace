@@ -9,6 +9,8 @@ export const routes = {
   app: "/app",
   feed: "/app/feed",
   drafts: "/app/drafts",
+  draftPhoto: (draftId: string, photoId: string): string =>
+    `/app/drafts/photo?${new URLSearchParams({ draftId, photoId })}`,
   explore: "/app/explore",
   roster: "/app/roster",
   studentsPrefix: "/app/students",

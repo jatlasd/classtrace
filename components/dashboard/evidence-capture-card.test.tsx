@@ -54,6 +54,7 @@ function CardHarness({
     content,
     photoState: "none",
     photoAtRisk: false,
+    isPhotoWaiting: false,
     sync: "saved",
     syncError: "",
     endedAs: null,
@@ -147,7 +148,7 @@ describe("EvidenceCaptureCard", () => {
     );
 
     expect(
-      screen.getByText("This draft’s photo is not on this device.")
+      screen.getByText("This draft’s photo has not arrived yet.")
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Approve and save" })).toBeNull();
 

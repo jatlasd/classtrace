@@ -9,14 +9,22 @@ import type { DraftContent } from "@/lib/drafts/draft-content";
 import type {
   DiscardDraftRequest,
   DraftMoved,
+  DraftPhotoReference,
   DraftVersion,
   EndedDraft,
   SaveDraftRequest,
   SaveDraftResult,
+  SavePhotoResult,
   SealedVersion,
 } from "@/lib/drafts/draft-sync";
 import type { DraftTransport } from "@/lib/drafts/draft-transport";
-import { openDraft, sealDraft } from "@/lib/drafts/sealed-draft";
+import {
+  openDraft,
+  openPhoto,
+  sealDraft,
+  sealPhoto,
+} from "@/lib/drafts/sealed-draft";
+import type { PhotoDraft } from "@/lib/evidence/normalize-evidence-photo";
 
 /** A draft as this device reads it. */
 export type OpenedVersion = DraftVersion<DraftContent>;
@@ -41,6 +49,7 @@ export type ConnectResult = "connected" | "incomplete" | "wrong";
 export type OpenedListing = {
   drafts: OpenedVersion[];
   ended: EndedDraft[];
+  photoIds: string[];
   /** Drafts on the account that this browser cannot open. */
   locked: number;
 };
@@ -62,6 +71,12 @@ export type DraftVault = {
   ): Promise<VaultSaveResult>;
   discard(request: DiscardDraftRequest): Promise<DraftMoved<OpenedVersion>>;
   open(version: SealedVersion): Promise<OpenedVersion | null>;
+  /** Both need a connected browser. */
+  savePhoto(
+    reference: DraftPhotoReference,
+    photo: PhotoDraft
+  ): Promise<SavePhotoResult>;
+  loadPhoto(reference: DraftPhotoReference): Promise<PhotoDraft | null>;
   connect(typed: string): Promise<ConnectResult>;
   /** False when this browser cannot keep a code, so nothing was changed. */
   startOver(): Promise<boolean>;
@@ -117,6 +132,7 @@ export class SealingDraftVault implements DraftVault {
     return {
       drafts,
       ended: listing.ended,
+      photoIds: listing.photoIds,
       locked: listing.drafts.length - drafts.length,
     };
   }
@@ -143,6 +159,7 @@ export class SealingDraftVault implements DraftVault {
       {
         ...request,
         keyId: held.key.id,
+        photoId: content.photoId,
         content: await sealDraft(
           held.key,
           { workspaceId: this.#workspaceId, draftId: request.id },
@@ -161,6 +178,29 @@ export class SealingDraftVault implements DraftVault {
   async discard(request: DiscardDraftRequest): Promise<DraftMoved<OpenedVersion>> {
     const result = await this.#transport.discard(request);
     return result.status === "changed" ? this.#openMoved(result) : result;
+  }
+
+  async savePhoto(
+    reference: DraftPhotoReference,
+    photo: PhotoDraft
+  ): Promise<SavePhotoResult> {
+    return this.#transport.savePhoto(
+      reference,
+      await sealPhoto(
+        this.#connectedKey(),
+        { workspaceId: this.#workspaceId, ...reference },
+        photo
+      )
+    );
+  }
+
+  async loadPhoto(reference: DraftPhotoReference): Promise<PhotoDraft | null> {
+    const key = this.#connectedKey();
+    const sealed = await this.#transport.loadPhoto(reference);
+    return (
+      sealed &&
+      openPhoto(key, { workspaceId: this.#workspaceId, ...reference }, sealed)
+    );
   }
 
   async connect(typed: string): Promise<ConnectResult> {
@@ -194,6 +234,13 @@ export class SealingDraftVault implements DraftVault {
       this.#held = (await this.#device.loadCode()) ?? this.#held;
     }
     this.#expected = keyId;
+  }
+
+  #connectedKey(): DraftKey {
+    if (this.connection !== "connected" || !this.#held) {
+      throw new Error("This browser is not connected.");
+    }
+    return this.#held.key;
   }
 
   #codeForSaving(): Promise<HeldDraftCode | null | "no_room"> {

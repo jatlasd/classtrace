@@ -32,8 +32,11 @@ export const INPUT_LIMITS = {
   draftField: 5_000,
   draftRequestJson: 150_000,
   openDraftsPerWorkspace: 500,
+  draftPhotosPerWorkspace: 100,
   evidencePhotoSourceBytes: 20 * 1024 * 1024,
   evidencePhotoStoredBytes: 1024 * 1024,
+  /** Leaves room for the encryption and the photo's type and size. */
+  sealedPhotoBytes: 1024 * 1024 + 1024,
   evidencePhotoLongEdge: 2_048,
   localEvidencePhotos: 100,
   rosterImportText: 100_000,

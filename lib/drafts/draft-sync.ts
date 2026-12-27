@@ -40,6 +40,8 @@ export type SealedListing = {
   keyId: string | null;
   drafts: SealedVersion[];
   ended: EndedDraft[];
+  /** The photo IDs of open drafts whose photo has arrived. */
+  photoIds: string[];
 };
 
 /** `revision` is the one the device last saw, or 0 for a draft it never confirmed. */
@@ -54,6 +56,8 @@ export type SaveDraftRequest<Content> = {
 
 export type SealedSaveRequest = SaveDraftRequest<SealedDraft> & {
   keyId: string;
+  /** Lets the server erase a photo the draft no longer has. */
+  photoId: string | null;
 };
 
 export type SaveDraftResult<Version> =
@@ -65,6 +69,14 @@ export type SealedSaveResult =
   | SaveDraftResult<SealedVersion>
   /** Sealed with a code this teacher's drafts no longer use. */
   | { status: "other_key"; keyId: string | null };
+
+export type DraftPhotoReference = { draftId: string; photoId: string };
+
+export type SavePhotoResult =
+  | { status: "saved" }
+  | { status: "rejected"; error: string }
+  /** The draft ended, or has a different photo now. */
+  | { status: "not_wanted" };
 
 export type DiscardDraftRequest = { id: string; revision: number };
 

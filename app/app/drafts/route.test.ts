@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   captureOperationalError: vi.fn(),
 }));
 
+vi.mock("server-only", () => ({}));
 vi.mock("@/lib/auth/get-current-workspace", () => ({
   getCurrentWorkspace: mocks.getCurrentWorkspace,
   CurrentWorkspaceError: class extends Error {},
@@ -34,6 +35,7 @@ const saveRequest = {
   revision: 0,
   writeId: "write_1",
   keyId: "key_1",
+  photoId: null,
   ageMs: 1_200,
   content: SEALED,
 };
@@ -152,6 +154,7 @@ describe("/app/drafts", () => {
     ["a malformed revision", { ...saveRequest, revision: -1 }],
     ["no write ID", { ...saveRequest, writeId: null }],
     ["no age", { ...saveRequest, ageMs: "1" }],
+    ["a malformed photo ID", { ...saveRequest, photoId: "Mary at recess" }],
     ["no key", { ...saveRequest, keyId: undefined }],
     ["a readable draft", { ...saveRequest, content: { rawNote: "Hi" } }],
     ["readable text", { ...saveRequest, content: "@Mary solved it" }],

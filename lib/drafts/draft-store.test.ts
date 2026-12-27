@@ -590,33 +590,125 @@ describe("expiring", () => {
 });
 
 describe("photos", () => {
-  it("stay on the device that added them", async () => {
-    const server = createDraftServer();
-    const phone = await openDevice(server);
-    const id = phone.store.capture({
+  const captureWithPhoto = (device: Awaited<ReturnType<typeof openDevice>>) =>
+    device.store.capture({
       rawNote: "@Mary drew a model",
       rosterStudentId: "student_mary",
       photo,
     });
+
+  it("arrive on another device and stay there without a connection", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    const id = captureWithPhoto(phone);
+    expect(phone.draft(id).sync).toBe("saving");
+    await settle();
+    expect(phone.draft(id)).toMatchObject({ photoState: "ready", sync: "saved" });
+    expect(phone.store.atRisk.photos).toBe(0);
+
+    const laptop = await openDevice(server);
+    await settle();
+    expect(laptop.draft(id)).toMatchObject({ photoState: "ready", photo });
+    const reopened = await openDevice(server, laptop.storage, { online: false });
+    await settle();
+    expect(reopened.storage.photos.size).toBe(1);
+  });
+
+  it("are sent once, however often the text changes", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    const id = captureWithPhoto(phone);
+    await settle();
+    for (const evidenceNote of ["Drew a model.", "Drew an area model."]) {
+      phone.store.change(id, { evidenceNote });
+      await settle();
+    }
+    await phone.refresh();
+    const reopened = await openDevice(server, phone.storage);
+    await settle();
+    expect(reopened.draft(id).photoState).toBe("ready");
+    expect(server.saves).toHaveBeenCalledTimes(3);
+    expect(server.savedPhotos).toHaveBeenCalledOnce();
+  });
+
+  it("finish syncing after the page that took them closed too soon", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    const id = captureWithPhoto(phone);
+    // The text arrives and the page is gone before its photo is sent.
+    await vi.advanceTimersByTimeAsync(25);
+    phone.network.online = false;
+    void phone.store.close();
+    await settle();
+    expect(server.photos.size).toBe(0);
+    const laptop = await openDevice(server);
+    expect(laptop.draft(id)).toMatchObject({
+      photoState: "elsewhere",
+      sync: "saved",
+    });
+
+    await openDevice(server, phone.storage);
+    await settle();
+    await laptop.refresh();
+    await settle();
+    expect(laptop.draft(id).photoState).toBe("ready");
+  });
+
+  it("wait out a lost connection", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    phone.network.online = false;
+    const id = captureWithPhoto(phone);
+    await settle();
+    expect(phone.draft(id)).toMatchObject({ sync: "waiting" });
+    expect(phone.store.atRisk).toMatchObject({ drafts: 1, photos: 1 });
+    phone.network.online = true;
+    await settle(60_000);
+    expect(phone.draft(id).sync).toBe("saved");
+    expect(server.photos.size).toBe(1);
+  });
+
+  it("stay here without holding up other drafts when there is no room", async () => {
+    const server = createDraftServer();
+    server.limits.photos = 0;
+    const phone = await openDevice(server);
+    const id = captureWithPhoto(phone);
+    const otherId = captureOn(phone, "@Jeff read aloud");
+    await settle(60_000);
+    expect(phone.draft(id)).toMatchObject({
+      sync: "waiting",
+      isPhotoWaiting: true,
+      syncError: "Too many photos.",
+    });
+    expect(phone.draft(otherId).sync).toBe("saved");
+    expect(server.savedPhotos).toHaveBeenCalledOnce();
+
+    server.limits.photos = 1;
+    await phone.refresh();
+    await settle();
+    expect(phone.draft(id)).toMatchObject({ sync: "saved", syncError: "" });
+  });
+
+  it("replace the one other devices already have", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    const id = captureWithPhoto(phone);
     await settle();
     const laptop = await openDevice(server);
-
-    expect(phone.draft(id)).toMatchObject({ photoState: "ready", photo });
-    expect(laptop.draft(id)).toMatchObject({ photoState: "elsewhere" });
-    expect(JSON.stringify([...server.rows.values()])).not.toContain("byteSize");
-
-    const reopened = await openDevice(server, phone.storage);
-    expect(reopened.draft(id).photoState).toBe("ready");
+    await settle();
+    const retake = { ...photo, width: 9 };
+    laptop.store.attachPhoto(id, retake);
+    await settle();
+    await phone.refresh();
+    await settle();
+    expect(phone.draft(id).photo).toEqual(retake);
+    expect(phone.storage.photos.size).toBe(1);
   });
 
   it("are deleted from the device when they are removed anywhere", async () => {
     const server = createDraftServer();
     const phone = await openDevice(server);
-    const id = phone.store.capture({
-      rawNote: "@Mary drew a model",
-      rosterStudentId: null,
-      photo,
-    });
+    const id = captureWithPhoto(phone);
     await settle();
     const laptop = await openDevice(server);
     laptop.store.removePhoto(id);
@@ -627,14 +719,28 @@ describe("photos", () => {
     expect(phone.storage.photos.size).toBe(0);
   });
 
-  it("warn when this browser would not keep them", async () => {
+  it("warn when this browser would not keep them, until they sync", async () => {
     const phone = await openDevice(createDraftServer());
     phone.storage.settings.works = false;
+    phone.network.online = false;
     const id = captureOn(phone);
     phone.store.attachPhoto(id, photo);
     await settle();
     expect(phone.draft(id).photoAtRisk).toBe(true);
-    expect(phone.store.atRisk).toMatchObject({ drafts: 0, photos: 1 });
+    phone.network.online = true;
+    await settle(60_000);
+    expect(phone.draft(id).photoAtRisk).toBe(false);
+  });
+
+  it("are sent before signing out", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    captureWithPhoto(phone);
+    const flushed = phone.store.flush(6_000);
+    await settle(200);
+    await flushed;
+    expect(phone.store.atRisk).toMatchObject({ drafts: 0, photos: 0 });
+    expect(server.photos.size).toBe(1);
   });
 });
 

@@ -2,12 +2,15 @@ import {
   DRAFT_WORKSPACE_HEADER,
   type DiscardDraftRequest,
   type DraftMoved,
+  type DraftPhotoReference,
   type ReplaceDraftKeyRequest,
+  type SavePhotoResult,
   type SealedListing,
   type SealedSaveRequest,
   type SealedSaveResult,
   type SealedVersion,
 } from "@/lib/drafts/draft-sync";
+import { isSealedPhoto, type SealedPhoto } from "@/lib/drafts/sealed-form";
 import { routes } from "@/lib/routes";
 
 /**
@@ -16,6 +19,8 @@ import { routes } from "@/lib/routes";
  */
 
 const REQUEST_TIMEOUT_MS = 15_000;
+/** A school network or a weak phone signal can take a while over a photo. */
+const PHOTO_TIMEOUT_MS = 60_000;
 /** Browsers refuse a request that outlives its page if it is larger than this. */
 const KEEPALIVE_LIMIT = 60_000;
 
@@ -30,6 +35,12 @@ export type DraftTransport = {
   replaceKey(
     request: ReplaceDraftKeyRequest
   ): Promise<{ keyId: string | null }>;
+  savePhoto(
+    reference: DraftPhotoReference,
+    photo: SealedPhoto
+  ): Promise<SavePhotoResult>;
+  /** Null when the server does not have it. */
+  loadPhoto(reference: DraftPhotoReference): Promise<SealedPhoto | null>;
 };
 
 /** `refused` cannot succeed by retrying. `other_account` needs a page reload. */
@@ -41,25 +52,27 @@ export class DraftTransportError extends Error {
 
 export function createDraftTransport(workspaceId: string): DraftTransport {
   async function send<Result>(
-    method: "GET" | "PUT" | "POST" | "DELETE",
-    request?: object,
-    keepalive = false
+    url: string,
+    init: { method: string; body?: string | SealedPhoto; keepalive?: boolean },
+    read: (response: Response) => Promise<Result>,
+    timeoutMs = REQUEST_TIMEOUT_MS
   ): Promise<Result> {
-    const body = request && JSON.stringify(request);
     let response: Response;
     try {
-      response = await fetch(routes.drafts, {
-        method,
+      response = await fetch(url, {
+        ...init,
         headers: {
           [DRAFT_WORKSPACE_HEADER]: workspaceId,
-          ...(body ? { "Content-Type": "application/json" } : undefined),
+          ...(typeof init.body === "string"
+            ? { "Content-Type": "application/json" }
+            : init.body
+              ? { "Content-Type": "application/octet-stream" }
+              : undefined),
         },
-        body,
         cache: "no-store",
-        keepalive: keepalive && (body?.length ?? 0) < KEEPALIVE_LIMIT,
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       });
-      if (response.ok) return (await response.json()) as Result;
+      if (response.ok || response.status === 404) return await read(response);
     } catch {
       throw new DraftTransportError("unreachable");
     }
@@ -73,10 +86,50 @@ export function createDraftTransport(workspaceId: string): DraftTransport {
     );
   }
 
+  async function readJson<Result>(response: Response): Promise<Result> {
+    if (!response.ok) throw new DraftTransportError("unreachable");
+    return (await response.json()) as Result;
+  }
+
+  function sendJson<Result>(
+    method: "GET" | "PUT" | "POST" | "DELETE",
+    request?: object,
+    keepalive = false
+  ): Promise<Result> {
+    const body = request && JSON.stringify(request);
+    return send<Result>(
+      routes.drafts,
+      {
+        method,
+        body,
+        keepalive: keepalive && (body?.length ?? 0) < KEEPALIVE_LIMIT,
+      },
+      readJson
+    );
+  }
+
   return {
-    list: () => send("GET"),
-    save: (request, options) => send("PUT", request, options?.keepalive),
-    discard: (request) => send("DELETE", request),
-    replaceKey: (request) => send("POST", request),
+    list: () => sendJson("GET"),
+    save: (request, options) => sendJson("PUT", request, options?.keepalive),
+    discard: (request) => sendJson("DELETE", request),
+    replaceKey: (request) => sendJson("POST", request),
+    savePhoto: ({ draftId, photoId }, photo) =>
+      send<SavePhotoResult>(
+        routes.draftPhoto(draftId, photoId),
+        { method: "PUT", body: photo },
+        readJson,
+        PHOTO_TIMEOUT_MS
+      ),
+    loadPhoto: ({ draftId, photoId }) =>
+      send(
+        routes.draftPhoto(draftId, photoId),
+        { method: "GET" },
+        async (response) => {
+          if (!response.ok) return null;
+          const photo = new Uint8Array(await response.arrayBuffer());
+          return isSealedPhoto(photo) ? photo : null;
+        },
+        PHOTO_TIMEOUT_MS
+      ),
   };
 }

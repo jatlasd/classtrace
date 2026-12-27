@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DRAFT_WORKSPACE_HEADER } from "@/lib/drafts/draft-sync";
 import { createDraftTransport } from "@/lib/drafts/draft-transport";
-import type { SealedDraft } from "@/lib/drafts/sealed-form";
+import type { SealedDraft, SealedPhoto } from "@/lib/drafts/sealed-form";
 
 const transport = createDraftTransport("workspace_1");
 const request = {
@@ -10,6 +10,7 @@ const request = {
   writeId: "write_1",
   ageMs: 10,
   keyId: "key_1",
+  photoId: null,
   content: "v1.AAAA" as SealedDraft,
 };
 
@@ -73,5 +74,41 @@ describe("draft transport", () => {
     const error = await transport.save(request).catch((caught: Error) => caught);
     expect(error).toMatchObject({ kind: "unreachable" });
     expect(String(error)).not.toContain("AAAA");
+  });
+
+  describe("photos", () => {
+    const reference = { draftId: "draft_1", photoId: "photo_1" };
+    const photo = new Uint8Array(40).fill(1) as SealedPhoto;
+
+    it("are sent as sealed bytes under their own names", async () => {
+      const fetch = answerWith(Response.json({ status: "saved" }));
+      expect(await transport.savePhoto(reference, photo)).toEqual({
+        status: "saved",
+      });
+      expect(fetch).toHaveBeenCalledExactlyOnceWith(
+        "/app/drafts/photo?draftId=draft_1&photoId=photo_1",
+        expect.objectContaining({
+          method: "PUT",
+          body: photo,
+          headers: {
+            [DRAFT_WORKSPACE_HEADER]: "workspace_1",
+            "Content-Type": "application/octet-stream",
+          },
+        })
+      );
+    });
+
+    it("come back as sealed bytes, or not at all", async () => {
+      answerWith(new Response(photo));
+      expect(await transport.loadPhoto(reference)).toEqual(photo);
+      answerWith(new Response(null, { status: 404 }));
+      expect(await transport.loadPhoto(reference)).toBeNull();
+      answerWith(new Response("not sealed"));
+      expect(await transport.loadPhoto(reference)).toBeNull();
+      answerWith(new Response(null, { status: 500 }));
+      await expect(transport.loadPhoto(reference)).rejects.toMatchObject({
+        kind: "unreachable",
+      });
+    });
   });
 });

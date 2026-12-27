@@ -6,10 +6,13 @@ import {
 } from "@/lib/drafts/draft-sync";
 import type { DeviceDraftStore } from "@/lib/drafts/device-draft-store";
 import type { HeldDraftCode } from "@/lib/drafts/draft-vault";
-import { isSealedDraft } from "@/lib/drafts/sealed-form";
+import { isSealedDraft, isSealedPhoto } from "@/lib/drafts/sealed-form";
 import { routes } from "@/lib/routes";
 
-type Row = SealedVersion & { endedAs: Exclude<DraftEnding, "expired"> | null };
+type Row = SealedVersion & {
+  photoId: string | null;
+  photo: ArrayBuffer | null;
+  endedAs: Exclude<DraftEnding, "expired"> | null };
 type Reference = { id: string; revision: number };
 
 /**
@@ -21,13 +24,22 @@ export function createWireServer() {
   const requests: Request[] = [];
   const state = { keyId: null as string | null, isReachable: true };
 
+  function describe({
+    id,
+    revision,
+    writeId,
+    capturedAt,
+    expiresAt,
+    content,
+  }: Row): SealedVersion {
+    return { id, revision, writeId, capturedAt, expiresAt, content };
+  }
+
   function current(id: string) {
     const row = rows.get(id);
     if (!row) return { status: "ended", as: "expired" };
-    const { endedAs, ...draft } = row;
-    return endedAs
-      ? { status: "ended", as: endedAs }
-      : { status: "changed", draft };
+    if (row.endedAs) return { status: "ended", as: row.endedAs };
+    return { status: "changed", draft: describe(row) };
   }
 
   function end({ id, revision }: Reference, as: Row["endedAs"]): boolean {
@@ -35,6 +47,8 @@ export function createWireServer() {
     if (!row || row.endedAs || row.revision !== revision) return false;
     row.endedAs = as;
     row.content = "" as Row["content"];
+    row.photoId = null;
+    row.photo = null;
     row.revision += 1;
     return true;
   }
@@ -46,10 +60,11 @@ export function createWireServer() {
         const all = [...rows.values()];
         return {
           keyId: state.keyId,
-          drafts: all.filter((row) => !row.endedAs),
+          drafts: all.filter((row) => !row.endedAs).map(describe),
           ended: all
             .filter((row) => row.endedAs)
             .map((row) => ({ id: row.id, as: row.endedAs })),
+          photoIds: all.filter((row) => row.photo).map((row) => row.photoId),
         };
       }
       case "POST":
@@ -63,7 +78,7 @@ export function createWireServer() {
           ? { status: "ended", as: "discarded" }
           : current(id);
       default: {
-        const { content, keyId, writeId, ageMs } = body;
+        const { content, keyId, writeId, ageMs, photoId } = body;
         if (!isSealedDraft(content)) return null;
         if (keyId !== state.keyId) {
           return { status: "other_key", keyId: state.keyId };
@@ -81,6 +96,8 @@ export function createWireServer() {
           capturedAt,
           expiresAt,
           content,
+          photoId: photoId as string | null,
+          photo: row && row.photoId === photoId ? row.photo : null,
           endedAs: null,
         });
         return { status: "saved", revision: revision + 1, expiresAt };
@@ -88,10 +105,25 @@ export function createWireServer() {
     }
   }
 
+  async function answerPhoto(request: Request): Promise<Response> {
+    const query = new URL(request.url).searchParams;
+    const row = rows.get(query.get("draftId")!);
+    const isCurrent = row?.photoId === query.get("photoId");
+    if (request.method === "GET") {
+      const photo = isCurrent ? row?.photo : null;
+      return new Response(photo, { status: photo ? 200 : 404 });
+    }
+    const bytes = new Uint8Array(await request.arrayBuffer());
+    if (!isSealedPhoto(bytes)) return Response.json(null, { status: 400 });
+    if (row && isCurrent) row.photo = bytes.buffer;
+    return Response.json({ status: isCurrent ? "saved" : "not_wanted" });
+  }
+
   const fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
     const request = new Request(new URL(url, "https://classtrace.test"), init);
     requests.push(request.clone());
     if (!state.isReachable) throw new TypeError("Failed to fetch");
+    if (url.startsWith(`${routes.drafts}/photo?`)) return answerPhoto(request);
     if (url !== routes.drafts) return new Response(null, { status: 404 });
     const text = await request.text();
     const result = answer(request.method, text ? JSON.parse(text) : {});

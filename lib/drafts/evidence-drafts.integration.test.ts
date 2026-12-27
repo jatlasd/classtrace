@@ -10,10 +10,17 @@ import {
 import {
   discardDraftForWorkspace,
   listDraftsForWorkspace,
+  readDraftPhotoForWorkspace,
   replaceDraftKeyForWorkspace,
   saveDraftForWorkspace,
+  saveDraftPhotoForWorkspace,
 } from "@/lib/drafts/evidence-drafts";
-import { isSealedDraft, type SealedDraft } from "@/lib/drafts/sealed-form";
+import {
+  isSealedDraft,
+  isSealedPhoto,
+  type SealedDraft,
+  type SealedPhoto,
+} from "@/lib/drafts/sealed-form";
 import { saveValidatedEvidenceForWorkspace } from "@/lib/evidence/save-validated-evidence";
 import { PrismaClient, type Prisma } from "@/lib/generated/prisma/client";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
@@ -64,6 +71,13 @@ function sealed(text = "first version"): SealedDraft {
   return content;
 }
 
+function sealedPhoto(fill = 2): SealedPhoto {
+  const bytes = new Uint8Array(64).fill(fill);
+  bytes[0] = 1;
+  if (!isSealedPhoto(bytes)) throw new Error("Not the sealed form.");
+  return bytes;
+}
+
 function draftRequest(
   id: string,
   request: Partial<SealedSaveRequest> = {}
@@ -74,6 +88,7 @@ function draftRequest(
     writeId: crypto.randomUUID(),
     ageMs: 0,
     keyId: KEY,
+    photoId: null,
     content: sealed(),
     ...request,
   };
@@ -204,6 +219,121 @@ describe("saving drafts", () => {
         draftRequest("draft_0", { revision: 1 })
       )
     ).resolves.toMatchObject({ status: "saved" });
+  });
+});
+
+describe("draft photos", () => {
+  const photoId = "photo_1";
+
+  async function draftWithPhoto(id: string) {
+    await saveDraftForWorkspace(workspaceId, draftRequest(id, { photoId }));
+    const reference = { draftId: id, photoId };
+    await expect(
+      saveDraftPhotoForWorkspace(workspaceId, reference, sealedPhoto())
+    ).resolves.toEqual({ status: "saved" });
+    return reference;
+  }
+
+  it("come back to the teacher's other devices unchanged", async () => {
+    const reference = await draftWithPhoto("draft_photo");
+    const { photoIds, drafts } = await listDraftsForWorkspace(workspaceId);
+    expect(photoIds).toEqual([photoId]);
+    expect(JSON.stringify(drafts)).not.toContain("sealedPhoto");
+    expect(await readDraftPhotoForWorkspace(workspaceId, reference)).toEqual(
+      sealedPhoto()
+    );
+  });
+
+  it("stay through an edit, and go when the draft has another photo", async () => {
+    const reference = await draftWithPhoto("draft_retake");
+    const edit = draftRequest("draft_retake", { photoId, revision: 1 });
+    await saveDraftForWorkspace(workspaceId, edit);
+    expect(await readDraftPhotoForWorkspace(workspaceId, reference)).toEqual(
+      sealedPhoto()
+    );
+
+    await saveDraftForWorkspace(
+      workspaceId,
+      draftRequest("draft_retake", { photoId: "photo_2", revision: 2 })
+    );
+    expect(await findRow(workspaceId, "draft_retake")).toMatchObject({
+      revision: 3,
+      photoId: "photo_2",
+      sealedPhoto: null,
+    });
+    await expect(
+      saveDraftPhotoForWorkspace(workspaceId, reference, sealedPhoto(3))
+    ).resolves.toEqual({ status: "not_wanted" });
+  });
+
+  it("are erased with the draft, and a late one is not kept", async () => {
+    const reference = await draftWithPhoto("draft_ended");
+    await discardDraftForWorkspace(workspaceId, { id: "draft_ended", revision: 1 });
+    expect(await readDraftPhotoForWorkspace(workspaceId, reference)).toBeNull();
+    await expect(
+      saveDraftPhotoForWorkspace(workspaceId, reference, sealedPhoto())
+    ).resolves.toEqual({ status: "not_wanted" });
+    expect(await findRow(workspaceId, "draft_ended")).toMatchObject({
+      photoId: null,
+      sealedPhoto: null,
+    });
+  });
+
+  it("cannot be read or replaced from another workspace", async () => {
+    const reference = await draftWithPhoto("draft_private_photo");
+    const stranger = otherTeacher.workspaceId;
+    expect(await readDraftPhotoForWorkspace(stranger, reference)).toBeNull();
+    await expect(
+      saveDraftPhotoForWorkspace(stranger, reference, sealedPhoto(9))
+    ).resolves.toEqual({ status: "not_wanted" });
+    expect(await readDraftPhotoForWorkspace(workspaceId, reference)).toEqual(
+      sealedPhoto()
+    );
+  });
+
+  it("cannot be read once the draft has expired", async () => {
+    const reference = await draftWithPhoto("draft_photo_expired");
+    const later = new Date(Date.now() + DRAFT_LIFETIME_MS + 1);
+    expect(
+      await readDraftPhotoForWorkspace(workspaceId, reference, later)
+    ).toBeNull();
+  });
+
+  it("are limited in number", async () => {
+    const busy = await createTeacher("busy_photos");
+    const capturedAt = new Date();
+    await database.evidenceDraft.createMany({
+      data: Array.from({ length: 100 }, (_, index) => ({
+        id: `draft_${index}`,
+        workspaceId: busy.workspaceId,
+        writeId: "write",
+        keyId: KEY,
+        sealedDraft: sealed(),
+        photoId: `photo_${index}`,
+        sealedPhoto: sealedPhoto(),
+        capturedAt,
+        expiresAt: new Date(capturedAt.getTime() + DRAFT_LIFETIME_MS),
+      })),
+    });
+    await saveDraftForWorkspace(
+      busy.workspaceId,
+      draftRequest("one_more", { photoId })
+    );
+    await expect(
+      saveDraftPhotoForWorkspace(
+        busy.workspaceId,
+        { draftId: "one_more", photoId },
+        sealedPhoto()
+      )
+    ).resolves.toMatchObject({ status: "rejected" });
+    // Sending one again, after a lost reply, is not one more.
+    await expect(
+      saveDraftPhotoForWorkspace(
+        busy.workspaceId,
+        { draftId: "draft_0", photoId: "photo_0" },
+        sealedPhoto()
+      )
+    ).resolves.toEqual({ status: "saved" });
   });
 });
 

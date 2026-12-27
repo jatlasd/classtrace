@@ -137,6 +137,46 @@ describe("another device", () => {
   });
 });
 
+describe("photos", () => {
+  it("open on another connected device and nowhere else", async () => {
+    const phone = openBrowser();
+    await phone.list();
+    await phone.save({
+      id: "draft_1",
+      revision: 0,
+      writeId: "write_1",
+      ageMs: 0,
+      content: { ...content, photoId: "photo_1" },
+    });
+    const reference = { draftId: "draft_1", photoId: "photo_1" };
+    const blob = new Blob(["a photo of Mary’s work"], { type: "image/jpeg" });
+    const photo = {
+      blob,
+      contentType: "image/jpeg" as const,
+      byteSize: blob.size,
+      width: 4,
+      height: 3,
+    };
+    expect(await phone.savePhoto(reference, photo)).toEqual({ status: "saved" });
+    expect((await phone.list()).photoIds).toEqual(["photo_1"]);
+
+    const stored = Buffer.from(server.rows.get("draft_1")!.photo!).toString("latin1");
+    expect(stored).not.toContain("image/jpeg");
+    expect(stored).not.toContain("a photo of");
+
+    const laptop = openBrowser();
+    await laptop.list();
+    await expect(laptop.loadPhoto(reference)).rejects.toThrow("not connected");
+    await laptop.connect(phone.held!.code);
+    const opened = await laptop.loadPhoto(reference);
+    expect(opened).toMatchObject({ contentType: "image/jpeg", width: 4, height: 3 });
+    expect(await opened!.blob.text()).toBe("a photo of Mary’s work");
+    expect(
+      await laptop.loadPhoto({ draftId: "draft_1", photoId: "photo_2" })
+    ).toBeNull();
+  });
+});
+
 describe("losing the code", () => {
   it("starts over with a new code and erases what the old one protected", async () => {
     const { phone } = await phoneWithDraft();

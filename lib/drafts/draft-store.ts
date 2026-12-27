@@ -13,6 +13,7 @@ import {
   DRAFT_LIFETIME_MS,
   type DraftEnding,
   type DraftMoved,
+  type DraftPhotoReference,
   type SealedVersion,
 } from "@/lib/drafts/draft-sync";
 import { DraftTransportError } from "@/lib/drafts/draft-transport";
@@ -38,6 +39,8 @@ export type OpenDraft = {
   /** The photo is only in memory, so closing the page would lose it. */
   photoAtRisk: boolean;
   sync: DraftSync;
+  /** The rest of the draft is saved, and `sync` is about its photo. */
+  isPhotoWaiting: boolean;
   /** Why the server will not take this draft, until something changes. */
   syncError: string;
   /** Ended on another device while this one had different work. */
@@ -71,6 +74,17 @@ export type DraftEvent =
 
 type ApprovalResult = { success: boolean; draft?: DraftMoved<SealedVersion> };
 
+type EntryPhoto = {
+  id: string;
+  state: DraftPhotoState;
+  draft?: PhotoDraft;
+  /** This browser could not store it, so only this page has it. */
+  isUnkept?: boolean;
+  /** The server would not take it. Tried again when the list next loads. */
+  isRefused?: boolean;
+  syncError?: string;
+};
+
 type Entry = {
   id: string;
   capturedAt: number;
@@ -94,7 +108,7 @@ type Entry = {
   request: Promise<void> | null;
   /** The listing clock when the server last confirmed this draft. */
   confirmedAt: number;
-  photo: { id: string; state: DraftPhotoState; draft?: PhotoDraft; atRisk: boolean };
+  photo: EntryPhoto;
   remoteChanges: number;
   view: OpenDraft | null;
 };
@@ -103,7 +117,7 @@ const AUTOSAVE_DELAY_MS = 700;
 const RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000, 60_000];
 const MAX_TIMER_MS = 2 ** 31 - 1;
 const APPROVAL_ATTEMPTS = 3;
-const NO_PHOTO: Entry["photo"] = { id: "", state: "none", atRisk: false };
+const NO_PHOTO: EntryPhoto = { id: "", state: "none" };
 
 const CHANGED_ELSEWHERE =
   "This draft was just changed on another device. Review it again before approving.";
@@ -123,6 +137,8 @@ export class DraftStore {
   readonly #entries = new Map<string, Entry>();
   /** Finished here, so an older listing cannot bring them back. */
   readonly #finished = new Set<string>();
+  /** Photos the server has, so this browser's copy is not the only one. */
+  readonly #syncedPhotos = new Set<string>();
   readonly #listeners = new Set<() => void>();
   readonly #eventListeners = new Set<(event: DraftEvent) => void>();
 
@@ -132,6 +148,7 @@ export class DraftStore {
   #keepsUnsyncedWork = true;
   #snapshot: DraftsSnapshot | null = null;
   #refreshing: Promise<void> | null = null;
+  #movingPhoto: Promise<void> | null = null;
   #refreshedAt = 0;
   /** Advances with each listing and confirmation, to tell which came first. */
   #clock = 0;
@@ -197,7 +214,7 @@ export class DraftStore {
       drafts: entries.filter((entry) => !entry.endedAs && isUnsynced(entry))
         .length,
       photos: entries.filter(
-        (entry) => !entry.discarding && entry.photo.state === "ready"
+        (entry) => !entry.discarding && this.#isPhotoOnlyHere(entry)
       ).length,
     };
   }
@@ -411,6 +428,9 @@ export class DraftStore {
         if (this.#canSend(entry)) void this.#send(entry);
         if (entry.request) requests.push(entry.request);
       }
+      if ([...this.#entries.values()].some((entry) => this.#canSavePhoto(entry))) {
+        requests.push(this.#movePhoto());
+      }
       const failures = this.#failures;
       if (requests.length === 0) return;
       await Promise.race([Promise.all(requests), timeUp]);
@@ -459,14 +479,17 @@ export class DraftStore {
     this.#handleSuccess();
     this.#status = "ready";
     this.#lockedDrafts = listing.locked;
+    for (const photoId of listing.photoIds) this.#syncedPhotos.add(photoId);
     this.#noteConnection();
     this.#receiveListing(listing, startedAt);
     for (const entry of this.#entries.values()) {
+      if (!entry.syncError && !entry.photo.id) continue;
       // Whatever the server refused may be fine now, such as a full list.
-      if (entry.syncError) {
-        entry.syncError = "";
-        this.#touch(entry);
+      entry.syncError = "";
+      if (entry.photo.isRefused) {
+        entry.photo = { ...entry.photo, isRefused: false, syncError: "" };
       }
+      this.#touch(entry);
     }
     this.#publish();
     await this.#device.sweep(listing.ended.map(({ id }) => id));
@@ -689,6 +712,7 @@ export class DraftStore {
     if (this.#status === "unavailable" && !this.#refreshing) {
       due.push(this.#retryAt);
     }
+    if (!this.#movingPhoto && this.#nextPhoto()) due.push(0);
     if (due.length === 0) return;
 
     const next = Math.max(Math.min(...due), this.#retryAt);
@@ -704,7 +728,116 @@ export class DraftStore {
     for (const entry of this.#entries.values()) {
       if (entry.dueAt <= now && this.#canSend(entry)) void this.#send(entry);
     }
+    if (this.#nextPhoto()) void this.#movePhoto();
     this.#schedule();
+  }
+
+  // Photos
+
+  #isPhotoOnlyHere({ photo }: Entry): boolean {
+    return photo.state === "ready" && !this.#syncedPhotos.has(photo.id);
+  }
+
+  /** The draft's text goes first, so the server knows which photo to expect. */
+  #canSavePhoto(entry: Entry): boolean {
+    return (
+      this.#canMovePhoto(entry) &&
+      entry.base.revision > 0 &&
+      entry.base.content.photoId === entry.photo.id &&
+      this.#isPhotoOnlyHere(entry)
+    );
+  }
+
+  #canLoadPhoto(entry: Entry): boolean {
+    return (
+      this.#canMovePhoto(entry) &&
+      entry.photo.state === "elsewhere" &&
+      this.#syncedPhotos.has(entry.photo.id)
+    );
+  }
+
+  #canMovePhoto(entry: Entry): boolean {
+    return (
+      !this.#isClosed &&
+      this.#connection === "connected" &&
+      !entry.photo.isRefused &&
+      !entry.approving &&
+      !entry.discarding &&
+      !entry.endedAs
+    );
+  }
+
+  /** Photos taken here go first. The newest draft is the likeliest to be next. */
+  #nextPhoto(): Entry | undefined {
+    const newestFirst = [...this.#entries.values()].sort(
+      (first, second) => second.capturedAt - first.capturedAt
+    );
+    return (
+      newestFirst.find((entry) => this.#canSavePhoto(entry)) ??
+      newestFirst.find((entry) => this.#canLoadPhoto(entry))
+    );
+  }
+
+  /** One photo at a time, so photos never hold up the teacher's text. */
+  #movePhoto(): Promise<void> {
+    this.#movingPhoto ??= this.#moveNextPhoto().finally(() => {
+      this.#movingPhoto = null;
+      this.#schedule();
+    });
+    return this.#movingPhoto;
+  }
+
+  async #moveNextPhoto(): Promise<void> {
+    const entry = this.#nextPhoto();
+    if (!entry) return;
+    const { photo } = entry;
+    const reference = { draftId: entry.id, photoId: photo.id };
+    let moved = photo;
+    try {
+      moved = photo.draft
+        ? await this.#savePhoto(reference, photo, photo.draft)
+        : await this.#loadSyncedPhoto(reference, entry.expiresAt);
+      this.#handleSuccess();
+    } catch (error) {
+      if (error instanceof DraftTransportError && error.kind !== "refused") {
+        this.#handleFailure(error);
+      } else {
+        const syncError = "This photo could not be synced.";
+        moved = { ...photo, isRefused: true, syncError };
+      }
+    }
+    if (entry.photo === photo) entry.photo = moved;
+    this.#touch(entry);
+    this.#publish();
+  }
+
+  async #savePhoto(
+    reference: DraftPhotoReference,
+    photo: EntryPhoto,
+    draft: PhotoDraft
+  ): Promise<EntryPhoto> {
+    const result = await this.#vault.savePhoto(reference, draft);
+    if (result.status === "saved") {
+      this.#syncedPhotos.add(reference.photoId);
+      return photo;
+    }
+    const syncError = result.status === "rejected" ? result.error : "";
+    return { ...photo, isRefused: true, syncError };
+  }
+
+  async #loadSyncedPhoto(
+    reference: DraftPhotoReference,
+    expiresAt: number
+  ): Promise<EntryPhoto> {
+    const id = reference.photoId;
+    const draft = await this.#vault.loadPhoto(reference);
+    if (!draft) {
+      // Asked for again only if the next list still offers it.
+      this.#syncedPhotos.delete(id);
+      return { id, state: "elsewhere" };
+    }
+    void this.#device.savePhoto({ ...reference, expiresAt }, draft);
+    return { id, state: "ready", draft };
   }
 
   // Entries
@@ -805,20 +938,15 @@ export class DraftStore {
 
   #attach(entry: Entry, draft: PhotoDraft): void {
     const photoId = crypto.randomUUID();
-    const photo: Entry["photo"] = {
-      id: photoId,
-      state: "ready",
-      draft,
-      atRisk: false,
-    };
+    const photo: EntryPhoto = { id: photoId, state: "ready", draft };
     entry.photo = photo;
     this.#setContent(entry, { ...entry.content, photoId });
     const { id: draftId, expiresAt } = entry;
     void this.#device
       .savePhoto({ draftId, photoId, expiresAt }, draft)
       .then((isStored) => {
-        if (isStored || entry.photo !== photo) return;
-        entry.photo = { ...photo, atRisk: true };
+        if (isStored || entry.photo.id !== photoId) return;
+        entry.photo = { ...entry.photo, isUnkept: true };
         this.#touch(entry);
         this.#publish();
       });
@@ -831,11 +959,7 @@ export class DraftStore {
       return;
     }
     if (entry.photo.id === photoId) return;
-    const loading: Entry["photo"] = {
-      id: photoId,
-      state: "loading",
-      atRisk: false,
-    };
+    const loading: EntryPhoto = { id: photoId, state: "loading" };
     entry.photo = loading;
     void this.#device.loadPhoto(entry.id, photoId).then((draft) => {
       if (entry.photo !== loading) return;
@@ -844,6 +968,7 @@ export class DraftStore {
         : { ...loading, state: "elsewhere" };
       this.#touch(entry);
       this.#publish();
+      this.#schedule();
     });
   }
 
@@ -908,9 +1033,11 @@ export class DraftStore {
   // Publishing
 
   #describe(entry: Entry): OpenDraft {
-    const isPending = isUnsynced(entry);
+    const isPhotoOnlyHere = this.#isPhotoOnlyHere(entry);
+    const isPending = isUnsynced(entry) || isPhotoOnlyHere;
     const cannotSend =
       Boolean(entry.syncError) ||
+      entry.photo.isRefused ||
       entry.unanswered ||
       this.#connection === "needed";
     return {
@@ -918,11 +1045,12 @@ export class DraftStore {
       capturedAt: entry.capturedAt,
       expiresAt: entry.expiresAt,
       content: entry.content,
-      photoState: entry.photo.state,
+      photoState: this.#canLoadPhoto(entry) ? "loading" : entry.photo.state,
       photo: entry.photo.draft,
-      photoAtRisk: entry.photo.atRisk,
+      photoAtRisk: Boolean(entry.photo.isUnkept) && isPhotoOnlyHere,
+      isPhotoWaiting: isPhotoOnlyHere && !isUnsynced(entry),
       sync: !isPending ? "saved" : cannotSend ? "waiting" : "saving",
-      syncError: entry.syncError,
+      syncError: entry.syncError || entry.photo.syncError || "",
       endedAs: entry.endedAs,
       remoteChanges: entry.remoteChanges,
     };

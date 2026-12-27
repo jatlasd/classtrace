@@ -256,18 +256,21 @@ export function EvidenceFeed({
   function describeQueueItem(draft: OpenDraft): DraftReviewQueueItem {
     const { draftStudent, student, preview } = reviews.get(draft.id)!;
     const isWaiting = draft.sync === "waiting";
+    const onlyHere = draft.isPhotoWaiting
+      ? "Photo only on this device"
+      : "Only on this device";
     let sync =
-      draft.photoState === "none"
-        ? "On all your devices"
-        : "Photo on one device only";
+      draft.photoState === "elsewhere"
+        ? "Photo still on another device"
+        : "On all your devices";
     if (draft.endedAs) sync = "";
     else if (draft.sync === "saving") sync = "Saving…";
-    else if (draft.syncError) sync = `Only on this device. ${draft.syncError}`;
+    else if (draft.syncError) sync = `${onlyHere}. ${draft.syncError}`;
     else if (isWaiting) {
       sync = keepsUnsyncedWork
         ? connection === "needed"
-          ? "Only on this device until you connect it"
-          : "Only on this device for now"
+          ? `${onlyHere} until you connect it`
+          : `${onlyHere} for now`
         : "Not saved yet. Keep this page open";
     }
 

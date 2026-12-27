@@ -10,7 +10,11 @@ import {
   type SealedVersion,
 } from "@/lib/drafts/draft-sync";
 import { DraftTransportError } from "@/lib/drafts/draft-transport";
-import type { DraftVault, OpenedVersion } from "@/lib/drafts/draft-vault";
+import type {
+  DraftVault,
+  OpenedListing,
+  OpenedVersion,
+} from "@/lib/drafts/draft-vault";
 import type { PhotoDraft } from "@/lib/evidence/normalize-evidence-photo";
 
 /**
@@ -21,6 +25,8 @@ import type { PhotoDraft } from "@/lib/evidence/normalize-evidence-photo";
 export function createDraftServer({ latencyMs = 20 } = {}) {
   type Row = OpenedVersion | { id: string; revision: number; as: DraftEnding };
   const rows = new Map<string, Row>();
+  const photos = new Map<string, PhotoDraft>();
+  const limits = { photos: 100 };
 
   function state(id: string): DraftMoved<OpenedVersion> {
     const row = rows.get(id);
@@ -40,6 +46,7 @@ export function createDraftServer({ latencyMs = 20 } = {}) {
   }
 
   const saves = vi.fn();
+  const savedPhotos = vi.fn();
 
   function connect() {
     const network = { online: true, loseReplies: false };
@@ -71,15 +78,32 @@ export function createDraftServer({ latencyMs = 20 } = {}) {
       },
       loadCode: async () => undefined,
       list: () =>
-        reach(() => {
-          const open = [...rows.values()].filter((row) => !("as" in row));
+        reach((): OpenedListing => {
+          const open = [...rows.values()].filter(
+            (row): row is OpenedVersion => !("as" in row)
+          );
           const canOpen = access.connection === "connected";
           return {
             drafts: canOpen ? open : [],
             ended: [...rows.values()].filter((row) => "as" in row),
+            photoIds: [...photos.keys()],
             locked: canOpen ? 0 : open.length,
           };
-        }) as ReturnType<DraftVault["list"]>,
+        }),
+      savePhoto: ({ draftId, photoId }, photo) =>
+        reach(() => {
+          savedPhotos(photoId);
+          const row = rows.get(draftId);
+          if (!row || "as" in row || row.content.photoId !== photoId) {
+            return { status: "not_wanted" as const };
+          }
+          if (photos.size >= limits.photos) {
+            return { status: "rejected" as const, error: "Too many photos." };
+          }
+          photos.set(photoId, photo);
+          return { status: "saved" as const };
+        }),
+      loadPhoto: ({ photoId }) => reach(() => photos.get(photoId) ?? null),
       open: async (version) => version as unknown as OpenedVersion,
       connect: async (typed) => {
         if (typed !== held.code) return "wrong";
@@ -133,7 +157,7 @@ export function createDraftServer({ latencyMs = 20 } = {}) {
     return { vault, openVault: () => vault, access, network, approve };
   }
 
-  return { rows, state, saves, connect };
+  return { rows, photos, limits, state, saves, savedPhotos, connect };
 }
 
 /** One browser's storage, which outlives the page that uses it. */

@@ -1,9 +1,9 @@
 import {
-  CurrentWorkspaceError,
-  getCurrentWorkspace,
-} from "@/lib/auth/get-current-workspace";
+  handleDraftRequest,
+  InvalidDraftRequestError,
+  readDraftBody,
+} from "@/lib/drafts/draft-request";
 import {
-  DRAFT_WORKSPACE_HEADER,
   isDraftIdentifier,
   isDraftRevision,
   type DiscardDraftRequest,
@@ -17,63 +17,14 @@ import {
   saveDraftForWorkspace,
 } from "@/lib/drafts/evidence-drafts";
 import { isSealedDraft } from "@/lib/drafts/sealed-form";
-import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
-import {
-  isSameOriginRequest,
-  PRIVATE_RESPONSE_HEADERS,
-} from "@/lib/security/same-origin-request";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 import { isObject } from "@/lib/validation/is-object";
 
-type DraftOperation =
-  | "draft.list"
-  | "draft.save"
-  | "draft.discard"
-  | "draft.key";
-
-class InvalidDraftRequestError extends Error {}
-
-function respond(status: number, body: unknown = null): Response {
-  return Response.json(body, { status, headers: PRIVATE_RESPONSE_HEADERS });
-}
-
-/**
- * Draft sync uses a route because Server Actions from one page run in turn, so
- * a slow autosave would hold up the teacher's approval.
- */
-async function handle(
-  request: Request,
-  operation: DraftOperation,
-  run: (workspaceId: string) => Promise<unknown>
-): Promise<Response> {
-  if (!isSameOriginRequest(request)) return respond(403);
-
-  try {
-    const { workspaceId } = await getCurrentWorkspace();
-    // A page left open after another teacher signs in must not mix their work.
-    // The header only stops the request. It never selects a workspace.
-    if (request.headers.get(DRAFT_WORKSPACE_HEADER) !== workspaceId) {
-      return respond(409);
-    }
-    return respond(200, await run(workspaceId));
-  } catch (error) {
-    if (error instanceof CurrentWorkspaceError) return respond(403);
-    if (error instanceof InvalidDraftRequestError) return respond(400);
-    captureOperationalError(operation, error);
-    return respond(500);
-  }
-}
-
-async function readBody(request: Request): Promise<Record<string, unknown>> {
-  const declaredLength = Number(request.headers.get("content-length") ?? 0);
-  if (declaredLength > INPUT_LIMITS.draftRequestJson) {
-    throw new InvalidDraftRequestError();
-  }
-
-  const text = await request.text();
+async function readJson(request: Request): Promise<Record<string, unknown>> {
+  const bytes = await readDraftBody(request, INPUT_LIMITS.draftRequestJson);
   let body: unknown;
   try {
-    body = text.length <= INPUT_LIMITS.draftRequestJson && JSON.parse(text);
+    body = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     body = null;
   }
@@ -93,17 +44,25 @@ function readDraftReference({
 
 /** Anything that is not sealed is refused before it goes any further. */
 function readSaveRequest(body: Record<string, unknown>): SealedSaveRequest {
-  const { writeId, keyId, ageMs, content } = body;
+  const { writeId, keyId, photoId, ageMs, content } = body;
   if (
     !isSealedDraft(content) ||
     !isDraftIdentifier(writeId) ||
     !isDraftIdentifier(keyId) ||
+    (photoId !== null && !isDraftIdentifier(photoId)) ||
     typeof ageMs !== "number" ||
     !Number.isFinite(ageMs)
   ) {
     throw new InvalidDraftRequestError();
   }
-  return { ...readDraftReference(body), writeId, keyId, ageMs, content };
+  return {
+    ...readDraftReference(body),
+    writeId,
+    keyId,
+    photoId,
+    ageMs,
+    content,
+  };
 }
 
 function readKeyRequest({
@@ -117,32 +76,32 @@ function readKeyRequest({
 }
 
 export async function GET(request: Request): Promise<Response> {
-  return handle(request, "draft.list", (workspaceId) =>
+  return handleDraftRequest(request, "draft.list", (workspaceId) =>
     listDraftsForWorkspace(workspaceId)
   );
 }
 
 /** Sets which draft code this teacher's devices use, by its one-way label. */
 export async function POST(request: Request): Promise<Response> {
-  return handle(request, "draft.key", async (workspaceId) =>
+  return handleDraftRequest(request, "draft.key", async (workspaceId) =>
     replaceDraftKeyForWorkspace(
       workspaceId,
-      readKeyRequest(await readBody(request))
+      readKeyRequest(await readJson(request))
     )
   );
 }
 
 export async function PUT(request: Request): Promise<Response> {
-  return handle(request, "draft.save", async (workspaceId) =>
-    saveDraftForWorkspace(workspaceId, readSaveRequest(await readBody(request)))
+  return handleDraftRequest(request, "draft.save", async (workspaceId) =>
+    saveDraftForWorkspace(workspaceId, readSaveRequest(await readJson(request)))
   );
 }
 
 export async function DELETE(request: Request): Promise<Response> {
-  return handle(request, "draft.discard", async (workspaceId) =>
+  return handleDraftRequest(request, "draft.discard", async (workspaceId) =>
     discardDraftForWorkspace(
       workspaceId,
-      readDraftReference(await readBody(request))
+      readDraftReference(await readJson(request))
     )
   );
 }

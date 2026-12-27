@@ -154,12 +154,12 @@ export function EvidenceCaptureCard({
           />
           <div className="min-w-0 space-y-2">
             <p className="text-[13px] leading-relaxed text-fg-2">
-              This photo stays on this device until you approve and save it.
+              This photo is encrypted on your device before it syncs.
             </p>
             {draft.photoAtRisk ? (
               <p role="alert" className="text-[13px] text-danger">
-                This browser could not store the photo. Approve it before you
-                close or reload this page.
+                This browser could not store the photo. Keep this page open
+                until the draft is on all your devices.
               </p>
             ) : null}
             {photoMessages}
@@ -205,11 +205,11 @@ export function EvidenceCaptureCard({
         {photoInput}
         <div className="space-y-1 text-sm leading-relaxed">
           <p className="font-semibold text-fg">
-            This draft’s photo is not on this device.
+            This draft’s photo has not arrived yet.
           </p>
           <p className="text-fg-2">
-            Photos stay on the device that added them. Approve the draft there,
-            or choose the photo again here.
+            Open ClassTrace on the device that added it and the photo will sync
+            here. You can also choose the photo again.
             {hasNote
               ? " Continuing without it removes the photo from this draft everywhere."
               : ""}

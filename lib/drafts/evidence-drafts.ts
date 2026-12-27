@@ -4,13 +4,19 @@ import {
   DRAFT_LIFETIME_MS,
   type DiscardDraftRequest,
   type DraftMoved,
+  type DraftPhotoReference,
   type ReplaceDraftKeyRequest,
+  type SavePhotoResult,
   type SealedListing,
   type SealedSaveRequest,
   type SealedSaveResult,
   type SealedVersion,
 } from "@/lib/drafts/draft-sync";
-import type { SealedDraft } from "@/lib/drafts/sealed-form";
+import {
+  isSealedPhoto,
+  type SealedDraft,
+  type SealedPhoto,
+} from "@/lib/drafts/sealed-form";
 import { prisma } from "@/lib/db/prisma";
 import { isPrismaErrorCode } from "@/lib/db/prisma-error";
 import { withSerializableTransactionRetry } from "@/lib/db/serializable-transaction";
@@ -40,7 +46,7 @@ const ERASED = {
   sealedPhoto: null,
 };
 
-/** The photo is left out, so listing drafts never loads one. */
+/** The sealed photo is left out, so listing drafts never loads one. */
 const VERSION = {
   id: true,
   revision: true,
@@ -107,16 +113,25 @@ export async function listDraftsForWorkspace(
   now = new Date()
 ): Promise<SealedListing> {
   await deleteExpiredDrafts(now);
-  const [keyId, rows] = await Promise.all([
+  const [keyId, rows, photos] = await Promise.all([
     currentKeyId(workspaceId),
     prisma.evidenceDraft.findMany({
       where: { workspaceId, expiresAt: { gt: now } },
       orderBy: { capturedAt: "desc" },
       select: VERSION,
     }),
+    prisma.evidenceDraft.findMany({
+      where: { workspaceId, expiresAt: { gt: now }, sealedPhoto: { not: null } },
+      select: { photoId: true },
+    }),
   ]);
 
-  const listing: SealedListing = { keyId, drafts: [], ended: [] };
+  const listing: SealedListing = {
+    keyId,
+    drafts: [],
+    ended: [],
+    photoIds: photos.flatMap(({ photoId }) => photoId ?? []),
+  };
   for (const row of rows) {
     if (row.endedAs) listing.ended.push({ id: row.id, as: ENDED_AS[row.endedAs] });
     else listing.drafts.push(toVersion(row));
@@ -160,7 +175,7 @@ export async function replaceDraftKeyForWorkspace(
 
 async function createDraft(
   key: DraftKey,
-  { writeId, ageMs, keyId, content }: SealedSaveRequest,
+  { writeId, ageMs, keyId, photoId, content }: SealedSaveRequest,
   now: Date
 ): Promise<SealedSaveResult | null> {
   if (ageMs >= DRAFT_LIFETIME_MS) return { status: "ended", as: "expired" };
@@ -184,7 +199,15 @@ async function createDraft(
 
   const { count } = await prisma.evidenceDraft.createMany({
     data: [
-      { ...key, keyId, sealedDraft: content, writeId, capturedAt, expiresAt },
+      {
+        ...key,
+        keyId,
+        sealedDraft: content,
+        photoId,
+        writeId,
+        capturedAt,
+        expiresAt,
+      },
     ],
     skipDuplicates: true,
   });
@@ -195,14 +218,30 @@ async function createDraft(
 
 async function updateDraft(
   key: DraftKey,
-  { revision, writeId, keyId, content }: SealedSaveRequest,
+  { revision, writeId, keyId, photoId, content }: SealedSaveRequest,
   now: Date
 ): Promise<SealedSaveResult | null> {
-  const [saved] = await prisma.evidenceDraft.updateManyAndReturn({
-    where: { ...key, revision, endedAs: null, expiresAt: { gt: now } },
-    data: { keyId, sealedDraft: content, writeId, revision: { increment: 1 } },
-    select: { revision: true, expiresAt: true },
-  });
+  const update = async (
+    where: Prisma.EvidenceDraftWhereInput,
+    data: Prisma.EvidenceDraftUncheckedUpdateManyInput
+  ) => {
+    const [saved] = await prisma.evidenceDraft.updateManyAndReturn({
+      where: { ...key, revision, endedAs: null, expiresAt: { gt: now }, ...where },
+      data: {
+        keyId,
+        sealedDraft: content,
+        writeId,
+        revision: { increment: 1 },
+        ...data,
+      },
+      select: { revision: true, expiresAt: true },
+    });
+    return saved;
+  };
+  // Most edits keep the photo. Any other photo is erased with the change.
+  const saved =
+    (await update({ photoId }, {})) ??
+    (await update({}, { photoId, sealedPhoto: null }));
   return saved
     ? {
         status: "saved",
@@ -227,6 +266,49 @@ export async function saveDraftForWorkspace(
     if (!isPrismaErrorCode(error, "P2003")) throw error;
     return { status: "other_key", keyId: await currentKeyId(workspaceId) };
   }
+}
+
+/** Keeps the photo an open draft already names. The bytes stay sealed. */
+export async function saveDraftPhotoForWorkspace(
+  workspaceId: string,
+  { draftId, photoId }: DraftPhotoReference,
+  photo: SealedPhoto,
+  now = new Date()
+): Promise<SavePhotoResult> {
+  const open = { workspaceId, endedAs: null, expiresAt: { gt: now } };
+  const photoCount = await prisma.evidenceDraft.count({
+    where: { ...open, id: { not: draftId }, sealedPhoto: { not: null } },
+  });
+  if (photoCount >= INPUT_LIMITS.draftPhotosPerWorkspace) {
+    return {
+      status: "rejected",
+      error: `You have ${INPUT_LIMITS.draftPhotosPerWorkspace} draft photos waiting. Approve or delete some to sync this one.`,
+    };
+  }
+  const { count } = await prisma.evidenceDraft.updateMany({
+    where: { ...open, id: draftId, photoId },
+    data: { sealedPhoto: photo },
+  });
+  return { status: count === 1 ? "saved" : "not_wanted" };
+}
+
+export async function readDraftPhotoForWorkspace(
+  workspaceId: string,
+  { draftId, photoId }: DraftPhotoReference,
+  now = new Date()
+): Promise<SealedPhoto | null> {
+  const draft = await prisma.evidenceDraft.findFirst({
+    where: {
+      workspaceId,
+      id: draftId,
+      photoId,
+      endedAs: null,
+      expiresAt: { gt: now },
+    },
+    select: { sealedPhoto: true },
+  });
+  const photo = draft?.sealedPhoto;
+  return photo && isSealedPhoto(photo) ? photo : null;
 }
 
 /**
