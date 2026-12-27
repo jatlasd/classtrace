@@ -235,6 +235,7 @@ Files: `components/drafts/connect-browser.tsx`,
   password field, so a password manager does not store it.
 - “No device has the code” is a quiet second action. Its confirmation states
   that waiting drafts will be deleted and saved evidence is not affected.
+- After creating a code, Capture offers a dismissible reminder to keep a private copy or connect another browser. Sign-out always warns about loss across tabs.
 - Settings shows the code only on request, in a Well, with Hide draft code
   beside it. There is no copy button.
 

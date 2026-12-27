@@ -271,6 +271,11 @@ it("tells the server nothing about a draft until the teacher approves it", async
   fireEvent.click(captureButton);
   await waitFor(() => expect(draft()).toBeTruthy());
   await waitForSync("saved");
+  const reminder = desk.getByRole("complementary", { name: "Protect your drafts" });
+  expect(reminder.textContent).not.toContain(phone().code);
+  expect(within(reminder).getByRole("link").getAttribute("href")).toBe("/app/settings");
+  fireEvent.click(within(reminder).getByRole("button", { name: "Dismiss" }));
+  expect(reminder.isConnected).toBe(false);
   const [row] = server.rows.values();
   expect(row.photo?.byteLength).toBeGreaterThan(0);
 

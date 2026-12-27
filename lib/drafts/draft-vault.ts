@@ -60,6 +60,7 @@ export type VaultSaveResult =
 export type DraftVault = {
   readonly connection: DraftConnection;
   readonly held: HeldDraftCode | null;
+  readonly createdCode?: boolean;
   /** Finds the code this browser kept, so saving need not wait for a list. */
   loadCode(): Promise<void>;
   list(): Promise<OpenedListing>;
@@ -94,6 +95,7 @@ export class SealingDraftVault implements DraftVault {
   readonly #transport: DraftTransport;
   readonly #device: DeviceDraftStore;
   #held: HeldDraftCode | null = null;
+  createdCode = false;
   /** The key ID on the account. Undefined until the server has said. */
   #expected: string | null | undefined;
   #preparing: Promise<HeldDraftCode | null | "no_room"> | null = null;
@@ -210,6 +212,7 @@ export class SealingDraftVault implements DraftVault {
     const held = { code, key };
     // If this browser cannot keep it, it still works until the page closes.
     await this.#device.saveCode(held, { replace: true });
+    this.createdCode = false;
     this.#held = held;
     return "connected";
   }
@@ -223,7 +226,8 @@ export class SealingDraftVault implements DraftVault {
     });
     this.#held = held;
     this.#expected = keyId;
-    return true;
+    this.createdCode = held.key.id === keyId;
+    return this.createdCode;
   }
 
   /** Another tab may have connected this browser since, so look again. */
@@ -260,7 +264,8 @@ export class SealingDraftVault implements DraftVault {
     });
     this.#held = held;
     this.#expected = keyId;
-    return this.connection === "connected" ? held : null;
+    this.createdCode = this.connection === "connected";
+    return this.createdCode ? held : null;
   }
 
   /** A code that is not kept would lock its drafts once this page closes. */

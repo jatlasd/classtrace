@@ -54,6 +54,7 @@ export type DraftsSnapshot = {
   status: "loading" | "ready" | "unavailable";
   drafts: OpenDraft[];
   closed?: boolean;
+  showCodeReminder?: boolean;
   /** Whether this browser has the code that opens the teacher's drafts. */
   connection: DraftConnection;
   /** Drafts on the account that this browser cannot open. */
@@ -184,6 +185,7 @@ export class DraftStore {
     this.#snapshot ??= {
       status: this.#status,
       closed: this.#isClosed,
+      showCodeReminder: this.#connection === "connected" && this.#vault.createdCode,
       connection: this.#connection,
       lockedDrafts: this.#lockedDrafts,
       keepsUnsyncedWork: this.#keepsUnsyncedWork,

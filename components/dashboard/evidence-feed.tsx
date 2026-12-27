@@ -116,7 +116,8 @@ export function EvidenceFeed({
   const [changingStudentIds, setChangingStudentIds] = useState<Set<string>>(
     () => new Set()
   );
-  const { status, closed, connection, lockedDrafts, drafts, keepsUnsyncedWork } =
+  const [dismissedReminder, setDismissedReminder] = useState(false);
+  const { status, closed, showCodeReminder, connection, lockedDrafts, drafts, keepsUnsyncedWork } =
     usePageDrafts(workspaceId);
   const isInteractive = useIsInteractive();
   const earliestDate = localDateKey(new Date(workspaceCreatedAt).getTime());
@@ -509,6 +510,24 @@ export function EvidenceFeed({
           disabled={!isInteractive || closed}
           onCapture={handleCapture}
         />
+
+        {showCodeReminder && !dismissedReminder && drafts.length > 0 ? (
+          <aside aria-label="Protect your drafts" className="mt-4 rounded-lg bg-live-soft p-4 text-sm">
+            <p role="status">
+              Before you sign out or clear this browser, connect another device
+              or keep your draft code somewhere private. Without it, even
+              ClassTrace can’t reopen your drafts.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button asChild variant="outline" size="sm">
+                <Link href={routes.settings}>Find my code in Settings</Link>
+              </Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setDismissedReminder(true)}>
+                Dismiss
+              </Button>
+            </div>
+          </aside>
+        ) : null}
 
         {connection === "needed" ? (
           <div className="mt-6">

@@ -25,7 +25,9 @@ export function DraftCodeSettings({ workspaceId }: { workspaceId: string }) {
     <>
       <p className="my-3 text-sm leading-relaxed text-fg-2">
         Drafts are encrypted on your device before they sync. To review them on
-        another device, sign in there and enter this code once.
+        another device, sign in there and enter this code once. Signing out
+        or clearing browser data removes the code here. Keep a private copy
+        if this is your only connected browser.
       </p>
       {connection === "connected" ? (
         <>
