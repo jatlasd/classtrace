@@ -571,6 +571,40 @@ describe("EvidenceFeed capture review", () => {
     await other.close();
   });
 
+  it("keeps the teacher's own version open when two devices change a draft", async () => {
+    renderFeed();
+    await syncDrafts();
+    await capture("@Mary used a reading strategy independently.");
+    const dialog = await openQueueFromToast();
+    await syncDrafts();
+
+    const other = new DraftStore(
+      server.connect().transport,
+      createBrowserStorage().openPage
+    );
+    await other.refresh();
+    const [{ id }] = other.getSnapshot().drafts;
+    other.change(id, { evidenceNote: "Wording from the laptop." });
+    await other.flush(1_000);
+    editNote(dialog, "Wording from this phone.");
+    await syncDrafts();
+
+    expect(queueRows(dialog)).toHaveLength(2);
+    expect(
+      within(dialog).getByRole("button", { name: "Approve and save" })
+    ).toBeTruthy();
+    const active = queueRows(dialog).find(
+      (row) => row.getAttribute("aria-expanded") === "true"
+    );
+    expect(active?.textContent).toContain("Wording from this phone.");
+    expect(
+      within(dialog).getByText(
+        "A draft changed on two devices. Both versions were kept."
+      )
+    ).toBeTruthy();
+    await other.close();
+  });
+
   it("loads the roster again, once, for a student added on another device", async () => {
     page.store?.capture({
       rawNote: "@Owen explained the diagram",

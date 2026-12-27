@@ -17,12 +17,6 @@ import {
   DraftTransportError,
   type DraftTransport,
 } from "@/lib/drafts/draft-transport";
-import {
-  acceptTheirs,
-  mergeDrafts,
-  sameField,
-  type DraftField,
-} from "@/lib/drafts/merge-draft";
 import type { DraftPhotoState } from "@/lib/evidence/capture-validation";
 import type { PhotoDraft } from "@/lib/evidence/normalize-evidence-photo";
 
@@ -41,7 +35,6 @@ export type OpenDraft = {
   sync: DraftSync;
   /** Why the server will not take this draft, until something changes. */
   syncError: string;
-  conflict: { theirs: DraftContent; fields: DraftField[] } | null;
   /** Ended on another device while this one had different work. */
   endedAs: DraftEnding | null;
   /** Counts the times another device's work has changed this draft here. */
@@ -62,6 +55,8 @@ export type DraftEvent =
   /** Ended on another device, but this one still has different work. */
   | { type: "left_behind"; id: string; reason: DraftEnding }
   | { type: "updated"; id: string }
+  /** Changed on two devices at once. The work here became its own draft. */
+  | { type: "split"; id: string; copyId: string }
   | { type: "restored"; id: string }
   | { type: "other_account" };
 
@@ -77,7 +72,6 @@ type Entry = {
   /** Saves sent without an answer. The server may still have taken any of them. */
   writeIds: string[];
   lastWrite: { id: string; content: DraftContent } | null;
-  conflicts: DraftField[];
   endedAs: DraftEnding | null;
   discarding: boolean;
   approving: boolean;
@@ -221,20 +215,6 @@ export class DraftStore {
     this.change(id, { photoId: null });
   }
 
-  /** Settles every disagreement on a draft in favor of one device. */
-  settleConflict(id: string, keep: "mine" | "theirs"): void {
-    const entry = this.#entries.get(id);
-    if (!entry || entry.conflicts.length === 0) return;
-    if (keep === "theirs") {
-      this.#setContent(
-        entry,
-        acceptTheirs(entry.content, entry.base.content, entry.conflicts)
-      );
-    }
-    entry.conflicts = [];
-    this.#changed(entry, 0);
-  }
-
   discard(id: string): void {
     const entry = this.#entries.get(id);
     if (!entry || entry.approving) return;
@@ -244,7 +224,6 @@ export class DraftStore {
       return;
     }
     entry.discarding = true;
-    entry.conflicts = [];
     this.#emit({ type: "removed", id, reason: "discarded", here: true });
     this.#changed(entry, 0);
   }
@@ -253,17 +232,7 @@ export class DraftStore {
   keepAsNew(id: string): string | null {
     const entry = this.#entries.get(id);
     if (!entry?.endedAs) return null;
-    const { capturedAt, photo } = entry;
-    const content = { ...entry.content, photoId: null };
-    const copy = this.#add({
-      id: crypto.randomUUID(),
-      capturedAt,
-      // The capture is as old as it was, so the copy lasts no longer.
-      expiresAt: capturedAt + DRAFT_LIFETIME_MS,
-      content,
-      base: { revision: 0, writeId: "", content },
-    });
-    if (photo.draft) this.#attach(copy, photo.draft);
+    const copy = this.#copy(entry, { ...entry.content, versionOf: null });
     this.#finish(entry, "discarded", true);
     this.#changed(copy, 0);
     return copy.id;
@@ -290,7 +259,6 @@ export class DraftStore {
       for (let attempt = 0; attempt < APPROVAL_ATTEMPTS; attempt += 1) {
         if (
           this.#entries.get(id) !== entry ||
-          entry.conflicts.length > 0 ||
           entry.endedAs ||
           !sameDraftContent(entry.content, reviewed)
         ) {
@@ -447,24 +415,27 @@ export class DraftStore {
     if (theirs.revision <= entry.base.revision) return;
 
     const isOwnSave = entry.writeIds.includes(theirs.writeId);
-    const before = entry.content;
-    if (!isOwnSave) {
-      const merged = mergeDrafts(entry.base.content, before, theirs.content);
-      entry.conflicts = [
-        ...new Set([...entry.conflicts, ...merged.conflicts]),
-      ].filter((field) => !sameField(merged.content, theirs.content, field));
-      this.#setContent(entry, merged.content);
-      if (!sameDraftContent(before, entry.content) || entry.conflicts.length > 0) {
-        entry.remoteChanges += 1;
-        if (!entry.discarding) this.#emit({ type: "updated", id: entry.id });
-      }
-      if (entry.discarding) {
-        // Someone kept working on it elsewhere, so that work wins.
-        entry.discarding = false;
-        this.#emit({ type: "restored", id: entry.id });
-      }
+    const mine = entry.content;
+    if (isOwnSave || sameDraftContent(mine, theirs.content)) {
+      this.#confirm(entry, theirs, theirs.expiresAt);
+      return;
     }
+
+    let copy: Entry | null = null;
+    if (entry.discarding) {
+      // Someone kept working on it elsewhere, so that work wins.
+      entry.discarding = false;
+      this.#emit({ type: "restored", id: entry.id });
+    } else if (sameDraftContent(mine, entry.base.content)) {
+      this.#emit({ type: "updated", id: entry.id });
+    } else {
+      copy = this.#copy(entry, { ...mine, versionOf: entry.id });
+      this.#emit({ type: "split", id: entry.id, copyId: copy.id });
+    }
+    entry.remoteChanges += 1;
+    this.#setContent(entry, theirs.content);
     this.#confirm(entry, theirs, theirs.expiresAt);
+    if (copy) this.#changed(copy, 0);
   }
 
   #receiveEnding(entry: Entry, as: DraftEnding): void {
@@ -482,7 +453,6 @@ export class DraftStore {
 
   #setEnded(entry: Entry, as: DraftEnding): void {
     entry.endedAs = as;
-    entry.conflicts = [];
     this.#touch(entry);
     this.#emit({ type: "left_behind", id: entry.id, reason: as });
   }
@@ -506,7 +476,6 @@ export class DraftStore {
       !entry.approving &&
       !entry.endedAs &&
       !entry.syncError &&
-      entry.conflicts.length === 0 &&
       isUnsynced(entry)
     );
   }
@@ -647,7 +616,6 @@ export class DraftStore {
       base: draft.base,
       writeIds: [],
       lastWrite: null,
-      conflicts: [],
       endedAs: null,
       discarding: false,
       approving: false,
@@ -667,20 +635,34 @@ export class DraftStore {
     return entry;
   }
 
+  /** Starts another draft of the same capture. It lasts no longer than the first. */
+  #copy({ capturedAt, photo }: Entry, version: DraftContent): Entry {
+    const content = { ...version, photoId: null };
+    const copy = this.#add({
+      id: crypto.randomUUID(),
+      capturedAt,
+      expiresAt: capturedAt + DRAFT_LIFETIME_MS,
+      content,
+      base: { revision: 0, writeId: "", content },
+    });
+    if (photo.draft && photo.id === version.photoId) {
+      this.#attach(copy, photo.draft);
+    }
+    return copy;
+  }
+
   /** Continues work that another page on this device left unsynced. */
   #resume(work: UnsyncedDraft): void {
     if (work.expiresAt <= Date.now()) return;
     const open = this.#entries.get(work.id);
     if (open && isUnsynced(open)) {
-      // Two pages changed the same draft. The one still open settles it.
-      const { content } = mergeDrafts(
-        work.base.content,
-        open.content,
-        work.content
-      );
+      // Two pages changed the same draft, so the work of both is kept.
       open.writeIds.push(...work.writeIds);
-      this.#setContent(open, content);
       this.#store(open);
+      if (work.discarding || sameDraftContent(work.content, open.content)) return;
+      const copy = this.#copy(open, { ...work.content, versionOf: open.id });
+      this.#emit({ type: "split", id: open.id, copyId: copy.id });
+      this.#changed(copy, 0);
       return;
     }
 
@@ -688,7 +670,6 @@ export class DraftStore {
     const { base, expiresAt } = entry;
     entry.base = work.base;
     entry.writeIds = [...work.writeIds];
-    entry.conflicts = [...work.conflicts];
     entry.discarding = work.discarding;
     entry.content = work.content;
     this.#receive(entry, { ...base, expiresAt });
@@ -777,7 +758,6 @@ export class DraftStore {
         content,
         base,
         writeIds: [...entry.writeIds],
-        conflicts: [...entry.conflicts],
         discarding: entry.discarding,
       })
       .then((isKept) => {
@@ -825,8 +805,7 @@ export class DraftStore {
 
   #describe(entry: Entry): OpenDraft {
     const isPending = isUnsynced(entry);
-    const cannotSend =
-      Boolean(entry.syncError) || entry.conflicts.length > 0 || entry.unanswered;
+    const cannotSend = Boolean(entry.syncError) || entry.unanswered;
     return {
       id: entry.id,
       capturedAt: entry.capturedAt,
@@ -837,10 +816,6 @@ export class DraftStore {
       photoAtRisk: entry.photo.atRisk,
       sync: !isPending ? "saved" : cannotSend ? "waiting" : "saving",
       syncError: entry.syncError,
-      conflict:
-        entry.conflicts.length > 0
-          ? { theirs: entry.base.content, fields: entry.conflicts }
-          : null,
       endedAs: entry.endedAs,
       remoteChanges: entry.remoteChanges,
     };
@@ -867,7 +842,6 @@ function isUnsynced(entry: Entry): boolean {
   return (
     entry.base.revision === 0 ||
     entry.discarding ||
-    entry.conflicts.length > 0 ||
     !sameDraftContent(entry.content, entry.base.content)
   );
 }

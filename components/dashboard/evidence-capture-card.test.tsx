@@ -56,7 +56,6 @@ function CardHarness({
     photoAtRisk: false,
     sync: "saved",
     syncError: "",
-    conflict: null,
     endedAs: null,
     remoteChanges: 0,
     ...changes,
@@ -81,7 +80,7 @@ function CardHarness({
       onCreateStudent={vi.fn()}
       onPhotoAttach={vi.fn()}
       onPhotoRemove={vi.fn()}
-      onSettleConflict={vi.fn()}
+      isOneOfTwoVersions={false}
       onKeepAsNew={vi.fn()}
       onDelete={vi.fn()}
       {...props}
@@ -230,39 +229,15 @@ describe("EvidenceCaptureCard", () => {
     expect(onPhotoAttach).toHaveBeenCalledExactlyOnceWith(replacement);
   });
 
-  it("shows both versions and withholds approval while devices disagree", () => {
-    const onSettleConflict = vi.fn();
-    render(
-      <CardHarness
-        draft={{
-          content: { ...content, evidenceNote: "Mine." },
-          conflict: {
-            theirs: {
-              ...content,
-              evidenceNote: "Theirs.",
-              rosterStudentId: "student_jeff",
-            },
-            fields: ["evidenceNote", "rosterStudentId"],
-          },
-        }}
-        onSettleConflict={onSettleConflict}
-      />
-    );
-
-    const decision = screen.getByRole("region", { name: "Changed on two devices" });
-    expect(document.activeElement).toBe(decision);
+  it("says when a draft is one of two versions, and still allows approval", () => {
+    const { rerender } = render(<CardHarness isOneOfTwoVersions />);
+    expect(screen.getByText(/both versions were kept/)).toBeTruthy();
     expect(
-      within(decision).getAllByRole("definition").map((value) => value.textContent)
-    ).toEqual(["Mine.", "Mary", "Theirs.", "Jeff"]);
-    expect(screen.queryByRole("button", { name: "Approve and save" })).toBeNull();
+      screen.getByRole("button", { name: "Approve and save" })
+    ).toHaveProperty("disabled", false);
 
-    fireEvent.click(
-      within(decision).getByRole("button", { name: "Keep this device’s version" })
-    );
-    fireEvent.click(
-      within(decision).getByRole("button", { name: "Use the other version" })
-    );
-    expect(onSettleConflict.mock.calls).toEqual([["mine"], ["theirs"]]);
+    rerender(<CardHarness />);
+    expect(screen.queryByText(/both versions were kept/)).toBeNull();
   });
 
   it.each([

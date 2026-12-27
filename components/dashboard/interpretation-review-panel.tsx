@@ -46,6 +46,8 @@ type InterpretationReviewPanelProps = {
   actions?: React.ReactNode;
   /** A decision about the whole draft that pauses its review. */
   interruption?: React.ReactNode;
+  /** Something the teacher should know before approving. */
+  notice?: string;
   photo?: React.ReactNode;
   onChange: (changes: DraftReviewChanges) => void;
   onChangingStudentChange: (isChanging: boolean) => void;
@@ -115,6 +117,7 @@ export function InterpretationReviewPanel({
   photoChangePending = false,
   actions,
   interruption,
+  notice,
   photo,
   onChange,
   onChangingStudentChange,
@@ -337,6 +340,9 @@ export function InterpretationReviewPanel({
 
       <div hidden={Boolean(interruption)} className="flex flex-1 flex-col">
         <div className="space-y-5 px-4 pb-6 pt-3 sm:px-6">
+          {notice ? (
+            <p className="rounded-lg bg-live-soft p-3 text-sm text-fg">{notice}</p>
+          ) : null}
           {showResolver ? (
             <div
               ref={studentResolverRef}

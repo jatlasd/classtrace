@@ -7,7 +7,6 @@ import {
   type FilingSource,
   type FilingValues,
 } from "@/lib/drafts/draft-content";
-import type { DraftField } from "@/lib/drafts/merge-draft";
 import {
   buildValidatedEvidenceSummary,
   displayToInterpretationFields,
@@ -20,7 +19,6 @@ import {
   type DraftPhotoState,
   type InterpretationFields,
 } from "@/lib/evidence/capture-validation";
-import { formatEvidenceCalendarDate } from "@/lib/evidence/evidence-calendar-date";
 import type { ReviewedEvidenceInput } from "@/lib/evidence/save-validated-evidence";
 import { formatTagLabel } from "@/lib/format-tag";
 import { buildNoteDraft } from "@/lib/note-processing/build-note-draft";
@@ -270,58 +268,4 @@ export function toReviewedEvidence(
     tags: fields.tags,
     followUpNotes: fields.followUpNotes,
   };
-}
-
-const FIELD_LABELS: Record<DraftField, string> = {
-  rosterStudentId: "Student",
-  evidenceNote: "Evidence note",
-  evidenceDate: "Date",
-  photoId: "Photo",
-  evidenceType: "Evidence type",
-  topic: "Topic",
-  performance: "Performance",
-  behavior: "Behavior",
-  tags: "Tags",
-  followUpNotes: "Follow-up",
-};
-
-function describeField(
-  content: DraftContent,
-  field: DraftField,
-  roster: CaptureRosterStudent[]
-): string {
-  switch (field) {
-    case "rosterStudentId": {
-      const chosen = resolveDraftStudent(content, roster);
-      if (chosen.status === "resolved") return chosen.student.displayName;
-      return chosen.status === "unavailable"
-        ? "A student not on your active roster"
-        : "No student";
-    }
-    case "evidenceNote":
-      return content.evidenceNote.trim() || "No note";
-    case "evidenceDate":
-      return content.evidenceDate
-        ? formatEvidenceCalendarDate(content.evidenceDate, "UTC")
-        : "No date";
-    case "photoId":
-      return content.photoId ? "Photo attached" : "No photo";
-    default:
-      return filingValues(content)[field] || "None";
-  }
-}
-
-/** Both sides of each disagreement, for the teacher to choose between. */
-export function describeConflicts(
-  mine: DraftContent,
-  theirs: DraftContent,
-  fields: DraftField[],
-  roster: CaptureRosterStudent[]
-): { field: DraftField; label: string; mine: string; theirs: string }[] {
-  return fields.map((field) => ({
-    field,
-    label: FIELD_LABELS[field],
-    mine: describeField(mine, field, roster),
-    theirs: describeField(theirs, field, roster),
-  }));
 }

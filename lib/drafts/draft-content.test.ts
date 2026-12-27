@@ -60,6 +60,7 @@ describe("draft content", () => {
       ...content,
       photoId: "data:image/webp;base64,AAAA",
     }],
+    ["a malformed original", { ...content, versionOf: "a b" }],
     ["a malformed reading", { ...content, reading: { note: "Solved it." } }],
   ])("refuses %s", (_, value) => {
     expect(parseDraftContent(value)).toBeNull();

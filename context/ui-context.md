@@ -76,8 +76,8 @@ Keep the logo link named in both layouts.
   or moving to another device. Require a separate approval for every record.
 - Never change a value the teacher corrected, or refile an edited note, without
   the teacher choosing it.
-- Never allow approval while the student is being changed, or while two
-  devices' versions of the draft disagree.
+- Never allow approval while the student is being changed.
+- Never drop or combine work when two devices change a draft. Keep both.
 - Name the device state only when it matters: work that has not left this
   device, a photo that is on another one, or a change that arrived from one.
 - Teacher validation is the transition from provisional to saved.

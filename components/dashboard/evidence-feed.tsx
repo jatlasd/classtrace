@@ -151,6 +151,15 @@ export function EvidenceFeed({
     }
 
     const wasOpen = isDraftQueueOpen && activeDraftId === event.id;
+    if (event.type === "split") {
+      // The copy holds what the teacher was typing here, so review stays on it.
+      if (wasOpen) openDraft(event.copyId);
+      setToast({
+        kind: "notice",
+        message: "A draft changed on two devices. Both versions were kept.",
+      });
+      return;
+    }
     if (event.type === "updated") {
       if (wasOpen) {
         setToast({ kind: "notice", message: "Updated from another device." });
@@ -249,7 +258,7 @@ export function EvidenceFeed({
       draft.photoState === "none"
         ? "On all your devices"
         : "Photo on one device only";
-    if (draft.endedAs || draft.conflict) sync = "";
+    if (draft.endedAs) sync = "";
     else if (draft.sync === "saving") sync = "Saving…";
     else if (draft.syncError) sync = `Only on this device. ${draft.syncError}`;
     else if (isWaiting) {
@@ -268,13 +277,9 @@ export function EvidenceFeed({
       note: preview.note,
       filing: preview.filing,
       timestamp: formatCaptureTime(draft.capturedAt),
-      attention: draft.endedAs
-        ? "Ended elsewhere"
-        : draft.conflict
-          ? "Choose a version"
-          : preview.attention,
+      attention: draft.endedAs ? "Ended elsewhere" : preview.attention,
       hasPhoto: draft.photoState !== "none",
-      isWaiting: isWaiting && !draft.conflict,
+      isWaiting,
       sync,
       expiry: formatExpiry(draft.expiresAt),
       isExpiringSoon: isExpiringSoon(draft.expiresAt),
@@ -396,6 +401,10 @@ export function EvidenceFeed({
         rosterStudents={activeRosterStudents}
         classGroups={classGroups}
         isChangingStudent={changingStudentIds.has(id)}
+        isOneOfTwoVersions={
+          draft.content.versionOf !== null ||
+          drafts.some(({ content }) => content.versionOf === id)
+        }
         onChange={(changes) => store.change(id, changes)}
         onChangingStudentChange={(isChanging) =>
           setChangingStudent(id, isChanging)
@@ -405,7 +414,6 @@ export function EvidenceFeed({
         onCreateStudent={handleCreateStudent}
         onPhotoAttach={(photo) => store.attachPhoto(id, photo)}
         onPhotoRemove={() => store.removePhoto(id)}
-        onSettleConflict={(keep) => store.settleConflict(id, keep)}
         onKeepAsNew={() => {
           markDraftRemovalIntent(false);
           openDraft(store.keepAsNew(id));

@@ -192,11 +192,12 @@ Files: `components/dashboard/draft-review-queue.tsx`,
 - A change from another device updates the open review in place with a brief
   “Updated from another device.” notice. Approval then ignores presses for
   700ms, as it does after a save.
-- When two devices changed the same part, “Changed on two devices” shows both
-  versions of just those parts, each with its own Keep or Use button. A draft
-  approved, deleted or expired elsewhere while this device has different work
-  offers Keep as a new draft or Delete. Both replace the rest of the review and
-  its Approve button.
+- When two devices change a draft at once, both versions stay in the list. Each
+  carries a Live Soft line asking the teacher to delete the one they don’t
+  need, and review stays on the version being edited here. A draft approved,
+  deleted or expired elsewhere while this device has different work offers Keep
+  as a new draft or Delete, which replaces the rest of the review and its
+  Approve button.
 - An unmatched student shows “Who is @handle?” with up to three Did you mean
   matches. Someone else opens roster search and student creation. Nothing is
   matched until the teacher chooses.

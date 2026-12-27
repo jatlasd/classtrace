@@ -161,7 +161,6 @@ function draft(id: string, rawNote = "@Mary solved it"): UnsyncedDraft {
     content,
     base: { revision: 0, writeId: "", content },
     writeIds: ["write_1"],
-    conflicts: [],
     discarding: false,
   };
 }

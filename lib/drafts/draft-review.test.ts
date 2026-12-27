@@ -5,7 +5,6 @@ import {
 } from "@/lib/drafts/draft-content";
 import {
   correctFiling,
-  describeConflicts,
   describeDraft,
   offerReread,
   resolveDraftStudent,
@@ -193,36 +192,5 @@ describe("approval", () => {
   it("submits nothing without a student", () => {
     const draft = capture("Solved it");
     expect(toReviewedEvidence(draft, describeDraft(draft, context), 0)).toBeNull();
-  });
-});
-
-describe("describeConflicts", () => {
-  it("shows both sides in the teacher's words", () => {
-    const mine = capture(fractions, {
-      rosterStudentId: "student_jeff",
-      evidenceNote: " ",
-      photoId: "photo_1",
-      corrections: { topic: "" },
-    });
-    const theirs = capture(fractions, {
-      rosterStudentId: "student_gone",
-      evidenceNote: "Theirs.",
-      evidenceDate: "",
-    });
-
-    expect(
-      describeConflicts(
-        mine,
-        theirs,
-        ["rosterStudentId", "evidenceNote", "evidenceDate", "photoId", "topic"],
-        roster
-      ).map(({ label, mine, theirs }) => [label, mine, theirs])
-    ).toEqual([
-      ["Student", "Jeff", "A student not on your active roster"],
-      ["Evidence note", "No note", "Theirs."],
-      ["Date", "December 26, 2026", "No date"],
-      ["Photo", "Photo attached", "No photo"],
-      ["Topic", "None", "fractions"],
-    ]);
   });
 });

@@ -41,11 +41,13 @@ export type DraftContent = {
   evidenceDate: string;
   /** Names the attached photo. Its bytes stay on the device that added it. */
   photoId: string | null;
+  /** The draft this split from, when two devices changed it at the same time. */
+  versionOf: string | null;
 };
 
 /** The parts of a draft that review can change. */
 export type DraftReviewChanges = Partial<
-  Omit<DraftContent, "rawNote" | "capturedOn">
+  Omit<DraftContent, "rawNote" | "capturedOn" | "versionOf">
 >;
 
 /** One saved state of an open draft, as every device sees it. */
@@ -126,6 +128,7 @@ export function createDraftContent({
     corrections: {},
     evidenceDate: capturedOn,
     photoId,
+    versionOf: null,
   };
 }
 
@@ -177,7 +180,7 @@ function parseSource(value: unknown): FilingSource | null | undefined {
 export function parseDraftContent(value: unknown): DraftContent | null {
   if (!isObject(value)) return null;
 
-  const { capturedOn, rosterStudentId, evidenceDate, photoId } = value;
+  const { capturedOn, rosterStudentId, evidenceDate, photoId, versionOf } = value;
   const rawNote = storableText(value.rawNote, INPUT_LIMITS.draftNote);
   const evidenceNote = storableText(value.evidenceNote, INPUT_LIMITS.draftNote);
   const reading = parseSource(value.reading);
@@ -194,7 +197,8 @@ export function parseDraftContent(value: unknown): DraftContent | null {
     // A cleared date is unfinished work, not an invalid draft.
     (evidenceDate !== "" && !isDateKey(evidenceDate)) ||
     (rosterStudentId !== null && !isDraftIdentifier(rosterStudentId)) ||
-    (photoId !== null && !isDraftIdentifier(photoId))
+    (photoId !== null && !isDraftIdentifier(photoId)) ||
+    (versionOf !== null && !isDraftIdentifier(versionOf))
   ) {
     return null;
   }
@@ -208,5 +212,6 @@ export function parseDraftContent(value: unknown): DraftContent | null {
     corrections,
     evidenceDate,
     photoId,
+    versionOf,
   };
 }

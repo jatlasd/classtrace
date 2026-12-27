@@ -1,5 +1,4 @@
 import { parseDraftContent, type DraftContent } from "@/lib/drafts/draft-content";
-import type { DraftField } from "@/lib/drafts/merge-draft";
 import type {
   DraftPhotoType,
   PhotoDraft,
@@ -22,8 +21,6 @@ export type UnsyncedDraft = {
   base: DraftBase;
   /** Saves that were sent without an answer. */
   writeIds: string[];
-  /** Changed on two devices, and the teacher has not chosen yet. */
-  conflicts: DraftField[];
   discarding: boolean;
 };
 

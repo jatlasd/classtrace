@@ -238,11 +238,11 @@ silently; when the new wording reads differently, the teacher chooses whether
 to use that reading. A missing student match comes first and offers the closest
 roster handles.
 
-Work from another device appears in place and says so. ClassTrace combines
-changes to different parts of a draft. When two devices change the same part,
-or a draft ends on one device while another has different work, that decision
-replaces the review until the teacher makes it. Say when work is only on this
-device; for synced work, the line above the list is enough.
+Work from another device appears in place and says so. When two devices change
+a draft at once, both versions stay in the list and each says so. When a draft
+ends on one device while another has different work, that decision replaces the
+review until the teacher makes it. Say when work is only on this device; for
+synced work, the line above the list is enough.
 
 “Approve and save” commits one record and stays in one place at the bottom of
 the review. While something is unsettled, the same button names that step and

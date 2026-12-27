@@ -2,10 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import { ImagePlus, Trash2, X } from "lucide-react";
-import {
-  DraftConflictDecision,
-  EndedDraftDecision,
-} from "@/components/dashboard/draft-decisions";
+import { EndedDraftDecision } from "@/components/dashboard/draft-decisions";
 import { InterpretationReviewPanel } from "@/components/dashboard/interpretation-review-panel";
 import type {
   CreateStudentFromReviewInput,
@@ -16,10 +13,7 @@ import { LocalPhotoPreview } from "@/components/evidence/local-photo-preview";
 import { Button } from "@/components/ui/button";
 import { ConfirmationPanel } from "@/components/ui/confirmation-panel";
 import type { DraftReviewChanges } from "@/lib/drafts/draft-content";
-import {
-  describeConflicts,
-  type DraftDescription,
-} from "@/lib/drafts/draft-review";
+import type { DraftDescription } from "@/lib/drafts/draft-review";
 import type { OpenDraft } from "@/lib/drafts/draft-store";
 import {
   normalizeEvidencePhoto,
@@ -40,6 +34,8 @@ type EvidenceCaptureCardProps = {
   rosterStudents: CaptureRosterStudent[];
   classGroups: StudentResolutionClassOption[];
   isChangingStudent: boolean;
+  /** Two devices changed this draft at once, and this is one of the results. */
+  isOneOfTwoVersions: boolean;
   onChange: (changes: DraftReviewChanges) => void;
   onChangingStudentChange: (isChanging: boolean) => void;
   onApprove: (
@@ -54,7 +50,6 @@ type EvidenceCaptureCardProps = {
   ) => Promise<CreateStudentFromReviewResult>;
   onPhotoAttach: (photo: PhotoDraft) => void;
   onPhotoRemove: () => void;
-  onSettleConflict: (keep: "mine" | "theirs") => void;
   onKeepAsNew: () => void;
   onDelete: () => void;
 };
@@ -67,6 +62,7 @@ export function EvidenceCaptureCard({
   rosterStudents,
   classGroups,
   isChangingStudent,
+  isOneOfTwoVersions,
   onChange,
   onChangingStudentChange,
   onApprove,
@@ -74,11 +70,10 @@ export function EvidenceCaptureCard({
   onCreateStudent,
   onPhotoAttach,
   onPhotoRemove,
-  onSettleConflict,
   onKeepAsNew,
   onDelete,
 }: EvidenceCaptureCardProps) {
-  const { content, conflict, endedAs, photo, photoState } = draft;
+  const { content, endedAs, photo, photoState } = draft;
   const photoErrorId = useId();
   const [isReviewSavePending, setIsReviewSavePending] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
@@ -272,18 +267,6 @@ export function EvidenceCaptureCard({
         onCancel={handleCancelDelete}
       />
     );
-  } else if (conflict) {
-    interruption = (
-      <DraftConflictDecision
-        choices={describeConflicts(
-          content,
-          conflict.theirs,
-          conflict.fields,
-          rosterStudents
-        )}
-        onSettle={onSettleConflict}
-      />
-    );
   }
 
   return (
@@ -315,6 +298,11 @@ export function EvidenceCaptureCard({
         )
       }
       interruption={interruption}
+      notice={
+        isOneOfTwoVersions
+          ? "This draft was changed on two devices, so both versions were kept. Delete the one you don’t need."
+          : ""
+      }
       onChange={onChange}
       onChangingStudentChange={onChangingStudentChange}
       onConfirm={onApprove}

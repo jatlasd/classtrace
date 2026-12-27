@@ -90,7 +90,6 @@ describe("resuming on another device", () => {
 
     expect(laptop.draft(id)).toMatchObject({
       sync: "saved",
-      conflict: null,
       remoteChanges: 1,
       content: {
         rawNote: "@Mary solved fractions #math",
@@ -119,93 +118,91 @@ describe("resuming on another device", () => {
     expect(server.saves).toHaveBeenCalledTimes(2);
   });
 
-  it("combines different changes from both devices without asking", async () => {
-    const { phone, laptop, id } = await phoneAndLaptop();
-    phone.store.change(id, { rosterStudentId: "student_jeff" });
-    laptop.store.change(id, { corrections: { topic: "fractions" } });
-    await settle();
-    await phone.refresh();
-    await laptop.refresh();
-
-    for (const device of [phone, laptop]) {
-      expect(device.draft(id)).toMatchObject({
-        sync: "saved",
-        conflict: null,
-        content: {
-          rosterStudentId: "student_jeff",
-          corrections: { topic: "fractions" },
-        },
-      });
-    }
-  });
 });
 
-describe("changing the same thing on two devices", () => {
-  async function conflicted() {
+describe("changing a draft on two devices at once", () => {
+  async function changedOnBoth() {
     const devices = await phoneAndLaptop();
     const { phone, laptop, id } = devices;
     phone.store.change(id, { evidenceNote: "Written on the phone." });
     await settle();
-    laptop.store.change(id, { evidenceNote: "Written on the laptop." });
+    laptop.store.change(id, { corrections: { topic: "fractions" } });
     await settle();
     return devices;
   }
 
-  it("shows both versions and saves neither over the other", async () => {
-    const { server, laptop, id } = await conflicted();
-    expect(laptop.draft(id)).toMatchObject({
-      sync: "waiting",
-      content: { evidenceNote: "Written on the laptop." },
-      conflict: {
-        fields: ["evidenceNote"],
-        theirs: { evidenceNote: "Written on the phone." },
-      },
-    });
-    await settle(120_000);
-    expect(server.state(id)).toMatchObject({
-      draft: { content: { evidenceNote: "Written on the phone." } },
-    });
+  it("keeps both versions, and every device sees the same two", async () => {
+    const { phone, laptop, id } = await changedOnBoth();
+    await phone.refresh();
+    for (const device of [phone, laptop]) {
+      expect(device.drafts()).toHaveLength(2);
+      expect(device.draft(id)).toMatchObject({
+        sync: "saved",
+        content: {
+          evidenceNote: "Written on the phone.",
+          corrections: {},
+          versionOf: null,
+        },
+      });
+      const copy = device.drafts().find((draft) => draft.id !== id)!;
+      // As old as the original, so keeping a version never extends its week.
+      expect(copy.expiresAt - device.draft(id).expiresAt).toBeLessThan(1_000);
+      expect(copy).toMatchObject({
+        sync: "saved",
+        content: {
+          evidenceNote: "solved fractions #math",
+          corrections: { topic: "fractions" },
+          versionOf: id,
+        },
+      });
+    }
+    const copyId = laptop.drafts().find((draft) => draft.id !== id)!.id;
+    expect(laptop.events).toEqual([{ type: "split", id, copyId }]);
   });
 
-  it.each([
-    ["mine", "Written on the laptop."],
-    ["theirs", "Written on the phone."],
-  ] as const)("saves the version the teacher keeps: %s", async (keep, note) => {
-    const { server, laptop, id } = await conflicted();
-    laptop.store.settleConflict(id, keep);
+  it("keeps the photo with both versions", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    const id = phone.store.capture({
+      rawNote: "@Mary drew a model",
+      rosterStudentId: "student_mary",
+      photo,
+    });
     await settle();
-    expect(laptop.draft(id)).toMatchObject({ sync: "saved", conflict: null });
-    expect(server.state(id)).toMatchObject({
-      draft: { content: { evidenceNote: note } },
-    });
+    const laptop = await openDevice(server);
+    laptop.store.change(id, { evidenceNote: "Written on the laptop." });
+    await settle();
+    phone.store.change(id, { evidenceNote: "Written on the phone." });
+    await settle();
+
+    expect(phone.drafts().map((draft) => draft.photo)).toEqual([photo, photo]);
+    const [first, second] = phone.drafts();
+    expect(first.content.photoId).not.toBe(second.content.photoId);
   });
 
-  it("still asks after the page is reopened", async () => {
-    const { server, laptop, id } = await conflicted();
+  it("does not split when both devices made the same change", async () => {
+    const { phone, laptop, id } = await phoneAndLaptop();
+    phone.store.change(id, { evidenceNote: "The same words." });
+    await settle();
+    laptop.store.change(id, { evidenceNote: "The same words." });
+    await settle();
+    expect(laptop.drafts()).toMatchObject([{ id, sync: "saved" }]);
+    expect(laptop.events).toEqual([]);
+  });
+
+  it("keeps work a closed page left on an older version", async () => {
+    const { server, phone, laptop, id } = await phoneAndLaptop();
+    laptop.network.online = false;
+    laptop.store.change(id, { evidenceNote: "Written on the laptop." });
+    await settle();
+    phone.store.change(id, { evidenceNote: "Written on the phone." });
+    await settle();
+
     const reopened = await openDevice(server, laptop.storage);
     await settle();
-    expect(reopened.draft(id).conflict?.fields).toEqual(["evidenceNote"]);
-    expect(server.state(id)).toMatchObject({
-      draft: { content: { evidenceNote: "Written on the phone." } },
-    });
-  });
-
-  it("keeps asking when the other device changes something else", async () => {
-    const { phone, laptop, id } = await conflicted();
-    phone.store.change(id, { evidenceDate: "2026-12-04" });
-    await settle();
-    await laptop.refresh();
-    expect(laptop.draft(id)).toMatchObject({
-      content: { evidenceDate: "2026-12-04" },
-      conflict: { fields: ["evidenceNote"] },
-    });
-  });
-
-  it("can be deleted instead of settled", async () => {
-    const { server, laptop, id } = await conflicted();
-    laptop.store.discard(id);
-    await settle();
-    expect(server.state(id)).toEqual({ status: "ended", as: "discarded" });
+    expect(
+      reopened.drafts().map(({ content }) => content.evidenceNote).sort()
+    ).toEqual(["Written on the laptop.", "Written on the phone."]);
   });
 });
 
@@ -257,7 +254,6 @@ describe("losing the connection", () => {
 
     expect(phone.draft(id)).toMatchObject({
       sync: "saved",
-      conflict: null,
       remoteChanges: 0,
     });
     expect(server.state(id)).toMatchObject({
@@ -277,7 +273,6 @@ describe("losing the connection", () => {
     await settle();
     expect(reopened.draft(id)).toMatchObject({
       sync: "saved",
-      conflict: null,
       content: { evidenceNote: "Changed before closing." },
     });
   });
