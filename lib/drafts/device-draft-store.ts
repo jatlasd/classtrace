@@ -78,7 +78,6 @@ type StoredCode = Sealed & {
   key: string;
   keyId: string;
   cryptoKey: CryptoKey;
-  isFromAnotherDevice: boolean;
 };
 
 type StoredDraft = Sealed & {
@@ -253,7 +252,6 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
     return {
       code: decoder.decode(await unseal(cryptoKey, stored)),
       key: { id: stored.keyId, cryptoKey: stored.cryptoKey },
-      isFromAnotherDevice: stored.isFromAnotherDevice,
     };
   }
 
@@ -382,7 +380,7 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
       }
     },
 
-    async saveCode({ code, key, isFromAnotherDevice }, { replace }) {
+    async saveCode({ code, key }, { replace }) {
       try {
         const cryptoKey = await deviceKey(workspaceId, true);
         if (!cryptoKey || isClosed) return null;
@@ -391,10 +389,10 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
           key: codeKey,
           keyId: key.id,
           cryptoKey: key.cryptoKey,
-          isFromAnotherDevice,
         };
         const kept = await withStore(KEYS, "readwrite", async (store) => {
           const first = await result<StoredCode | undefined>(store.get(codeKey));
+          if (isClosed) throw new Error("Draft session closed.");
           if (first && !replace) return first;
           await result(store.put(record));
           return record;
@@ -527,14 +525,15 @@ export async function clearDeviceDrafts(): Promise<void> {
   } catch {
     // Deleting the database below removes the key as well.
   }
-  await new Promise<void>((resolve) => {
+  if (typeof indexedDB === "undefined") return;
+  await new Promise<void>((resolve, reject) => {
     try {
       const request = indexedDB.deleteDatabase(DATABASE_NAME);
       request.onsuccess = () => resolve();
-      request.onerror = () => resolve();
-      request.onblocked = () => resolve();
-    } catch {
-      resolve();
+      request.onerror = () => reject(new Error("Could not clear draft storage."));
+      request.onblocked = () => reject(new Error("Draft storage is still open."));
+    } catch (error) {
+      reject(error);
     }
   });
 }

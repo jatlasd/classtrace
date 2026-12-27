@@ -15,7 +15,7 @@ function countOf(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
-/** What signing out here would lose, or empty when it loses nothing. */
+/** Other tabs can own work this page cannot enumerate, even while offline. */
 function describeLoss(): string {
   const { drafts, photos, lockedOut } = getOpenDraftStore()?.atRisk ?? {
     drafts: 0,
@@ -26,7 +26,9 @@ function describeLoss(): string {
     drafts > 0 && `${countOf(drafts, "draft")} with unsaved changes`,
     photos > 0 && countOf(photos, "draft photo"),
   ].filter(Boolean);
-  const warnings = [];
+  const warnings = [
+    "Signing out removes the draft code and unsynced work from every tab in this browser. Check other tabs first.",
+  ];
   if (onlyHere.length > 0) {
     warnings.push(
       `Only this device has ${onlyHere.join(" and ")}. Signing out deletes ${
@@ -36,8 +38,11 @@ function describeLoss(): string {
   }
   if (lockedOut > 0) {
     warnings.push(
-      `Signing out also removes your draft code. If you haven’t connected another device, the ${countOf(lockedOut, "draft")} saved to your account can’t be opened again. Settings shows the code.`
+      `Without another copy of your code, the ${countOf(lockedOut, "draft")} saved to your account can’t be opened again. Settings shows the code.`
     );
+  }
+  if (!lockedOut) {
+    warnings.push("Keep another copy of your code to reopen any saved drafts. You can find it in Settings.");
   }
   return warnings.join(" ");
 }
@@ -74,9 +79,7 @@ export function useSignOut(): {
     setHasFailed(false);
     setIsSigningOut(true);
     await getOpenDraftStore()?.flush(FINAL_SAVE_TIMEOUT_MS);
-    const found = describeLoss();
-    if (!found) return leave();
-    setLoss(found);
+    setLoss(describeLoss());
     setIsSigningOut(false);
   }
 
@@ -98,7 +101,7 @@ export function useSignOut(): {
   } else if (hasFailed) {
     notice = (
       <p role="alert" className="text-sm text-danger">
-        Couldn’t sign out. Check your connection and try again.
+        Couldn’t finish signing out. Close other tabs, check your connection and try again.
       </p>
     );
   }

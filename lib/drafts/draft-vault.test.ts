@@ -55,7 +55,6 @@ describe("the first device", () => {
     await save(phone);
     expect(phone.connection).toBe("connected");
     expect(server.state.keyId).toBe(phone.held?.key.id);
-    expect(phone.held?.isFromAnotherDevice).toBe(false);
   });
 
   it("uses one code for captures saved at the same moment, in any tab", async () => {
@@ -108,7 +107,6 @@ describe("another device", () => {
     const { drafts, locked } = await reopened.list();
     expect(drafts).toMatchObject([{ id: "draft_1", content }]);
     expect(locked).toBe(0);
-    expect(reopened.held?.isFromAnotherDevice).toBe(true);
   });
 
   it("is connected by any of its tabs", async () => {

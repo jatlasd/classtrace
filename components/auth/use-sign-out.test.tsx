@@ -57,6 +57,10 @@ afterEach(cleanup);
 describe("useSignOut", () => {
   it("saves waiting work, clears this device, then signs out", async () => {
     pressSignOut();
+    const warning = await screen.findByRole("alertdialog");
+    expect(warning.textContent).toContain("every tab in this browser");
+    expect(mocks.clearLocalStudentWork).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out anyway" }));
     await waitFor(() =>
       expect(mocks.signOut).toHaveBeenCalledExactlyOnceWith({ redirectUrl: "/" })
     );
@@ -94,7 +98,7 @@ describe("useSignOut", () => {
     pressSignOut();
     const warning = await screen.findByRole("alertdialog");
     expect(warning.textContent).toContain(
-      "If you haven’t connected another device, the 3 drafts saved to your account can’t be opened again."
+      "Without another copy of your code, the 3 drafts saved to your account can’t be opened again."
     );
     expect(mocks.signOut).not.toHaveBeenCalled();
   });
@@ -110,8 +114,9 @@ describe("useSignOut", () => {
   it("loads drafts again when signing out fails", async () => {
     mocks.signOut.mockRejectedValue(new Error("offline"));
     pressSignOut();
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out anyway" }));
     expect((await screen.findByRole("alert")).textContent).toContain(
-      "Couldn’t sign out"
+      "Couldn’t finish signing out"
     );
     expect(mocks.store.start).toHaveBeenCalledOnce();
     expect(screen.getByRole("button", { name: "Sign out" })).toHaveProperty(

@@ -53,6 +53,7 @@ export type DraftsSnapshot = {
   /** `unavailable` means the saved list could not be loaded yet. */
   status: "loading" | "ready" | "unavailable";
   drafts: OpenDraft[];
+  closed?: boolean;
   /** Whether this browser has the code that opens the teacher's drafts. */
   connection: DraftConnection;
   /** Drafts on the account that this browser cannot open. */
@@ -182,6 +183,7 @@ export class DraftStore {
   getSnapshot = (): DraftsSnapshot => {
     this.#snapshot ??= {
       status: this.#status,
+      closed: this.#isClosed,
       connection: this.#connection,
       lockedDrafts: this.#lockedDrafts,
       keepsUnsyncedWork: this.#keepsUnsyncedWork,
@@ -195,7 +197,7 @@ export class DraftStore {
 
   /** The code to type on another device, if this one has the current one. */
   get code(): string | null {
-    return this.#connection === "connected"
+    return !this.#isClosed && this.#connection === "connected"
       ? (this.#vault.held?.code ?? null)
       : null;
   }
@@ -203,9 +205,7 @@ export class DraftStore {
   /** Work that signing out now would lose. */
   get atRisk(): { drafts: number; photos: number; lockedOut: number } {
     const entries = [...this.#entries.values()];
-    // Only a code typed in here is known to exist somewhere else.
-    const mayBeOnlyCode =
-      this.#connection === "connected" && !this.#vault.held?.isFromAnotherDevice;
+    const mayBeOnlyCode = this.#connection === "connected";
     return {
       lockedOut: mayBeOnlyCode
         ? entries.filter((entry) => !entry.discarding && !isUnsynced(entry)).length
@@ -225,6 +225,7 @@ export class DraftStore {
     rosterStudentId: string | null;
     photo?: PhotoDraft;
   }): string {
+    if (this.#isClosed) throw new Error("Draft session closed.");
     const capturedAt = Date.now();
     const content = createDraftContent({
       rawNote: capture.rawNote,
@@ -350,6 +351,7 @@ export class DraftStore {
 
   /** Uses the code from another device, then loads that device's drafts. */
   async connect(typed: string): Promise<ConnectResult> {
+    if (this.#isClosed) return "wrong";
     const result = await this.#vault.connect(typed);
     if (result === "connected") await this.#reconnect();
     return result;
@@ -360,6 +362,7 @@ export class DraftStore {
    * protected. False when this browser could not keep a new code.
    */
   async startOver(): Promise<boolean> {
+    if (this.#isClosed) return false;
     const hasStarted = await this.#vault.startOver();
     if (hasStarted) await this.#reconnect();
     return hasStarted;
@@ -375,7 +378,7 @@ export class DraftStore {
 
   /** Where each draft can go depends on the connection, so all are redrawn. */
   #noteConnection(): void {
-    if (this.#connection === this.#vault.connection) return;
+    if (this.#isClosed || this.#connection === this.#vault.connection) return;
     this.#connection = this.#vault.connection;
     for (const entry of this.#entries.values()) this.#touch(entry);
     this.#snapshot = null;
@@ -397,7 +400,9 @@ export class DraftStore {
   /** Loads other devices' work, and anything a closed page left here. */
   refresh(): Promise<void> {
     if (this.#isClosed) return Promise.resolve();
+    const vault = this.#vault;
     this.#refreshing ??= this.#refresh().finally(() => {
+      if (vault !== this.#vault) return;
       this.#refreshing = null;
       this.#schedule();
     });
@@ -441,24 +446,37 @@ export class DraftStore {
     clearTimeout(this.#syncTimer);
     clearTimeout(this.#expiryTimer);
     this.#entries.clear();
+    this.#syncedPhotos.clear();
+    this.#finished.clear();
+    this.#connection = "unknown";
+    this.#lockedDrafts = 0;
+    this.#status = "loading";
+    // Detach the vault, including any pending key derivation, synchronously.
+    this.#vault = this.#openVault(this.#device);
+    this.#refreshing = null;
+    this.#movingPhoto = null;
     this.#publish();
     await this.#device.close();
   }
 
   async #refresh(): Promise<void> {
     this.#refreshedAt = Date.now();
-    await this.#vault.loadCode();
+    const vault = this.#vault;
+    await vault.loadCode();
+    if (this.#isClosed || vault !== this.#vault) return;
     this.#noteConnection();
     this.#schedule();
-    for (const work of await this.#device.claim()) this.#resume(work);
-    if (this.#isClosed) return;
+    const pending = await this.#device.claim();
+    if (this.#isClosed || vault !== this.#vault) return;
+    for (const work of pending) this.#resume(work);
     this.#publish();
 
     const startedAt = ++this.#clock;
     let listing: OpenedListing;
     try {
-      listing = await this.#vault.list();
+      listing = await vault.list();
     } catch (error) {
+      if (this.#isClosed || vault !== this.#vault) return;
       this.#noteConnection();
       this.#handleFailure(error);
       for (const entry of this.#entries.values()) {
@@ -470,7 +488,7 @@ export class DraftStore {
       this.#publish();
       return;
     }
-    if (this.#isClosed) return;
+    if (this.#isClosed || vault !== this.#vault) return;
 
     this.#refreshedAt = Date.now();
     this.#handleSuccess();
@@ -684,8 +702,8 @@ export class DraftStore {
   #handleFailure(error: unknown, entry?: Entry): void {
     const kind = error instanceof DraftTransportError ? error.kind : "unreachable";
     if (kind === "other_account") {
+      void this.close();
       this.#emit({ type: "other_account" });
-      this.#isClosed = true;
       return;
     }
     if (kind === "refused" && entry) {
@@ -834,7 +852,9 @@ export class DraftStore {
     expiresAt: number
   ): Promise<EntryPhoto> {
     const id = reference.photoId;
-    const draft = await this.#vault.loadPhoto(reference);
+    const vault = this.#vault;
+    const draft = await vault.loadPhoto(reference);
+    if (vault !== this.#vault) return { id, state: "elsewhere" };
     if (!draft) {
       // Asked for again only if the next list still offers it.
       this.#syncedPhotos.delete(id);

@@ -47,6 +47,14 @@ it("shows the code only while the teacher asks for it", async () => {
   expect(screen.queryByText(code)).toBeNull();
 });
 
+it("removes a revealed code when another tab closes the store", async () => {
+  await renderSettings();
+  fireEvent.click(screen.getByRole("button", { name: "Show draft code" }));
+  await act(() => page.store!.close());
+  expect(screen.queryByText("7K3M-9QXT-2B4H-WZ0R")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Show draft code" })).toBeNull();
+});
+
 it("says there is no code before the first draft", async () => {
   await renderSettings({ connection: "unset", held: null });
   expect(screen.getByRole("status").textContent).toContain(

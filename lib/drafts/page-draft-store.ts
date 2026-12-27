@@ -73,7 +73,11 @@ export async function clearLocalStudentWork(): Promise<void> {
 /** Clears this page when another tab signs out. */
 export function clearWhenAnotherTabSignsOut(): () => void {
   function handleStorage(event: StorageEvent): void {
-    if (event.key === SIGNED_OUT_KEY && event.newValue) void clearThisPage();
+    if (event.key === SIGNED_OUT_KEY && event.newValue) {
+      // Only the initiating tab deletes the shared database.
+      clearFromTab(clearStudentReportFilterHandoff);
+      void open?.store.close();
+    }
   }
 
   window.addEventListener("storage", handleStorage);

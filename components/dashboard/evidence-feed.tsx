@@ -116,7 +116,7 @@ export function EvidenceFeed({
   const [changingStudentIds, setChangingStudentIds] = useState<Set<string>>(
     () => new Set()
   );
-  const { status, connection, lockedDrafts, drafts, keepsUnsyncedWork } =
+  const { status, closed, connection, lockedDrafts, drafts, keepsUnsyncedWork } =
     usePageDrafts(workspaceId);
   const isInteractive = useIsInteractive();
   const earliestDate = localDateKey(new Date(workspaceCreatedAt).getTime());
@@ -506,7 +506,7 @@ export function EvidenceFeed({
           initialStudent={initialCaptureStudent}
           initialStudentError={initialCaptureStudentError}
           tagSuggestions={tagSuggestions}
-          disabled={!isInteractive}
+          disabled={!isInteractive || closed}
           onCapture={handleCapture}
         />
 

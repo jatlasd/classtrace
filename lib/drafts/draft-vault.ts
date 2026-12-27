@@ -40,8 +40,6 @@ export type DraftConnection = "unknown" | "unset" | "connected" | "needed";
 export type HeldDraftCode = {
   code: string;
   key: DraftKey;
-  /** Typed in from another device, so this is not the only copy. */
-  isFromAnotherDevice: boolean;
 };
 
 export type ConnectResult = "connected" | "incomplete" | "wrong";
@@ -209,7 +207,7 @@ export class SealingDraftVault implements DraftVault {
     const key = await deriveDraftKey(code, this.#workspaceId);
     if (key.id !== this.#expected) return "wrong";
 
-    const held = { code, key, isFromAnotherDevice: true };
+    const held = { code, key };
     // If this browser cannot keep it, it still works until the page closes.
     await this.#device.saveCode(held, { replace: true });
     this.#held = held;
@@ -270,7 +268,7 @@ export class SealingDraftVault implements DraftVault {
     const code = createDraftCode();
     const key = await deriveDraftKey(code, this.#workspaceId);
     return this.#device.saveCode(
-      { code, key, isFromAnotherDevice: false },
+      { code, key },
       options
     );
   }

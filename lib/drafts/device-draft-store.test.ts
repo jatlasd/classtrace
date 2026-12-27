@@ -207,7 +207,7 @@ describe("device draft store", () => {
   it("keeps the draft code for each workspace, and never in readable form", async () => {
     const code = "7K3M9QXT2B4HWZ0R";
     const key = await deriveDraftKey(code, "workspace_1");
-    const held = { code, key, isFromAnotherDevice: false };
+    const held = { code, key };
     const store = createDeviceDraftStore("workspace_1");
     expect(await store.loadCode()).toBeNull();
     expect(await store.saveCode(held, { replace: false })).toEqual(held);
@@ -233,7 +233,6 @@ describe("device draft store", () => {
       ["7K3M9QXT2B4HWZ0R", "7K3M9QXT2B4HWZ0S"].map(async (code) => ({
         code,
         key: await deriveDraftKey(code, "workspace_1"),
-        isFromAnotherDevice: false,
       }))
     );
     const store = createDeviceDraftStore("workspace_1");

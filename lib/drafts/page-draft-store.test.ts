@@ -76,9 +76,7 @@ describe("page draft store", () => {
       newValue: "1",
     });
     window.dispatchEvent(signedOut);
-    await vi.waitFor(() =>
-      expect(mocks.clearDeviceDrafts).toHaveBeenCalledOnce()
-    );
+    expect(mocks.clearDeviceDrafts).not.toHaveBeenCalled();
     expect(close).toHaveBeenCalledOnce();
 
     stop();

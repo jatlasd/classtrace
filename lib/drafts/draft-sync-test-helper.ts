@@ -53,7 +53,6 @@ export function createDraftServer({ latencyMs = 20 } = {}) {
     const held = {
       code: "7K3M9QXT2B4HWZ0R",
       key: { id: "key_1", cryptoKey: {} as CryptoKey },
-      isFromAnotherDevice: false,
     };
     /** Set `connection` to "needed" for a browser without the code. */
     const access = {
@@ -108,7 +107,7 @@ export function createDraftServer({ latencyMs = 20 } = {}) {
       connect: async (typed) => {
         if (typed !== held.code) return "wrong";
         access.connection = "connected";
-        access.held = { ...held, isFromAnotherDevice: true };
+        access.held = { ...held };
         return "connected";
       },
       startOver: () =>

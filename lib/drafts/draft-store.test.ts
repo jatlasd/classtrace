@@ -846,9 +846,24 @@ describe("leaving", () => {
   it("counts the drafts nobody could open if this is the only code", async () => {
     const { phone, laptop } = await phoneAndLaptop();
     expect(phone.store.atRisk.lockedOut).toBe(1);
-    // A code that was typed in exists on the device it came from.
-    laptop.access.held = { ...laptop.access.held!, isFromAnotherDevice: true };
-    expect(laptop.store.atRisk.lockedOut).toBe(0);
+    const connecting = laptop.store.connect(phone.store.code!);
+    await settle();
+    await connecting;
+    await phone.store.close();
+    expect(phone.store.code).toBeNull();
+    expect(phone.store.getSnapshot().connection).toBe("unknown");
+    expect(laptop.store.atRisk.lockedOut).toBe(1);
+  });
+
+  it("does not restore code or entries from a refresh after closing", async () => {
+    const { laptop } = await phoneAndLaptop();
+    const refresh = laptop.store.refresh();
+    await settle(5);
+    await laptop.store.close();
+    await settle();
+    await refresh;
+    expect(laptop.store.code).toBeNull();
+    expect(laptop.drafts()).toEqual([]);
   });
 
   it("sends waiting work before signing out", async () => {
