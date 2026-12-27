@@ -67,6 +67,7 @@ function toVersion(row: VersionRow): SealedVersion {
     capturedAt: row.capturedAt.getTime(),
     expiresAt: row.expiresAt.getTime(),
     // A database constraint accepts only the sealed form for an open draft.
+    // eslint-disable-next-line no-restricted-syntax
     content: row.sealedDraft as SealedDraft,
   };
 }

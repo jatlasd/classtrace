@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { deriveDraftKey, type DraftKey } from "@/lib/drafts/draft-code";
 import { createDraftContent } from "@/lib/drafts/draft-content";
@@ -148,3 +149,11 @@ describe("the sealed form", () => {
     expect(isSealedPhoto(bytes)).toBe(false);
   });
 });
+
+it.each(["draft-code", "draft-content", "sealed-draft"])(
+  "keeps %s out of server code, which fails the build",
+  (name) => {
+    const source = readFileSync(new URL(`./${name}.ts`, import.meta.url), "utf8");
+    expect(source).toMatch(/^import "client-only";/m);
+  }
+);

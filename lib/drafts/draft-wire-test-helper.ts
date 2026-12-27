@@ -120,7 +120,11 @@ export function createWireServer() {
   }
 
   const fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
-    const request = new Request(new URL(url, "https://classtrace.test"), init);
+    const request = new Request(new URL(url, "https://classtrace.test"), {
+      ...init,
+      // Its timeout belongs to the page, not to what was sent.
+      signal: undefined,
+    });
     requests.push(request.clone());
     if (!state.isReachable) throw new TypeError("Failed to fetch");
     if (url.startsWith(`${routes.drafts}/photo?`)) return answerPhoto(request);
