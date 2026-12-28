@@ -300,7 +300,7 @@ separate non-extractable key. That key is in the same browser profile, so it
 protects against casual inspection, not against someone using that profile. If
 storage is refused, the page says so and asks to stay open.
 
-**Sign-out.** Sign-out first checks that ClassTrace can be reached, because clearing cannot be undone and signing out offline would fail after it. It then tries to sync, and always confirms browser-wide cleanup. No browser can know that another copy of the code still exists. It clears IndexedDB, its keys and the report handoff, and broadcasts a
+**Sign-out.** Sign-out first checks that ClassTrace can be reached, because clearing cannot be undone and signing out offline would fail after it. It then tries to sync, and always confirms browser-wide cleanup, because a page cannot see other tabs' unsaved work. It warns strongly only when work exists nowhere else, when saved drafts need a code the teacher has neither viewed nor dismissed the reminder for, or when it could not check; otherwise it asks calmly. It checks again on confirmation, and asks again if there is now more to lose. It clears IndexedDB, its keys and the report handoff, and broadcasts a
 content-free signal so other open tabs clear too. An expired sign-in clears
 nothing, and another account on the same browser never uses this key.
 

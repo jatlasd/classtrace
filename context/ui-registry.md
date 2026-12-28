@@ -182,12 +182,13 @@ Files: `components/dashboard/draft-review-queue.tsx`,
   edited in place. Done closes a field's editor and saves nothing. While any
   change is unsaved, the sticky bar says so and offers Cancel and Save changes
   in place of approval, for every field at once. Closing the review, switching
-  drafts and reloading keep unsaved changes; Cancel discards them.
+  drafts and reloading keep unsaved changes; Cancel discards them. Escape in the
+  note closes its field like Done and keeps the text.
 - Filed as uses ruled rows: label, value, reason. The reason quotes the note,
   as in `From “struggled”` or `Best guess from “prompt”`. The evidence type is
   a native select beside its type mark and the date a native date input. Topic,
   Performance, Behavior, Tags and Follow-up open one inline editor at a time;
-  Performance and Behavior add choice buttons. Escape restores the value and
+  Performance and Behavior add choice buttons. Escape restores that value and
   Enter in a single-line field presses Done. A changed row reads “You changed this from …” or “Added by
   you” with Undo.
 - Editing the note leaves the filing alone. If the new wording reads
@@ -243,7 +244,7 @@ Files: `components/drafts/connect-browser.tsx`,
   other connected browsers will ask for the new one. With drafts waiting,
   “No device has the code” toggles a disclosure with an outlined Cancel and close button. Its confirmation states
   that waiting drafts will be deleted and saved evidence is not affected.
-- After creating a code, Capture reminds the teacher to keep a private copy or connect another browser until they dismiss it or view the code in Settings. Sign-out always warns about loss across tabs, and removes nothing while ClassTrace can't be reached.
+- After creating a code, Capture reminds the teacher to keep a private copy or connect another browser until they dismiss it or view the code in Settings. Sign-out always confirms, and removes nothing while ClassTrace can't be reached. Its panel is destructive (“Sign out anyway”) only when unsaved work would be lost, saved drafts need a code whose reminder is still showing, or drafts could not be checked. Otherwise it is neutral (“Sign out now”). “Stay signed in” always has the focus.
 - Settings shows the code only on request, in a Well, with Hide draft code
   beside it. There is no copy button.
 
@@ -496,8 +497,8 @@ Files: `app/app/settings/page.tsx`,
 - Attached error references appear in a read-only Well.
 - Account details and resources use ruled rows. Sign out explains what
   leaves this device and reports failures. Everywhere it appears, it first
-  tries to sync, then asks before deleting work or a draft code only this
-  device has.
+  tries to sync, then always confirms, with a warning that matches what would
+  be lost.
 
 ## Acknowledgement, recovery, and operator surfaces
 

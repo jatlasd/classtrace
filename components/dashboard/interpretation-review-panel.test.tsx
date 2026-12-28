@@ -236,6 +236,19 @@ describe("InterpretationReviewPanel", () => {
     expect(screen.queryByText(/You changed this/)).toBeNull();
   });
 
+  it("keeps a half-written note when Escape closes its field", () => {
+    renderPanel("@Mary struggled with fractions");
+    fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
+    const input = screen.getByRole("textbox", { name: "Evidence note" });
+    fireEvent.change(input, { target: { value: "Half a sentence" } });
+
+    const escapeWasHandled = !fireEvent.keyDown(input, { key: "Escape" });
+
+    expect(escapeWasHandled).toBe(true);
+    expect(screen.queryByRole("textbox", { name: "Evidence note" })).toBeNull();
+    expect(screen.getByText("Half a sentence")).toBeTruthy();
+  });
+
   it("removes a value the teacher rejects", async () => {
     const onConfirm = renderPanel("@Mary struggled with fractions");
     fireEvent.click(row("performance"));

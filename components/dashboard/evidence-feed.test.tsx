@@ -356,6 +356,11 @@ describe("EvidenceFeed capture review", () => {
       expect(field()).toHaveProperty("value", "Half a sentence");
     }
 
+    // Escape from inside the note closes only its field.
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    expect(within(dialog).getByText("Half a sentence")).toBeTruthy();
+
     // Another route, and then a reload.
     unmount();
     const second = renderFeed();

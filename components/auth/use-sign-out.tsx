@@ -3,6 +3,7 @@
 import { useClerk } from "@clerk/nextjs";
 import { useState, type ReactNode } from "react";
 import { ConfirmationPanel } from "@/components/ui/confirmation-panel";
+import type { DraftStore } from "@/lib/drafts/draft-store";
 import {
   clearLocalStudentWork,
   getOpenDraftStore,
@@ -15,42 +16,65 @@ function countOf(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
-/** Other tabs can own work this page cannot enumerate, even while offline. */
-function describeLoss(): string {
-  const store = getOpenDraftStore();
+type Loss = {
+  /** Something only this browser has would go, or that could not be ruled out. */
+  isSerious: boolean;
+  message: string;
+};
+
+/** Always finds something to say: other tabs can own work this page cannot see. */
+function describeLoss(store: DraftStore | null): Loss {
   const { drafts, photos, lockedOut } = store?.atRisk ?? {
     drafts: 0,
     photos: 0,
     lockedOut: 0,
   };
-  // Only a connected browser has the code, so only it can lose or show it.
-  const hasCode = store?.getSnapshot().connection === "connected";
-  const onlyHere = [
-    drafts > 0 && `${countOf(drafts, "draft")} with unsaved changes`,
-    photos > 0 && countOf(photos, "draft photo"),
-  ].filter(Boolean);
-  const warnings = [
-    `Signing out removes ${
-      hasCode ? "the draft code and " : ""
-    }unsynced work from every tab in this browser. Check other tabs first.`,
-  ];
-  if (onlyHere.length > 0) {
+  const { connection, status, recoveryIncomplete, showCodeReminder } =
+    store?.getSnapshot() ?? {};
+  const isUnchecked = status !== "ready" || Boolean(recoveryIncomplete);
+  // Nobody has seen this code, so no other device can have it.
+  const isOnlyCode = lockedOut > 0 && Boolean(showCodeReminder);
+  const savedDrafts =
+    lockedOut === 1 ? "your saved draft" : `your ${lockedOut} saved drafts`;
+
+  const warnings: string[] = [];
+  if (drafts + photos > 0) {
+    const onlyHere = [
+      drafts > 0 && `${countOf(drafts, "draft")} with unsaved changes`,
+      photos > 0 && countOf(photos, "draft photo"),
+    ].filter(Boolean);
     warnings.push(
       `Only this device has ${onlyHere.join(" and ")}. Signing out deletes ${
         drafts + photos === 1 ? "it" : "them"
       }.`
     );
   }
-  if (lockedOut > 0) {
+  if (isUnchecked) {
     warnings.push(
-      `Without another copy of your code, the ${countOf(lockedOut, "draft")} saved to your account can’t be opened again. Settings shows the code.`
-    );
-  } else if (hasCode) {
-    warnings.push(
-      "This browser will ask for your code next time. You can find it in Settings."
+      "ClassTrace couldn’t check all your drafts, so signing out may delete work that isn’t saved anywhere else."
     );
   }
-  return warnings.join(" ");
+  if (isOnlyCode) {
+    warnings.push(
+      `Keep a copy of your draft code first. Without it, ${savedDrafts} can’t be opened again. You can find it in Settings.`
+    );
+  } else if (lockedOut > 0) {
+    warnings.push(
+      `You’ll need your draft code to open ${savedDrafts} again. You can find it in Settings.`
+    );
+  } else if (connection === "connected") {
+    // Only a connected browser has the code, so only it can forget or show it.
+    warnings.push(
+      "This browser will ask for your draft code next time. You can find it in Settings."
+    );
+  }
+  warnings.push(
+    "Signing out clears unsaved work from every ClassTrace tab in this browser."
+  );
+  return {
+    isSerious: drafts + photos > 0 || isUnchecked || isOnlyCode,
+    message: warnings.join(" "),
+  };
 }
 
 const FAILURES = {
@@ -64,7 +88,8 @@ const FAILURES = {
 
 /**
  * Signing out clears this device, so waiting work is saved first and the
- * teacher decides about anything that cannot be. Show `notice` near the button.
+ * teacher always confirms. The warning is only as strong as what would be lost.
+ * Show `notice` near the button.
  */
 export function useSignOut(): {
   isSigningOut: boolean;
@@ -74,21 +99,39 @@ export function useSignOut(): {
   const { signOut } = useClerk();
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [failure, setFailure] = useState<keyof typeof FAILURES | null>(null);
-  const [loss, setLoss] = useState("");
+  const [loss, setLoss] = useState<Loss | null>(null);
 
-  /** Clearing cannot be undone, so it waits until signing out can follow it. */
-  async function canSignOut(): Promise<boolean> {
+  /** Saves what it can first. Null when signing out could not be finished. */
+  async function findLoss(): Promise<Loss | null> {
     const store = getOpenDraftStore();
-    if (!store || (await store.isServerReachable())) return true;
-    setFailure("unreachable");
-    setIsSigningOut(false);
-    return false;
+    // Clearing cannot be undone, so it waits until signing out can follow it.
+    if (store && !(await store.isServerReachable())) {
+      setFailure("unreachable");
+      return null;
+    }
+    await store?.flush(FINAL_SAVE_TIMEOUT_MS);
+    return describeLoss(store);
   }
 
-  async function leave(): Promise<void> {
-    setLoss("");
+  async function requestSignOut(): Promise<void> {
+    if (isSigningOut) return;
+    setFailure(null);
     setIsSigningOut(true);
-    if (!(await canSignOut())) return;
+    setLoss(await findLoss());
+    setIsSigningOut(false);
+  }
+
+  async function leave(accepted: Loss): Promise<void> {
+    setLoss(null);
+    setIsSigningOut(true);
+    const current = await findLoss();
+    // The page stays usable during the question, so there can be more to lose.
+    const isNews = current?.isSerious && current.message !== accepted.message;
+    if (!current || isNews) {
+      setLoss(current);
+      setIsSigningOut(false);
+      return;
+    }
     let hasCleared = false;
     try {
       await clearLocalStudentWork();
@@ -101,29 +144,20 @@ export function useSignOut(): {
     }
   }
 
-  async function requestSignOut(): Promise<void> {
-    if (isSigningOut) return;
-    setFailure(null);
-    setIsSigningOut(true);
-    if (!(await canSignOut())) return;
-    await getOpenDraftStore()?.flush(FINAL_SAVE_TIMEOUT_MS);
-    setLoss(describeLoss());
-    setIsSigningOut(false);
-  }
-
   let notice: ReactNode = null;
   if (loss) {
     notice = (
       <ConfirmationPanel
         ariaLabel="Confirm sign out"
-        description={loss}
-        confirmLabel="Sign out anyway"
+        description={loss.message}
+        confirmLabel={loss.isSerious ? "Sign out anyway" : "Sign out now"}
         cancelLabel="Stay signed in"
+        // It opens after a check, when the teacher may be typing again.
         initialFocus="cancel"
-        tone="destructive"
+        tone={loss.isSerious ? "destructive" : "default"}
         className="text-left"
-        onConfirm={() => void leave()}
-        onCancel={() => setLoss("")}
+        onConfirm={() => void leave(loss)}
+        onCancel={() => setLoss(null)}
       />
     );
   } else if (failure) {

@@ -46,10 +46,16 @@ function SignOut() {
 const pressSignOut = () =>
   fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
 
+const findQuestion = () =>
+  screen.findByRole("alertdialog", { name: "Confirm sign out" });
+
+const NOTHING = { drafts: 0, photos: 0, lockedOut: 0 };
+const READY = { connection: "connected", status: "ready" };
+
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.store.atRisk = { drafts: 0, photos: 0, lockedOut: 0 };
-  mocks.store.getSnapshot.mockReturnValue({ connection: "connected" });
+  mocks.store.atRisk = NOTHING;
+  mocks.store.getSnapshot.mockReturnValue(READY);
   mocks.store.isServerReachable.mockResolvedValue(true);
   mocks.store.flush.mockResolvedValue(undefined);
   mocks.clearLocalStudentWork.mockResolvedValue(undefined);
@@ -61,10 +67,9 @@ afterEach(cleanup);
 describe("useSignOut", () => {
   it("saves waiting work, clears this device, then signs out", async () => {
     pressSignOut();
-    const warning = await screen.findByRole("alertdialog");
-    expect(warning.textContent).toContain("every tab in this browser");
+    await findQuestion();
     expect(mocks.clearLocalStudentWork).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Sign out anyway" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign out now" }));
     await waitFor(() =>
       expect(mocks.signOut).toHaveBeenCalledExactlyOnceWith({ redirectUrl: "/" })
     );
@@ -77,18 +82,51 @@ describe("useSignOut", () => {
     expect(cleared).toBeLessThan(signedOut);
   });
 
-  it("asks before deleting work that only this device has", async () => {
-    mocks.store.atRisk = { drafts: 2, photos: 1, lockedOut: 0 };
+  it("asks calmly when this page has nothing to lose", async () => {
     pressSignOut();
-
-    const question = await screen.findByRole("alertdialog", {
-      name: "Confirm sign out",
-    });
+    const question = await findQuestion();
+    expect(question.className).not.toContain("danger");
     expect(question.textContent).toContain(
-      "Only this device has 2 drafts with unsaved changes and 1 draft photo. Signing out deletes them."
+      "This browser will ask for your draft code next time. You can find it in Settings."
     );
+    // Other tabs can have work this page cannot see.
+    expect(question.textContent).toContain("every ClassTrace tab in this browser");
+    expect(question.textContent).not.toContain("Only this device");
+    // It can open while the teacher types, so a stray key must not sign out.
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Stay signed in" })
+    );
+  });
+
+  it("stays calm about saved drafts when the teacher has seen the code", async () => {
+    mocks.store.atRisk = { drafts: 0, photos: 0, lockedOut: 3 };
+    pressSignOut();
+    const question = await findQuestion();
+    expect(question.className).not.toContain("danger");
+    expect(question.textContent).toContain(
+      "You’ll need your draft code to open your 3 saved drafts again."
+    );
+  });
+
+  it("warns before removing a code that nobody has seen", async () => {
+    mocks.store.atRisk = { drafts: 0, photos: 0, lockedOut: 1 };
+    mocks.store.getSnapshot.mockReturnValue({ ...READY, showCodeReminder: true });
+    pressSignOut();
+    const question = await findQuestion();
+    expect(question.className).toContain("danger");
+    expect(question.textContent).toContain(
+      "Keep a copy of your draft code first. Without it, your saved draft can’t be opened again."
+    );
+    screen.getByRole("button", { name: "Sign out anyway" });
+  });
+
+  it("warns before deleting work that only this device has", async () => {
+    mocks.store.atRisk = { drafts: 2, photos: 1, lockedOut: 0 };
+    pressSignOut();
+    const question = await findQuestion();
+    expect(question.className).toContain("danger");
+    expect(question.textContent).toContain(
+      "Only this device has 2 drafts with unsaved changes and 1 draft photo. Signing out deletes them."
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Stay signed in" }));
@@ -97,14 +135,15 @@ describe("useSignOut", () => {
     expect(mocks.signOut).not.toHaveBeenCalled();
   });
 
-  it("asks before removing what may be the only draft code", async () => {
-    mocks.store.atRisk = { drafts: 0, photos: 0, lockedOut: 3 };
+  it.each([
+    ["the drafts have not loaded", { ...READY, status: "loading" }],
+    ["some local work could not be read", { ...READY, recoveryIncomplete: true }],
+  ])("warns when %s", async (_reason, snapshot) => {
+    mocks.store.getSnapshot.mockReturnValue(snapshot);
     pressSignOut();
-    const warning = await screen.findByRole("alertdialog");
-    expect(warning.textContent).toContain(
-      "Without another copy of your code, the 3 drafts saved to your account can’t be opened again."
-    );
-    expect(mocks.signOut).not.toHaveBeenCalled();
+    const question = await findQuestion();
+    expect(question.className).toContain("danger");
+    expect(question.textContent).toContain("couldn’t check all your drafts");
   });
 
   it("signs out anyway when the teacher chooses to", async () => {
@@ -115,18 +154,38 @@ describe("useSignOut", () => {
     expect(mocks.clearLocalStudentWork).toHaveBeenCalledOnce();
   });
 
-  it("says where the code is only in a browser that has it", async () => {
+  it("asks again when there is more to lose than the teacher was told", async () => {
     pressSignOut();
-    expect((await screen.findByRole("alertdialog")).textContent).toContain(
-      "You can find it in Settings."
+    const calm = await screen.findByRole("button", { name: "Sign out now" });
+    // The page stays usable, so a draft can be edited during the question.
+    mocks.store.atRisk = { drafts: 1, photos: 0, lockedOut: 0 };
+    fireEvent.click(calm);
+    const anyway = await screen.findByRole("button", { name: "Sign out anyway" });
+    expect(screen.getByRole("alertdialog").textContent).toContain(
+      "Only this device has 1 draft with unsaved changes."
     );
-    fireEvent.click(screen.getByRole("button", { name: "Stay signed in" }));
+    expect(mocks.clearLocalStudentWork).not.toHaveBeenCalled();
 
-    mocks.store.getSnapshot.mockReturnValue({ connection: "needed" });
+    fireEvent.click(anyway);
+    await waitFor(() => expect(mocks.signOut).toHaveBeenCalledOnce());
+  });
+
+  it("does not ask again once the work it warned about is saved", async () => {
+    mocks.store.atRisk = { drafts: 1, photos: 0, lockedOut: 0 };
     pressSignOut();
-    const warning = await screen.findByRole("alertdialog");
-    expect(warning.textContent).toContain("unsynced work from every tab");
-    expect(warning.textContent).not.toContain("code");
+    const anyway = await screen.findByRole("button", { name: "Sign out anyway" });
+    mocks.store.atRisk = NOTHING;
+    fireEvent.click(anyway);
+    await waitFor(() => expect(mocks.signOut).toHaveBeenCalledOnce());
+  });
+
+  it("mentions the code only in a browser that has it", async () => {
+    mocks.store.getSnapshot.mockReturnValue({ ...READY, connection: "needed" });
+    pressSignOut();
+    const question = await findQuestion();
+    expect(question.className).not.toContain("danger");
+    expect(question.textContent).toContain("unsaved work");
+    expect(question.textContent).not.toContain("code");
   });
 
   it("removes nothing while it cannot finish signing out", async () => {
@@ -140,7 +199,7 @@ describe("useSignOut", () => {
     // The connection can also go while the teacher is deciding.
     mocks.store.isServerReachable.mockResolvedValue(true);
     pressSignOut();
-    const confirm = await screen.findByRole("button", { name: "Sign out anyway" });
+    const confirm = await screen.findByRole("button", { name: "Sign out now" });
     mocks.store.isServerReachable.mockResolvedValue(false);
     fireEvent.click(confirm);
     expect((await screen.findByRole("alert")).textContent).toContain("nothing was removed");
@@ -151,7 +210,7 @@ describe("useSignOut", () => {
   it("says what is already gone when signing out fails after all", async () => {
     mocks.signOut.mockRejectedValue(new Error("unavailable"));
     pressSignOut();
-    fireEvent.click(await screen.findByRole("button", { name: "Sign out anyway" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out now" }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("You are still signed in.");
     expect(alert.textContent).toContain("already removed");

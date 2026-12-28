@@ -153,7 +153,6 @@ export function InterpretationReviewPanel({
   const filingHeadingRef = useRef<HTMLHeadingElement>(null);
   const typeRef = useRef<HTMLSelectElement>(null);
   const dateRef = useRef<HTMLInputElement>(null);
-  const noteWhenOpenedRef = useRef("");
 
   const [isEditingNote, setIsEditingNote] = useState(false);
   const [isResolvingStudent, setIsResolvingStudent] = useState(false);
@@ -190,7 +189,6 @@ export function InterpretationReviewPanel({
   }
 
   function openNoteEditor(): void {
-    noteWhenOpenedRef.current = content.evidenceNote;
     setIsEditingNote(true);
     window.requestAnimationFrame(() => {
       const input = noteInputRef.current;
@@ -420,8 +418,8 @@ export function InterpretationReviewPanel({
                   onChange={(event) => onChange({ evidenceNote: event.target.value })}
                   onKeyDown={(event) => {
                     if (event.key !== "Escape") return;
+                    // Like Done. Only Cancel drops a note, which can be long.
                     event.preventDefault();
-                    onChange({ evidenceNote: noteWhenOpenedRef.current });
                     closeNoteEditor();
                   }}
                 />
