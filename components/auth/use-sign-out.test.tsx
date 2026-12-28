@@ -12,6 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   signOut: vi.fn(),
   clearLocalStudentWork: vi.fn(),
+  /** The page's real store, for a test that needs one. */
+  realStore: null as object | null,
   store: {
     atRisk: { drafts: 0, photos: 0, lockedOut: 0 },
     getSnapshot: vi.fn(),
@@ -26,10 +28,15 @@ vi.mock("@clerk/nextjs", () => ({
 }));
 vi.mock("@/lib/drafts/page-draft-store", () => ({
   clearLocalStudentWork: mocks.clearLocalStudentWork,
-  getOpenDraftStore: () => mocks.store,
+  getOpenDraftStore: () => mocks.realStore ?? mocks.store,
 }));
 
 import { useSignOut } from "@/components/auth/use-sign-out";
+import { DraftStore } from "@/lib/drafts/draft-store";
+import {
+  createBrowserStorage,
+  createDraftServer,
+} from "@/lib/drafts/draft-sync-test-helper";
 
 function SignOut() {
   const { isSigningOut, requestSignOut, notice } = useSignOut();
@@ -54,6 +61,7 @@ const READY = { connection: "connected", status: "ready" };
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.realStore = null;
   mocks.store.atRisk = NOTHING;
   mocks.store.getSnapshot.mockReturnValue(READY);
   mocks.store.isServerReachable.mockResolvedValue(true);
@@ -110,7 +118,7 @@ describe("useSignOut", () => {
 
   it("warns before removing a code that nobody has seen", async () => {
     mocks.store.atRisk = { drafts: 0, photos: 0, lockedOut: 1 };
-    mocks.store.getSnapshot.mockReturnValue({ ...READY, showCodeReminder: true });
+    mocks.store.getSnapshot.mockReturnValue({ ...READY, isCodeUnseen: true });
     pressSignOut();
     const question = await findQuestion();
     expect(question.className).toContain("danger");
@@ -118,6 +126,31 @@ describe("useSignOut", () => {
       "Keep a copy of your draft code first. Without it, your saved draft can’t be opened again."
     );
     screen.getByRole("button", { name: "Sign out anyway" });
+  });
+
+  it("still warns about an unseen code after its reminder is dismissed", async () => {
+    const device = createDraftServer({ latencyMs: 0 }).connect();
+    device.access.held = { ...device.access.held!, isNew: true };
+    const store = new DraftStore(device.openVault, createBrowserStorage().openPage);
+    mocks.realStore = store;
+    await store.start();
+    store.capture({ rawNote: "@Mary read aloud", rosterStudentId: null });
+    await store.flush(1_000);
+
+    store.dismissCodeReminder();
+    expect(store.getSnapshot().showCodeReminder).toBe(false);
+    pressSignOut();
+    const warning = await findQuestion();
+    expect(warning.className).toContain("danger");
+    expect(warning.textContent).toContain("Keep a copy of your draft code first.");
+    fireEvent.click(screen.getByRole("button", { name: "Stay signed in" }));
+
+    store.markCodeShown();
+    pressSignOut();
+    const question = await findQuestion();
+    expect(question.className).not.toContain("danger");
+    expect(question.textContent).toContain("You’ll need your draft code");
+    await store.close();
   });
 
   it("warns before deleting work that only this device has", async () => {

@@ -1,5 +1,5 @@
 import { parseDraftContent, type DraftContent } from "@/lib/drafts/draft-content";
-import type { HeldDraftCode } from "@/lib/drafts/draft-vault";
+import type { DraftCodeProgress, HeldDraftCode } from "@/lib/drafts/draft-vault";
 import type {
   DraftPhotoType,
   PhotoDraft,
@@ -40,6 +40,8 @@ export type DeviceDraftStore = {
     held: HeldDraftCode,
     options: { replace: boolean }
   ): Promise<HeldDraftCode | null>;
+  /** Changes only this, and only while the browser still keeps that code. */
+  noteCodeProgress(keyId: string, progress: DraftCodeProgress): Promise<void>;
   /** Work left by pages that have closed, newest first. This page now holds it. */
   claim(): Promise<UnsyncedDraft[]>;
   readonly recoveryIncomplete?: boolean;
@@ -77,12 +79,12 @@ const CLAIM_LOCK = "classtrace-drafts:claim";
 
 type Sealed = { iv: Uint8Array; ciphertext: ArrayBuffer };
 
-type StoredCode = Sealed & {
-  key: string;
-  keyId: string;
-  cryptoKey: CryptoKey;
-  isNew?: boolean;
-};
+type StoredCode = Sealed &
+  DraftCodeProgress & {
+    key: string;
+    keyId: string;
+    cryptoKey: CryptoKey;
+  };
 
 type StoredDraft = Sealed & {
   key: string;
@@ -280,6 +282,7 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
       code: decoder.decode(await unseal(cryptoKey, stored)),
       key: { id: stored.keyId, cryptoKey: stored.cryptoKey },
       isNew: stored.isNew,
+      isReminderDismissed: stored.isReminderDismissed,
     };
   }
 
@@ -431,6 +434,18 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
         return await openCode(kept);
       } catch {
         return null;
+      }
+    },
+
+    async noteCodeProgress(keyId, progress) {
+      try {
+        await withStore(KEYS, "readwrite", async (store) => {
+          const stored = await result<StoredCode | undefined>(store.get(codeKey));
+          if (isClosed || stored?.keyId !== keyId) return;
+          await result(store.put({ ...stored, ...progress }));
+        });
+      } catch {
+        // The reminder and the stronger warning come back, which loses nothing.
       }
     },
 

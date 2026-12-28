@@ -57,17 +57,28 @@ describe("the first device", () => {
     expect(server.state.keyId).toBe(phone.held?.key.id);
   });
 
-  it("reminds the teacher about a new code until they have dealt with it", async () => {
+  it("knows a new code was never shown, even once its reminder is dismissed", async () => {
     const { phone, storage, code } = await phoneWithDraft();
     expect(phone.held?.isNew).toBe(true);
     const reloaded = openBrowser(storage);
     await reloaded.loadCode();
     expect(reloaded.held).toMatchObject({ code, isNew: true });
 
-    reloaded.acknowledgeCode();
-    const again = openBrowser(storage);
-    await again.loadCode();
-    expect(again.held).toMatchObject({ code, isNew: false });
+    reloaded.dismissCodeReminder();
+    const dismissed = openBrowser(storage);
+    await dismissed.loadCode();
+    expect(dismissed.held).toMatchObject({
+      code,
+      isNew: true,
+      isReminderDismissed: true,
+    });
+
+    dismissed.markCodeShown();
+    // A tab that has not heard about it cannot take it back.
+    reloaded.dismissCodeReminder();
+    const shown = openBrowser(storage);
+    await shown.loadCode();
+    expect(shown.held).toMatchObject({ code, isNew: false });
 
     // A code that was typed in is one the teacher already keeps elsewhere.
     const laptop = openBrowser();

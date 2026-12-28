@@ -561,7 +561,7 @@ export function EvidenceFeed({
                 type="button"
                 variant="ghost"
                 size="sm"
-                onClick={() => getPageDraftStore(workspaceId).acknowledgeCode()}
+                onClick={() => getPageDraftStore(workspaceId).dismissCodeReminder()}
               >
                 Dismiss
               </Button>

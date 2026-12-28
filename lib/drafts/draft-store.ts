@@ -71,6 +71,8 @@ export type DraftsSnapshot = {
   drafts: OpenDraft[];
   closed?: boolean;
   showCodeReminder?: boolean;
+  /** Made here and never shown, whether or not the reminder was dismissed. */
+  isCodeUnseen?: boolean;
   recoveryIncomplete?: boolean;
   /** Whether this browser has the code that opens the teacher's drafts. */
   connection: DraftConnection;
@@ -227,11 +229,14 @@ export class DraftStore {
   }
 
   getSnapshot = (): DraftsSnapshot => {
-    this.#snapshot ??= {
+    if (this.#snapshot) return this.#snapshot;
+    const { held } = this.#vault;
+    const isCodeUnseen = this.#connection === "connected" && Boolean(held?.isNew);
+    this.#snapshot = {
       status: this.#status,
       closed: this.#isClosed,
-      showCodeReminder:
-        this.#connection === "connected" && Boolean(this.#vault.held?.isNew),
+      showCodeReminder: isCodeUnseen && !held?.isReminderDismissed,
+      isCodeUnseen,
       connection: this.#connection,
       lockedDrafts: this.#lockedDrafts,
       keepsUnsyncedWork: this.#unkept.size === 0,
@@ -487,9 +492,14 @@ export class DraftStore {
     return result;
   }
 
-  /** The teacher has seen the code, or does not want to be reminded of it. */
-  acknowledgeCode(): void {
-    this.#vault.acknowledgeCode();
+  markCodeShown(): void {
+    this.#vault.markCodeShown();
+    this.#publish();
+  }
+
+  /** Not the same as seeing the code, so signing out still warns about it. */
+  dismissCodeReminder(): void {
+    this.#vault.dismissCodeReminder();
     this.#publish();
   }
 

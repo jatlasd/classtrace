@@ -50,10 +50,16 @@ it("shows the code only while the teacher asks for it", async () => {
 it("ends the reminder once the teacher has seen the code", async () => {
   const held = { ...device.access.held!, isNew: true };
   await renderSettings({ held });
-  expect(page.store!.getSnapshot().showCodeReminder).toBe(true);
+  expect(page.store!.getSnapshot()).toMatchObject({
+    showCodeReminder: true,
+    isCodeUnseen: true,
+  });
   fireEvent.click(screen.getByRole("button", { name: "Show draft code" }));
   expect(screen.getByText("7K3M-9QXT-2B4H-WZ0R")).toBeTruthy();
-  expect(page.store!.getSnapshot().showCodeReminder).toBe(false);
+  expect(page.store!.getSnapshot()).toMatchObject({
+    showCodeReminder: false,
+    isCodeUnseen: false,
+  });
 });
 
 it("removes a revealed code when another tab closes the store", async () => {

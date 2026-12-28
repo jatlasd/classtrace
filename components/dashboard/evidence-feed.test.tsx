@@ -319,6 +319,22 @@ describe("EvidenceFeed capture review", () => {
     ).toHaveLength(1);
   });
 
+  it("dismissing the code reminder does not count as seeing the code", async () => {
+    device.access.held = { ...device.access.held!, isNew: true };
+    renderFeed();
+    await syncDrafts();
+    await capture("@Mary explained fractions.");
+    await syncDrafts();
+    const reminder = screen.getByRole("complementary", {
+      name: "Protect your drafts",
+    });
+    fireEvent.click(within(reminder).getByRole("button", { name: "Dismiss" }));
+    expect(
+      screen.queryByRole("complementary", { name: "Protect your drafts" })
+    ).toBeNull();
+    expect(page.store!.getSnapshot().isCodeUnseen).toBe(true);
+  });
+
   it("keeps unsaved changes here through every way of leaving, and sends none", async () => {
     const { unmount } = renderFeed();
     await syncDrafts();

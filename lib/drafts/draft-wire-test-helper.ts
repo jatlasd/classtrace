@@ -150,6 +150,9 @@ export function createCodeStorage() {
       if (!kept || replace) kept = held;
       return kept;
     },
+    noteCodeProgress: async (keyId, progress) => {
+      if (settings.works && kept?.key.id === keyId) kept = { ...kept, ...progress };
+    },
   } satisfies Partial<DeviceDraftStore>;
   return { settings, device: device as unknown as DeviceDraftStore };
 }

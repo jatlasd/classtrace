@@ -279,6 +279,31 @@ describe("device draft store", () => {
     expect(await createDeviceDraftStore("workspace_1").loadCode()).toBeNull();
   });
 
+  it("notes what the teacher did about a code only while it is the one kept", async () => {
+    const [first, second] = await Promise.all(
+      ["7K3M9QXT2B4HWZ0R", "7K3M9QXT2B4HWZ0S"].map(async (code) => ({
+        code,
+        key: await deriveDraftKey(code, "workspace_1"),
+        isNew: true,
+      }))
+    );
+    const store = createDeviceDraftStore("workspace_1");
+    await store.saveCode(first, { replace: false });
+    await store.noteCodeProgress(first.key.id, { isReminderDismissed: true });
+    expect(await store.loadCode()).toEqual({ ...first, isReminderDismissed: true });
+    await store.noteCodeProgress(first.key.id, { isNew: false });
+    expect(await store.loadCode()).toEqual({
+      ...first,
+      isNew: false,
+      isReminderDismissed: true,
+    });
+
+    // Another tab made a new code since, so what is known about it stands.
+    await store.saveCode(second, { replace: true });
+    await store.noteCodeProgress(first.key.id, { isNew: false });
+    expect(await store.loadCode()).toEqual(second);
+  });
+
   it("lets the first tab's code win unless the teacher replaces it", async () => {
     const [first, second] = await Promise.all(
       ["7K3M9QXT2B4HWZ0R", "7K3M9QXT2B4HWZ0S"].map(async (code) => ({

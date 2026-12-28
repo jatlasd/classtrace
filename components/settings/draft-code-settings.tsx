@@ -50,7 +50,7 @@ export function DraftCodeSettings({ workspaceId }: { workspaceId: string }) {
             aria-expanded={Boolean(code)}
             onClick={() => {
               setIsShown(!isShown);
-              if (!isShown) getPageDraftStore(workspaceId).acknowledgeCode();
+              if (!isShown) getPageDraftStore(workspaceId).markCodeShown();
             }}
           >
             {code ? "Hide draft code" : "Show draft code"}

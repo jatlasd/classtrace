@@ -244,7 +244,7 @@ Files: `components/drafts/connect-browser.tsx`,
   other connected browsers will ask for the new one. With drafts waiting,
   “No device has the code” toggles a disclosure with an outlined Cancel and close button. Its confirmation states
   that waiting drafts will be deleted and saved evidence is not affected.
-- After creating a code, Capture reminds the teacher to keep a private copy or connect another browser until they dismiss it or view the code in Settings. Sign-out always confirms, and removes nothing while ClassTrace can't be reached. Its panel is destructive (“Sign out anyway”) only when unsaved work would be lost, saved drafts need a code whose reminder is still showing, or drafts could not be checked. Otherwise it is neutral (“Sign out now”). “Stay signed in” always has the focus.
+- After creating a code, Capture reminds the teacher to keep a private copy or connect another browser until they dismiss it or view the code in Settings. Dismissing it does not count as viewing the code. Sign-out always confirms, and removes nothing while ClassTrace can't be reached. Its panel is destructive (“Sign out anyway”) only when unsaved work would be lost, saved drafts need a code made here and never viewed, or drafts could not be checked. Otherwise it is neutral (“Sign out now”). “Stay signed in” always has the focus.
 - Settings shows the code only on request, in a Well, with Hide draft code
   beside it. There is no copy button.
 

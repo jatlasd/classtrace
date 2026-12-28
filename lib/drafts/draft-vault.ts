@@ -40,9 +40,17 @@ export type DraftConnection = "unknown" | "unset" | "connected" | "needed";
 export type HeldDraftCode = {
   code: string;
   key: DraftKey;
-  /** Made here, and the teacher has not been shown it or dismissed the reminder. */
+  /** Made here and never shown to the teacher, so no other device can have it. */
   isNew?: boolean;
+  /** Only quiets the reminder. The teacher still has not seen the code. */
+  isReminderDismissed?: boolean;
 };
+
+/** What the teacher has done about a new code. */
+export type DraftCodeProgress = Pick<
+  HeldDraftCode,
+  "isNew" | "isReminderDismissed"
+>;
 
 export type ConnectResult = "connected" | "incomplete" | "wrong";
 
@@ -87,7 +95,8 @@ export type DraftVault = {
   loadPhoto(reference: DraftPhotoReference): Promise<PhotoDraft | null>;
   connect(typed: string): Promise<ConnectResult>;
   startOver(options: StartOverOptions): Promise<StartOverResult>;
-  acknowledgeCode(): void;
+  markCodeShown(): void;
+  dismissCodeReminder(): void;
   isServerReachable(): Promise<boolean>;
 };
 
@@ -238,10 +247,18 @@ export class SealingDraftVault implements DraftVault {
     return held.key.id === keyId ? "started" : "drafts_waiting";
   }
 
-  acknowledgeCode(): void {
+  markCodeShown(): void {
+    this.#noteProgress({ isNew: false });
+  }
+
+  dismissCodeReminder(): void {
+    this.#noteProgress({ isReminderDismissed: true });
+  }
+
+  #noteProgress(progress: DraftCodeProgress): void {
     if (!this.#held?.isNew) return;
-    this.#held = { ...this.#held, isNew: false };
-    void this.#device.saveCode(this.#held, { replace: true });
+    this.#held = { ...this.#held, ...progress };
+    void this.#device.noteCodeProgress(this.#held.key.id, progress);
   }
 
   isServerReachable(): Promise<boolean> {

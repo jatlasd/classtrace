@@ -118,8 +118,11 @@ export function createDraftServer({ latencyMs = 20 } = {}) {
         access.held = { ...held };
         return "connected";
       },
-      acknowledgeCode: () => {
+      markCodeShown: () => {
         if (access.held) access.held = { ...access.held, isNew: false };
+      },
+      dismissCodeReminder: () => {
+        if (access.held) access.held = { ...access.held, isReminderDismissed: true };
       },
       isServerReachable: async () => network.online,
       startOver: ({ deleteDrafts }) =>
@@ -188,6 +191,7 @@ export function createBrowserStorage() {
     return {
       loadCode: async () => null,
       saveCode: async (held) => held,
+      noteCodeProgress: async () => undefined,
       claim: async () => left.splice(0),
       put: async (draft) => {
         if (page !== openPages) return true;

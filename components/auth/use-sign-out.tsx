@@ -29,11 +29,11 @@ function describeLoss(store: DraftStore | null): Loss {
     photos: 0,
     lockedOut: 0,
   };
-  const { connection, status, recoveryIncomplete, showCodeReminder } =
+  const { connection, status, recoveryIncomplete, isCodeUnseen } =
     store?.getSnapshot() ?? {};
   const isUnchecked = status !== "ready" || Boolean(recoveryIncomplete);
   // Nobody has seen this code, so no other device can have it.
-  const isOnlyCode = lockedOut > 0 && Boolean(showCodeReminder);
+  const isOnlyCode = lockedOut > 0 && Boolean(isCodeUnseen);
   const savedDrafts =
     lockedOut === 1 ? "your saved draft" : `your ${lockedOut} saved drafts`;
 
