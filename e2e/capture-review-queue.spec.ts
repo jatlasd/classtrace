@@ -112,6 +112,7 @@ test.describe("capture review queue focus", () => {
     await expectVisibleFocusInsideDialog(dialog);
     await dialog.getByRole("button", { name: /^Mary/ }).click();
     await expect(dialog.getByRole("heading", { name: "Mary" })).toBeFocused();
+    await dialog.getByRole("button", { name: "Save changes" }).click();
     await expect(
       dialog.getByRole("button", { name: "Approve and save" })
     ).toBeInViewport({ ratio: 1 });

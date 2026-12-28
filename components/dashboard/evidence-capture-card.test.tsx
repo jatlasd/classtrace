@@ -74,13 +74,11 @@ function CardHarness({
       rosterStudents={roster}
       classGroups={[{ id: "class_reading", name: "Reading" }]}
       isChangingStudent={false}
-      onChange={vi.fn()}
+      onSaveDraft={vi.fn()}
       onChangingStudentChange={vi.fn()}
       onApprove={vi.fn()}
       onSaved={vi.fn()}
       onCreateStudent={vi.fn()}
-      onPhotoAttach={vi.fn()}
-      onPhotoRemove={vi.fn()}
       isOneOfTwoVersions={false}
       onKeepAsNew={vi.fn()}
       onDelete={vi.fn()}
@@ -143,7 +141,7 @@ describe("EvidenceCaptureCard", () => {
     render(
       <CardHarness
         draft={{ content: photoContent, photoState: "elsewhere" }}
-        onPhotoRemove={onPhotoRemove}
+        onSaveDraft={onPhotoRemove}
       />
     );
 
@@ -158,7 +156,9 @@ describe("EvidenceCaptureCard", () => {
     expect(inputClick).toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Continue without photo" }));
-    expect(onPhotoRemove).toHaveBeenCalledOnce();
+    expect(onPhotoRemove).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onPhotoRemove).toHaveBeenCalledWith(expect.anything(), {}, null);
   });
 
   it("does not offer to continue without a photo that is all there is", () => {
@@ -206,7 +206,7 @@ describe("EvidenceCaptureCard", () => {
         <CardHarness
           draft={{ content: photoContent, photoState: "ready", photo: attached }}
           onApprove={onApprove}
-          onPhotoAttach={(next) => {
+          onSaveDraft={(_, __, next) => {
             onPhotoAttach(next);
             setAttached(next as typeof photo);
           }}
@@ -226,7 +226,9 @@ describe("EvidenceCaptureCard", () => {
     expect(onApprove).not.toHaveBeenCalled();
 
     finishProcessing({ success: true, photo: replacement });
-    await waitFor(() => expect(save).toHaveProperty("disabled", false));
+    const commit = await screen.findByRole("button", { name: "Save changes" });
+    expect(onPhotoAttach).not.toHaveBeenCalled();
+    fireEvent.click(commit);
     expect(onPhotoAttach).toHaveBeenCalledExactlyOnceWith(replacement);
   });
 

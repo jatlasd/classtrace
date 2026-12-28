@@ -178,13 +178,15 @@ Files: `components/dashboard/draft-review-queue.tsx`,
   the controls stay put. Closing returns focus to the opener.
 - The record leads with identity, handle and class beside Change student and a
   delete icon button. The Evidence note is 20px, or 17px when long, and is
-  edited in place.
+  edited in place. Unsaved changes stay in the open review. Save changes
+  updates the draft. Cancel, closing the review or switching drafts discards
+  the edits. Approval is unavailable until the edits are saved or canceled.
 - Filed as uses ruled rows: label, value, reason. The reason quotes the note,
   as in `From “struggled”` or `Best guess from “prompt”`. The evidence type is
   a native select beside its type mark and the date a native date input. Topic,
   Performance, Behavior, Tags and Follow-up open one inline editor at a time;
   Performance and Behavior add choice buttons. Escape restores the value and
-  Enter keeps it. A changed row reads “You changed this from …” or “Added by
+  Enter in a single-line field saves the draft. A changed row reads “You changed this from …” or “Added by
   you” with Undo.
 - Editing the note leaves the filing alone. If the new wording reads
   differently, a Live Soft panel names the difference and offers Use new
@@ -233,7 +235,7 @@ Files: `components/drafts/connect-browser.tsx`,
   and in Settings. It says how many drafts are waiting, where to find the code,
   and accepts the code in any case or spacing. The field is plain text, not a
   password field, so a password manager does not store it.
-- “No device has the code” is a quiet second action. Its confirmation states
+- “No device has the code” toggles a disclosure with an outlined Cancel and close button. Its confirmation states
   that waiting drafts will be deleted and saved evidence is not affected.
 - After creating a code, Capture offers a dismissible reminder to keep a private copy or connect another browser. Sign-out always warns about loss across tabs.
 - Settings shows the code only on request, in a Well, with Hide draft code

@@ -268,8 +268,9 @@ another address. The client also sends the workspace its page was opened for. A 
 refused, so a page left open across accounts cannot mix their work; the header
 never selects a workspace.
 
-**On the device.** `DraftStore` keeps one state per page. It saves shortly after
-each change and when the page is hidden, retries while the server is
+**On the device.** `DraftStore` keeps one state per page. The open review holds uncommitted edits in component state. Only capture and
+explicitly saved edits enter the sync store. It retries pending writes when
+the page is hidden, retries while the server is
 unreachable, and refreshes when the page regains focus or connection, or is used
 again after 30 seconds. It does not poll. IndexedDB holds the draft code and
 key, work the server has not confirmed, and draft photos, encrypted with a

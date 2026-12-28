@@ -133,6 +133,21 @@ describe("changing a draft on two devices at once", () => {
     return devices;
   }
 
+  it("splits on explicit save if the reviewed version changed during editing", async () => {
+    const { phone, laptop, id } = await phoneAndLaptop();
+    const base = laptop.draft(id);
+    phone.store.change(id, { evidenceNote: "Phone edit." });
+    await settle();
+    await laptop.refresh();
+    laptop.store.saveReview(base, { evidenceNote: "Laptop edit." });
+    await settle();
+    expect(laptop.draft(id).content.evidenceNote).toBe("Phone edit.");
+    expect(laptop.drafts().find((draft) => draft.id !== id)?.content).toMatchObject({
+      versionOf: id,
+      evidenceNote: "Laptop edit.",
+    });
+  });
+
   it("keeps both versions, and every device sees the same two", async () => {
     const { phone, laptop, id } = await changedOnBoth();
     await phone.refresh();

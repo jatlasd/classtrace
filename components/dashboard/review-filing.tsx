@@ -41,6 +41,7 @@ type ReviewFilingProps = {
   typeRef: Ref<HTMLSelectElement>;
   dateRef: Ref<HTMLInputElement>;
   onChange: (key: FilingKey, value: string) => void;
+  onSave?: (key: FilingKey, value: string) => void;
   onDateChange: (value: string) => void;
 };
 
@@ -156,6 +157,7 @@ export function ReviewFiling({
   typeRef,
   dateRef,
   onChange,
+  onSave,
   onDateChange,
 }: ReviewFilingProps) {
   const idPrefix = useId();
@@ -175,9 +177,10 @@ export function ReviewFiling({
     setOpenKey(key);
   }
 
-  function closeEditor(key: TextFilingKey, value: string): void {
+  function closeEditor(key: TextFilingKey, value: string, save = true): void {
     const tidied = tidyValue(key, value);
-    if (tidied !== values[key]) onChange(key, tidied);
+    if (save && onSave) onSave(key, tidied);
+    else if (tidied !== values[key]) onChange(key, tidied);
     setOpenKey(null);
     window.requestAnimationFrame(() =>
       document.getElementById(`${idPrefix}-${key}`)?.focus()
@@ -190,7 +193,7 @@ export function ReviewFiling({
   ): void {
     if (event.key === "Escape") {
       event.preventDefault();
-      closeEditor(key, valueWhenOpenedRef.current);
+      closeEditor(key, valueWhenOpenedRef.current, false);
       return;
     }
     if (
@@ -247,7 +250,7 @@ export function ReviewFiling({
             />
           )}
           <Button type="button" variant="outline" onClick={() => closeEditor(key, values[key])}>
-            Done
+            Save
           </Button>
         </div>
         {hint ? (
@@ -276,7 +279,7 @@ export function ReviewFiling({
                   }`}
                   onClick={() => {
                     if (key === "performance") {
-                      closeEditor(key, isSelected ? "" : choice);
+                      onChange(key, isSelected ? "" : choice);
                       return;
                     }
                     onChange(

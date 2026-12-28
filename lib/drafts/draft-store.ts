@@ -249,6 +249,32 @@ export class DraftStore {
     return entry.id;
   }
 
+  /** Publish all of a review's edits as one version, including any photo decision. */
+  saveReview(base: OpenDraft, changes: DraftReviewChanges, photo?: PhotoDraft | null): void {
+    const { id } = base;
+    const entry = this.#entries.get(id);
+    if (!entry || entry.approving || entry.endedAs || entry.discarding) return;
+    const content = { ...base.content, ...changes };
+    if (photo === null) content.photoId = null;
+    if (!photo && sameDraftContent(content, base.content)) return;
+    if (!sameDraftContent(base.content, entry.content) &&
+        (photo || !sameDraftContent(content, entry.content))) {
+      const copy = this.#copy(entry, {
+        ...content,
+        photoId: photo ? null : content.photoId,
+        versionOf: content.versionOf ?? id,
+      }, id, base.photo);
+      if (photo) this.#attach(copy, photo);
+      this.#emit({ type: "split", id, copyId: copy.id });
+      this.#changed(copy, 0);
+      return;
+    }
+    if (!photo && sameDraftContent(content, entry.content)) return;
+    this.#setContent(entry, content);
+    if (photo) this.#attach(entry, photo);
+    this.#changed(entry, 0);
+  }
+
   change(id: string, changes: DraftReviewChanges): void {
     const entry = this.#entries.get(id);
     if (!entry || entry.approving || entry.endedAs) return;
@@ -916,9 +942,14 @@ export class DraftStore {
   }
 
   /** Starts another draft of the same capture. It lasts no longer than the first. */
-  #copy(entry: Entry, version: DraftContent, source = entry.photoSource ?? entry.id): Entry {
+  #copy(
+    entry: Entry,
+    version: DraftContent,
+    source = entry.photoSource ?? entry.id,
+    originalPhoto?: PhotoDraft
+  ): Entry {
     const { capturedAt, photo } = entry;
-    const ready = photo.id === version.photoId ? photo.draft : undefined;
+    const ready = version.photoId ? originalPhoto ?? (photo.id === version.photoId ? photo.draft : undefined) : undefined;
     // Until the bytes arrive, retain the original authenticated reference
     // locally. A different draft needs its own photo ID and encryption.
     const content = ready ? { ...version, photoId: null } : version;

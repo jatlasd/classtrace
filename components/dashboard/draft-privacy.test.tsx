@@ -186,7 +186,7 @@ function editNote(value: string): void {
     reviewDialog().getByRole("textbox", { name: "Evidence note" }),
     { target: { value } }
   );
-  fireEvent.click(reviewDialog().getByRole("button", { name: "Done" }));
+  fireEvent.click(reviewDialog().getByRole("button", { name: "Save" }));
 }
 
 const phone = () => getPageDraftStore(WORKSPACE);
@@ -289,7 +289,7 @@ it("tells the server nothing about a draft until the teacher approves it", async
   fireEvent.change(reviewDialog().getByRole("textbox", { name: "Topic" }), {
     target: { value: PRIVATE["a correction"] },
   });
-  fireEvent.click(reviewDialog().getByRole("button", { name: "Done" }));
+  fireEvent.click(reviewDialog().getByRole("button", { name: "Save" }));
   await waitForSync("saved");
   const code = phone().code!;
   await expectNothingPrivate(code);

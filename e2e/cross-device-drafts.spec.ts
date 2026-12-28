@@ -137,7 +137,7 @@ test("a phone draft waits on the laptop, and the server cannot read it", async (
     .getByRole("textbox", { name: "Evidence note" })
     .fill(`Read the page with ${secrets.edit}.`);
   const edited = draftAnswer(laptop, "PUT");
-  await laptopReview.getByRole("button", { name: "Done" }).click();
+  await laptopReview.getByRole("button", { name: "Save", exact: true }).click();
   await edited;
 
   await openCapture(phone);

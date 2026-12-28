@@ -42,6 +42,9 @@ type InterpretationReviewPanelProps = {
   classGroups: StudentResolutionClassOption[];
   isChangingStudent: boolean;
   photoChangePending?: boolean;
+  pendingEdits?: boolean;
+  onCancelEdits?: () => void;
+  onSaveEdits?: (changes?: DraftReviewChanges) => void;
   /** Controls that act on the whole draft, shown beside the student. */
   actions?: React.ReactNode;
   /** A decision about the whole draft that pauses its review. */
@@ -115,6 +118,9 @@ export function InterpretationReviewPanel({
   classGroups,
   isChangingStudent,
   photoChangePending = false,
+  pendingEdits,
+  onCancelEdits,
+  onSaveEdits,
   actions,
   interruption,
   notice,
@@ -440,7 +446,7 @@ export function InterpretationReviewPanel({
                     id={`${idPrefix}-note-hint`}
                     className="text-[13px] text-fg-2"
                   >
-                    Saved exactly as written here.
+                    Save changes to keep this wording in the draft.
                   </p>
                   <div className="ml-auto flex gap-1">
                     {content.evidenceNote !== originalNote ? (
@@ -460,9 +466,12 @@ export function InterpretationReviewPanel({
                       type="button"
                       variant="outline"
                       disabled={isLocked}
-                      onClick={closeNoteEditor}
+                      onClick={() => {
+                        closeNoteEditor();
+                        onSaveEdits?.({});
+                      }}
                     >
-                      Done
+                      Save
                     </Button>
                   </div>
                 </div>
@@ -526,6 +535,7 @@ export function InterpretationReviewPanel({
               }}
               typeRef={typeRef}
               dateRef={dateRef}
+              onSave={onSaveEdits ? (key, value) => onSaveEdits(correctFiling(content, key, value)) : undefined}
               onChange={handleCorrection}
               onDateChange={(evidenceDate) => change({ evidenceDate })}
             />
@@ -542,50 +552,66 @@ export function InterpretationReviewPanel({
         </div>
 
         <div className="sticky bottom-0 mt-auto flex flex-col gap-2 border-t border-line bg-plate px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
-          <div
-            aria-live="polite"
-            className={`min-w-0 text-sm text-fg-2 ${
-              saveError || photoChangePending || blocker ? "" : "max-sm:hidden"
-            }`}
-          >
-            {saveError ? (
-              <p
-                ref={focusOnArrival}
-                role="alert"
-                tabIndex={-1}
-                className="text-danger outline-none focus-visible:ring-2 focus-visible:ring-fg"
+          {pendingEdits ? (
+            <>
+              <p role="status" className="text-sm text-fg-2">Unsaved draft changes</p>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button type="button" variant="outline" disabled={isLocked || photoChangePending} onClick={onCancelEdits}>
+                  Cancel
+                </Button>
+                <Button type="button" variant="solid" disabled={isLocked || photoChangePending || isChangingStudent} onClick={() => onSaveEdits?.()}>
+                  Save changes
+                </Button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div
+                aria-live="polite"
+                className={`min-w-0 text-sm text-fg-2 ${
+                  saveError || photoChangePending || blocker ? "" : "max-sm:hidden"
+                }`}
               >
-                {saveError}
-              </p>
-            ) : photoChangePending ? (
-              <p>Finishing photo processing…</p>
-            ) : blocker ? (
-              <p>{BLOCKED_APPROVAL[blocker].message}</p>
-            ) : student ? (
-              <p>Saves to {student.displayName}’s trace.</p>
-            ) : null}
-          </div>
-          <Button
-            type="button"
-            variant={blocker ? "outline" : "solid"}
-            data-approve-draft=""
-            className="h-12 w-full rounded-full px-6 text-[15px] sm:w-auto lg:h-11"
-            disabled={isLocked || photoChangePending}
-            onClick={handleApprove}
-          >
-            {blocker ? (
-              BLOCKED_APPROVAL[blocker].action
-            ) : (
-              <>
-                <Check aria-hidden="true" />
-                {savedEvidenceId
-                  ? "Evidence saved"
-                  : isSaving
-                    ? "Saving evidence…"
-                    : "Approve and save"}
-              </>
-            )}
-          </Button>
+                {saveError ? (
+                  <p
+                    ref={focusOnArrival}
+                    role="alert"
+                    tabIndex={-1}
+                    className="text-danger outline-none focus-visible:ring-2 focus-visible:ring-fg"
+                  >
+                    {saveError}
+                  </p>
+                ) : photoChangePending ? (
+                  <p>Finishing photo processing…</p>
+                ) : blocker ? (
+                  <p>{BLOCKED_APPROVAL[blocker].message}</p>
+                ) : student ? (
+                  <p>Saves to {student.displayName}’s trace.</p>
+                ) : null}
+              </div>
+              <Button
+                type="button"
+                variant={blocker ? "outline" : "solid"}
+                data-approve-draft=""
+                className="h-12 w-full rounded-full px-6 text-[15px] sm:w-auto lg:h-11"
+                disabled={isLocked || photoChangePending}
+                onClick={handleApprove}
+              >
+                {blocker ? (
+                  BLOCKED_APPROVAL[blocker].action
+                ) : (
+                  <>
+                    <Check aria-hidden="true" />
+                    {savedEvidenceId
+                      ? "Evidence saved"
+                      : isSaving
+                        ? "Saving evidence…"
+                        : "Approve and save"}
+                  </>
+                )}
+              </Button>
+            </>
+          )}
         </div>
       </div>
     </div>

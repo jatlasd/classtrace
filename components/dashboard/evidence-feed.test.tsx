@@ -220,7 +220,7 @@ describe("EvidenceFeed capture review", () => {
       within(dialog).getByRole("textbox", { name: "Evidence note" }),
       { target: { value } }
     );
-    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
   }
 
   function correct(
@@ -237,7 +237,7 @@ describe("EvidenceFeed capture review", () => {
     fireEvent.change(within(dialog).getByRole("textbox", { name: label }), {
       target: { value },
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
   }
 
   it("adds a capture to the counted review queue without opening a large panel", async () => {
@@ -293,6 +293,46 @@ describe("EvidenceFeed capture review", () => {
     ).toHaveLength(1);
   });
 
+  it("never syncs an edit until Save, and abandons it on close or row switch", async () => {
+    renderFeed();
+    await syncDrafts();
+    await capture("@Mary explained fractions.");
+    await capture("@Mary read aloud.");
+    const dialog = await openQueueFromToast();
+    await syncDrafts();
+    const saved = server.saves.mock.calls.length;
+    const original = page.store!.getSnapshot().drafts[0].content.evidenceNote;
+    fireEvent.click(within(dialog).getByRole("button", { name: "Edit note" }));
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Evidence note" }), {
+      target: { value: "Uncommitted correction." },
+    });
+    fireEvent.keyDown(dialog, { key: "Enter", ctrlKey: true });
+    expect(mocks.saveValidatedEvidence).not.toHaveBeenCalled();
+    await syncDrafts();
+    expect(server.saves).toHaveBeenCalledTimes(saved);
+    expect(storage.unsynced.size).toBe(0);
+    fireEvent.click(queueRows(dialog)[1]);
+    fireEvent.click(queueRows(dialog)[0]);
+    expect(within(dialog).queryByText("Uncommitted correction.")).toBeNull();
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "Evidence type" }), {
+      target: { value: "Progress monitoring" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(within(dialog).getByRole("combobox", { name: "Evidence type" })).not.toHaveProperty("value", "Progress monitoring");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Edit note" }));
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Evidence note" }), {
+      target: { value: "Uncommitted correction." },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: /Close/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Drafts to review, 2" }));
+    expect(within(dialog).queryByRole("textbox", { name: "Evidence note" })).toBeNull();
+    expect(page.store!.getSnapshot().drafts[0].content.evidenceNote).toBe(original);
+    editNote(dialog, "Committed correction.");
+    await syncDrafts();
+    expect(page.store!.getSnapshot().drafts[0].content.evidenceNote).toBe("Committed correction.");
+    expect(server.saves).toHaveBeenCalledTimes(saved + 1);
+  });
+
   it("keeps the compact row synchronized with reviewed fields across row switches", async () => {
     renderFeed();
     await syncDrafts();
@@ -303,10 +343,11 @@ describe("EvidenceFeed capture review", () => {
     editNote(dialog, "Mary reviewed the strategy carefully.");
     correct(dialog, "topic", "Topic", "fractions");
     correct(dialog, "tags", "Tags", "#math, review");
-    fireEvent.change(within(dialog).getByLabelText("Evidence type"), {
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "Evidence type" }), {
       target: { value: "Progress monitoring" },
     });
 
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
     expect(queueRows(dialog)[0].textContent).toContain(
       "Mary reviewed the strategy carefully."
     );
@@ -347,11 +388,13 @@ describe("EvidenceFeed capture review", () => {
     fireEvent.change(rosterSearch, { target: { value: "Mary" } });
     fireEvent.keyDown(rosterSearch, { key: "Enter" });
 
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
     expect(queueRows(dialog)[0].textContent).not.toContain("Needs");
     expect(within(dialog).getByRole("heading", { name: "Mary" })).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText("Evidence date"), {
       target: { value: "2026-05-31" },
     });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
     expect(queueRows(dialog)[0].textContent).toContain("Needs a date");
   });
 
@@ -392,6 +435,7 @@ describe("EvidenceFeed capture review", () => {
     fireEvent.change(search(), { target: { value: "jeff" } });
     fireEvent.keyDown(search(), { key: "Enter", ctrlKey: true });
     expect(mocks.saveValidatedEvidence).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
     expect(queueRows(dialog)[0].textContent).toContain("Jeff");
     expect(queueRows(dialog)[0].textContent).not.toContain("Changing");
 

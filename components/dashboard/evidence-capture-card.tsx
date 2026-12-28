@@ -12,8 +12,8 @@ import type {
 import { LocalPhotoPreview } from "@/components/evidence/local-photo-preview";
 import { Button } from "@/components/ui/button";
 import { ConfirmationPanel } from "@/components/ui/confirmation-panel";
-import type { DraftReviewChanges } from "@/lib/drafts/draft-content";
-import type { DraftDescription } from "@/lib/drafts/draft-review";
+import { sameDraftContent, type DraftReviewChanges } from "@/lib/drafts/draft-content";
+import { describeDraft, type DraftDescription } from "@/lib/drafts/draft-review";
 import type { OpenDraft } from "@/lib/drafts/draft-store";
 import {
   normalizeEvidencePhoto,
@@ -36,7 +36,7 @@ type EvidenceCaptureCardProps = {
   isChangingStudent: boolean;
   /** Two devices changed this draft at once, and this is one of the results. */
   isOneOfTwoVersions: boolean;
-  onChange: (changes: DraftReviewChanges) => void;
+  onSaveDraft: (base: OpenDraft, changes: DraftReviewChanges, photo?: PhotoDraft | null) => void;
   onChangingStudentChange: (isChanging: boolean) => void;
   onApprove: (
     reviewed: ReviewedEvidenceInput
@@ -48,32 +48,47 @@ type EvidenceCaptureCardProps = {
   onCreateStudent: (
     input: CreateStudentFromReviewInput
   ) => Promise<CreateStudentFromReviewResult>;
-  onPhotoAttach: (photo: PhotoDraft) => void;
-  onPhotoRemove: () => void;
   onKeepAsNew: () => void;
   onDelete: () => void;
 };
 
 export function EvidenceCaptureCard({
   draft,
-  review,
+  review: savedReview,
   timestamp,
   earliestDate,
   rosterStudents,
   classGroups,
   isChangingStudent,
   isOneOfTwoVersions,
-  onChange,
+  onSaveDraft,
   onChangingStudentChange,
   onApprove,
   onSaved,
   onCreateStudent,
-  onPhotoAttach,
-  onPhotoRemove,
   onKeepAsNew,
   onDelete,
 }: EvidenceCaptureCardProps) {
-  const { content, endedAs, photo, photoState } = draft;
+  const { endedAs } = draft;
+  const [edit, setEdit] = useState<{
+    base: OpenDraft;
+    changes: DraftReviewChanges;
+    replacement?: PhotoDraft | null;
+  }>();
+  const [editSession, setEditSession] = useState(0);
+  const base = edit?.base ?? draft;
+  const content = edit ? { ...base.content, ...edit.changes } : draft.content;
+  const replacement = edit?.replacement;
+  const photoBase = draft.content.photoId === base.content.photoId ? draft : base;
+  const photo = replacement === undefined ? photoBase.photo : replacement;
+  const photoState = replacement === undefined ? photoBase.photoState : photo ? "ready" : "none";
+  const review = edit ? describeDraft(content, {
+    roster: rosterStudents,
+    photo: photoState,
+    earliestDate,
+    studentChanging: isChangingStudent,
+  }) : savedReview;
+
   const photoErrorId = useId();
   const [isReviewSavePending, setIsReviewSavePending] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
@@ -83,6 +98,30 @@ export function EvidenceCaptureCard({
   const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
   const hasNote = Boolean(review.evidenceNote || content.rawNote.trim());
   const isPhotoLocked = isProcessingPhoto || isReviewSavePending;
+
+  function stage(changes: DraftReviewChanges, photo = replacement) {
+    const next = { ...edit?.changes, ...changes };
+    const unchanged = photo === undefined && sameDraftContent({ ...base.content, ...next }, base.content);
+    setEdit(unchanged ? undefined : { base, changes: next, replacement: photo });
+  }
+
+  function resetEdits() {
+    setEdit(undefined);
+    setPhotoError("");
+    setEditSession((session) => session + 1);
+    onChangingStudentChange(false);
+  }
+
+  function saveEdits(lastChange?: DraftReviewChanges) {
+    if (isProcessingPhoto || isChangingStudent || endedAs) return;
+    onSaveDraft(base, { ...edit?.changes, ...lastChange }, replacement);
+    if (lastChange) setEdit(undefined);
+    else resetEdits();
+  }
+
+  function onPhotoRemove() {
+    stage({}, null);
+  }
 
   async function handlePhotoFile(file: File | undefined): Promise<void> {
     if (!file) return;
@@ -94,7 +133,11 @@ export function EvidenceCaptureCard({
         setPhotoError(result.error);
         return;
       }
-      onPhotoAttach(result.photo);
+      setEdit((current) => ({
+        base: current?.base ?? draft,
+        changes: current?.changes ?? {},
+        replacement: result.photo,
+      }));
     } catch {
       setPhotoError("This photo could not be attached. Choose it again.");
     } finally {
@@ -156,7 +199,7 @@ export function EvidenceCaptureCard({
             <p className="text-[13px] leading-relaxed text-fg-2">
               This photo is encrypted on your device before it syncs.
             </p>
-            {draft.photoAtRisk ? (
+            {draft.photoAtRisk && replacement === undefined ? (
               <p role="alert" className="text-[13px] text-danger">
                 This browser could not store the photo. Keep this page open
                 until the draft has synced.
@@ -271,6 +314,10 @@ export function EvidenceCaptureCard({
 
   return (
     <InterpretationReviewPanel
+      key={editSession}
+      pendingEdits={Boolean(edit)}
+      onCancelEdits={resetEdits}
+      onSaveEdits={saveEdits}
       content={content}
       review={review}
       timestamp={timestamp}
@@ -299,11 +346,13 @@ export function EvidenceCaptureCard({
       }
       interruption={interruption}
       notice={
-        isOneOfTwoVersions
+        edit && base.remoteChanges !== draft.remoteChanges
+          ? "This draft changed elsewhere. Saving your changes will keep both versions."
+          : isOneOfTwoVersions
           ? "This draft was changed on two devices, so both versions were kept. Compare them before approving. Only one version can become evidence."
           : ""
       }
-      onChange={onChange}
+      onChange={stage}
       onChangingStudentChange={onChangingStudentChange}
       onConfirm={onApprove}
       onSaved={onSaved}

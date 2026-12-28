@@ -405,6 +405,7 @@ export function EvidenceFeed({
     const store = getPageDraftStore(workspaceId);
     return (
       <EvidenceCaptureCard
+        key={`${id}-${isDraftQueueOpen && activeDraftId === id}`}
         draft={draft}
         review={reviews.get(id)!}
         timestamp={formatCaptureTime(draft.capturedAt)}
@@ -416,15 +417,13 @@ export function EvidenceFeed({
           draft.content.versionOf !== null ||
           drafts.some(({ content }) => content.versionOf === id)
         }
-        onChange={(changes) => store.change(id, changes)}
+        onSaveDraft={(base, changes, photo) => store.saveReview(base, changes, photo)}
         onChangingStudentChange={(isChanging) =>
           setChangingStudent(id, isChanging)
         }
         onApprove={(reviewed) => handleApprove(draft, reviewed)}
         onSaved={handleSaveCompleted}
         onCreateStudent={handleCreateStudent}
-        onPhotoAttach={(photo) => store.attachPhoto(id, photo)}
-        onPhotoRemove={() => store.removePhoto(id)}
         onKeepAsNew={() => {
           markDraftRemovalIntent(false);
           openDraft(store.keepAsNew(id));
