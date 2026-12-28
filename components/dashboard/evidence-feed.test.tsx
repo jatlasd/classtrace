@@ -658,6 +658,15 @@ describe("EvidenceFeed capture review", () => {
     renderFeed();
     await syncDrafts();
     fireEvent.click(screen.getByRole("button", { name: "No device has the code" }));
+    const toggle = screen.getByRole("button", { name: "No device has the code" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const cancel = screen.getByRole("button", { name: "Cancel and close" });
+    expect(document.activeElement).toBe(cancel);
+    fireEvent.click(cancel);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
     const confirmation = screen.getByRole("alertdialog");
     expect(confirmation.textContent).toContain("Saved evidence is not affected");
     fireEvent.click(

@@ -1,7 +1,7 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
-import { MonitorSmartphone } from "lucide-react";
+import { useId, useRef, useState, type FormEvent } from "react";
+import { ChevronDown, ChevronUp, MonitorSmartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmationPanel } from "@/components/ui/confirmation-panel";
 import { getPageDraftStore } from "@/lib/drafts/page-draft-store";
@@ -12,6 +12,10 @@ const ERRORS = {
   incomplete: "A draft code has 16 letters and numbers. Check it and try again.",
   wrong: "That code doesn’t open your drafts. Check it against your other device.",
 } as const;
+
+function revealReset(panel: HTMLDivElement | null) {
+  panel?.scrollIntoView?.({ block: "nearest" });
+}
 
 function countDrafts(count: number): string {
   return `${count} draft${count === 1 ? "" : "s"}`;
@@ -30,6 +34,12 @@ export function ConnectBrowser({
   lockedDrafts: number;
 }) {
   const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  function collapse() {
+    setIsStartingOver(false);
+    trigger.current?.focus();
+  }
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [isBusy, setIsBusy] = useState(false);
@@ -124,33 +134,44 @@ export function ConnectBrowser({
         ) : null}
       </form>
 
+      <Button
+        ref={trigger}
+        type="button"
+        variant="outline"
+        className="min-h-11 bg-plate"
+        aria-expanded={isStartingOver}
+        aria-controls={isStartingOver ? `${id}-reset` : undefined}
+        disabled={isBusy}
+        onClick={() => setIsStartingOver(!isStartingOver)}
+      >
+        No device has the code
+        {isStartingOver ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
+      </Button>
       {isStartingOver ? (
-        <ConfirmationPanel
-          ariaLabel="Start over with a new draft code?"
-          description={`Only a device you have connected can show your code. ClassTrace can’t recover it or open your drafts. Starting over permanently deletes ${
-            lockedDrafts === 0
-              ? "any drafts"
-              : `the ${countDrafts(lockedDrafts)}`
-          } waiting on your account. Saved evidence is not affected.`}
-          confirmLabel="Delete drafts and start over"
-          pendingLabel="Starting over…"
-          cancelLabel="Keep looking for the code"
-          initialFocus="cancel"
-          tone="destructive"
-          disabled={isBusy}
-          onConfirm={handleStartOver}
-          onCancel={() => setIsStartingOver(false)}
-        />
-      ) : (
-        <button
-          type="button"
-          disabled={isBusy}
-          onClick={() => setIsStartingOver(true)}
-          className="focus-ring min-h-11 rounded-sm text-sm font-semibold text-fg underline decoration-line-2 underline-offset-4 hover:decoration-fg lg:min-h-0"
+        <div
+          id={`${id}-reset`}
+          className="scroll-mb-8 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+          ref={revealReset}
         >
-          No device has the code
-        </button>
-      )}
+          <ConfirmationPanel
+            ariaLabel="Start over with a new draft code?"
+            description={`Only a device you have connected can show your code. ClassTrace can’t recover it or open your drafts. Starting over permanently deletes ${
+              lockedDrafts === 0
+                ? "any drafts"
+                : `the ${countDrafts(lockedDrafts)}`
+            } waiting on your account. Saved evidence is not affected.`}
+            confirmLabel="Delete drafts and start over"
+            pendingLabel="Starting over…"
+            cancelLabel="Cancel and close"
+            cancelVariant="outline"
+            initialFocus="cancel"
+            tone="destructive"
+            disabled={isBusy}
+            onConfirm={handleStartOver}
+            onCancel={collapse}
+          />
+        </div>
+      ) : null}
     </section>
   );
 }

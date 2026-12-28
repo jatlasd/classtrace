@@ -10,6 +10,7 @@ type ConfirmationPanelProps = {
   confirmLabel: string;
   confirmAriaLabel?: string;
   cancelLabel?: string;
+  cancelVariant?: "outline" | "ghost";
   initialFocus?: "confirm" | "cancel";
   disabled?: boolean;
   pendingLabel?: string;
@@ -25,6 +26,7 @@ export function ConfirmationPanel({
   confirmLabel,
   confirmAriaLabel,
   cancelLabel = "Cancel",
+  cancelVariant = "ghost",
   initialFocus = "confirm",
   disabled = false,
   pendingLabel,
@@ -81,7 +83,7 @@ export function ConfirmationPanel({
         </Button>
         <Button
           type="button"
-          variant="ghost"
+          variant={cancelVariant}
           size="sm"
           autoFocus={initialFocus === "cancel"}
           onClick={onCancel}
