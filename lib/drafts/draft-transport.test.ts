@@ -47,6 +47,17 @@ describe("draft transport", () => {
     );
   });
 
+  it("counts any answer as reachable, and asks for no drafts to find out", async () => {
+    const fetch = answerWith(new Response(null, { status: 409 }));
+    expect(await transport.isReachable()).toBe(true);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      "/app/drafts",
+      expect.not.objectContaining({ headers: expect.anything() })
+    );
+    answerWith(new TypeError("Failed to fetch"));
+    expect(await transport.isReachable()).toBe(false);
+  });
+
   it("does not ask a closing page to send more than browsers allow", async () => {
     const fetch = answerWith(Response.json({ status: "saved" }));
     const content = `v1.${"A".repeat(70_000)}` as SealedDraft;

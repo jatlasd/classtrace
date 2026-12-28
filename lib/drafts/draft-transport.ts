@@ -21,6 +21,8 @@ import { routes } from "@/lib/routes";
 const REQUEST_TIMEOUT_MS = 15_000;
 /** A school network or a weak phone signal can take a while over a photo. */
 const PHOTO_TIMEOUT_MS = 60_000;
+/** Signing out waits for this, so it gives up sooner than a save would. */
+const REACHABLE_TIMEOUT_MS = 8_000;
 /** Browsers refuse a request that outlives its page if it is larger than this. */
 const KEEPALIVE_LIMIT = 60_000;
 
@@ -41,6 +43,8 @@ export type DraftTransport = {
   ): Promise<SavePhotoResult>;
   /** Null when the server does not have it. */
   loadPhoto(reference: DraftPhotoReference): Promise<SealedPhoto | null>;
+  /** Any answer counts, so an expired sign-in is still reachable. */
+  isReachable(): Promise<boolean>;
 };
 
 /** `refused` cannot succeed by retrying. `other_account` needs a page reload. */
@@ -134,5 +138,18 @@ export function createDraftTransport(workspaceId: string): DraftTransport {
         },
         PHOTO_TIMEOUT_MS
       ),
+    async isReachable() {
+      try {
+        // Without the workspace header, the server answers without reading drafts.
+        await fetch(routes.drafts, {
+          cache: "no-store",
+          redirect: "manual",
+          signal: AbortSignal.timeout(REACHABLE_TIMEOUT_MS),
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    },
   };
 }

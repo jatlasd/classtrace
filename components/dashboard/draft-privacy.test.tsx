@@ -63,6 +63,7 @@ const PRIVATE = {
   "the student": "student_mary",
   "a change made offline": "thunderstorm",
   "a change on another device": "butterscotch",
+  "a change not saved yet": "hummingbird",
 };
 
 const WORKSPACE = "workspace_1";
@@ -186,7 +187,7 @@ function editNote(value: string): void {
     reviewDialog().getByRole("textbox", { name: "Evidence note" }),
     { target: { value } }
   );
-  fireEvent.click(reviewDialog().getByRole("button", { name: "Save" }));
+  fireEvent.click(reviewDialog().getByRole("button", { name: "Save changes" }));
 }
 
 const phone = () => getPageDraftStore(WORKSPACE);
@@ -289,10 +290,24 @@ it("tells the server nothing about a draft until the teacher approves it", async
   fireEvent.change(reviewDialog().getByRole("textbox", { name: "Topic" }), {
     target: { value: PRIVATE["a correction"] },
   });
-  fireEvent.click(reviewDialog().getByRole("button", { name: "Save" }));
+  fireEvent.click(reviewDialog().getByRole("button", { name: "Save changes" }));
   await waitForSync("saved");
   const code = phone().code!;
   await expectNothingPrivate(code);
+
+  // Unsaved changes are not sent at all, even encrypted.
+  const saves = () => server.requests.filter(({ method }) => method === "PUT").length;
+  const savesBefore = saves();
+  fireEvent.click(reviewDialog().getByRole("button", { name: "Edit note" }));
+  fireEvent.change(reviewDialog().getByRole("textbox", { name: "Evidence note" }), {
+    target: { value: `Half a ${PRIVATE["a change not saved yet"]}` },
+  });
+  phone().saveBeforeHiding();
+  await act(() => phone().refresh());
+  await act(() => phone().flush(5_000));
+  expect(saves()).toBe(savesBefore);
+  await expectNothingPrivate(code);
+  fireEvent.click(reviewDialog().getByRole("button", { name: "Cancel" }));
 
   // Lose the connection, close to signing out, and come back.
   server.state.isReachable = false;
@@ -319,9 +334,10 @@ it("tells the server nothing about a draft until the teacher approves it", async
     PRIVATE["a change made offline"]
   );
   expect(await onLaptop.photo!.blob.text()).toBe(PRIVATE["the photo"]);
-  laptop.change(onLaptop.id, {
+  laptop.edit(onLaptop.id, {
     evidenceNote: PRIVATE["a change on another device"],
   });
+  laptop.saveEdit(onLaptop.id);
   await laptop.flush(5_000);
   await laptop.close();
   editNote(`Kept ${PRIVATE["the reviewed note"]}.`);

@@ -55,10 +55,15 @@ async function startOverIfAsked(page: Page): Promise<void> {
   const ready = page.getByText("No drafts to review");
   await expect(connect.or(ready).first()).toBeVisible();
   if (!(await connect.isVisible())) return;
-  await connect.getByRole("button", { name: "No device has the code" }).click();
-  await connect
-    .getByRole("button", { name: "Delete drafts and start over" })
-    .click();
+  const deletes = connect.getByRole("button", { name: "No device has the code" });
+  if (await deletes.isVisible()) {
+    await deletes.click();
+    await connect
+      .getByRole("button", { name: "Delete drafts and start over" })
+      .click();
+  } else {
+    await connect.getByRole("button", { name: "Make a new code" }).click();
+  }
   await expect(connect).toHaveCount(0);
 }
 
@@ -103,8 +108,9 @@ test("a phone draft waits on the laptop, and the server cannot read it", async (
   await phoneReview.getByRole("button", { name: /^(Add|Change) topic/ }).click();
   const topic = phoneReview.getByRole("textbox", { name: "Topic" });
   await topic.fill(secrets.topic);
-  const corrected = draftAnswer(phone, "PUT");
   await topic.press("Enter");
+  const corrected = draftAnswer(phone, "PUT");
+  await phoneReview.getByRole("button", { name: "Save changes" }).click();
   await corrected;
 
   // Read the code in the phone's settings and type it once on the laptop.
@@ -137,7 +143,7 @@ test("a phone draft waits on the laptop, and the server cannot read it", async (
     .getByRole("textbox", { name: "Evidence note" })
     .fill(`Read the page with ${secrets.edit}.`);
   const edited = draftAnswer(laptop, "PUT");
-  await laptopReview.getByRole("button", { name: "Save", exact: true }).click();
+  await laptopReview.getByRole("button", { name: "Save changes" }).click();
   await edited;
 
   await openCapture(phone);

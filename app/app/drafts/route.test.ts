@@ -103,13 +103,16 @@ describe("/app/drafts", () => {
 
   it("names or replaces the draft code by its label", async () => {
     mocks.replaceKey.mockResolvedValue({ keyId: "key_1" });
-    const named = await POST(request("POST", { from: null, to: "key_1" }));
+    const key = { from: null, to: "key_1", deleteDrafts: false };
+    const named = await POST(request("POST", key));
     expect(await named.json()).toEqual({ keyId: "key_1" });
-    expect(mocks.replaceKey).toHaveBeenCalledExactlyOnceWith("workspace_a", {
-      from: null,
-      to: "key_1",
-    });
-    for (const body of [{ to: "key_1" }, { from: null, to: "" }]) {
+    expect(mocks.replaceKey).toHaveBeenCalledExactlyOnceWith("workspace_a", key);
+    for (const body of [
+      { to: "key_1", deleteDrafts: false },
+      { from: null, to: "", deleteDrafts: false },
+      // Deleting drafts is never assumed.
+      { from: "key_0", to: "key_1" },
+    ]) {
       expect((await POST(request("POST", body))).status).toBe(400);
     }
     expect(mocks.replaceKey).toHaveBeenCalledOnce();

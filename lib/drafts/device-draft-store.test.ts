@@ -74,6 +74,27 @@ describe("device draft store", () => {
     expect(browser.rows("unsynced")).toHaveLength(1);
   });
 
+  it("hands over an unsaved edit, and drops one it cannot read but not its draft", async () => {
+    const closed = createDeviceDraftStore("workspace_1");
+    await closed.claim();
+    const saved = draft("draft_1");
+    const edit = {
+      base: saved.content,
+      content: { ...saved.content, evidenceNote: "Half a sentence" },
+    };
+    const broken = { base: saved.content, content: { ...saved.content, photoId: 7 } };
+    await closed.put({ ...saved, edit });
+    await closed.put({
+      ...draft("draft_2"),
+      edit: broken as unknown as typeof edit,
+    });
+
+    browser.closePages();
+    const claimed = await createDeviceDraftStore("workspace_1").claim();
+    expect(claimed.find(({ id }) => id === "draft_1")).toEqual({ ...saved, edit });
+    expect(claimed.find(({ id }) => id === "draft_2")).toEqual(draft("draft_2"));
+  });
+
   it("never stores a note or its handle in readable form", async () => {
     const store = createDeviceDraftStore("workspace_1");
     await store.put(draft("draft_1", "@Mary cried during fractions"));
@@ -237,7 +258,7 @@ describe("device draft store", () => {
   it("keeps the draft code for each workspace, and never in readable form", async () => {
     const code = "7K3M9QXT2B4HWZ0R";
     const key = await deriveDraftKey(code, "workspace_1");
-    const held = { code, key };
+    const held = { code, key, isNew: true };
     const store = createDeviceDraftStore("workspace_1");
     expect(await store.loadCode()).toBeNull();
     expect(await store.saveCode(held, { replace: false })).toEqual(held);

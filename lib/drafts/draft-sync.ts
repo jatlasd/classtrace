@@ -81,7 +81,12 @@ export type SavePhotoResult =
 export type DiscardDraftRequest = { id: string; revision: number };
 
 /** Names the code that opens a teacher's drafts, if `from` is still current. */
-export type ReplaceDraftKeyRequest = { from: string | null; to: string };
+export type ReplaceDraftKeyRequest = {
+  from: string | null;
+  to: string;
+  /** Otherwise nothing changes while a draft still needs `from`. */
+  deleteDrafts: boolean;
+};
 
 const IDENTIFIER = /^[A-Za-z0-9_-]{1,128}$/;
 

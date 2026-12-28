@@ -198,6 +198,12 @@ left, nobody can open the waiting drafts, including ClassTrace. The teacher can
 start over with a new code, which deletes the unreadable drafts after a
 confirmation. Saved evidence is never affected.
 
+When no open draft uses the old code there is nothing to lose, so the teacher
+can make a new one without that confirmation. That request never deletes: the
+foreign key from drafts to the workspace's key ID refuses the change if a draft
+has arrived meanwhile. Either way, other connected browsers then ask for the
+new code.
+
 **Capture never waits for a code.** An unconnected browser captures, reviews and
 approves its own drafts. They stay on that browser until it is connected, and
 then sync.
@@ -249,8 +255,8 @@ both: the saved draft stays as it is and the work here becomes a second draft
 that says where it came from. There is no merging. A device chooses a `writeId`
 for each save, so it can recognize its own save after a lost response.
 An unresolved write keeps the local recovery copy even after undo. An approval
-reported by another device cannot confirm unsynced changes. Those changes
-remain available for review.
+reported by another device cannot confirm unsynced or unsaved changes. Those
+changes remain available for review.
 
 **Photos.** Photo bytes are normalized and metadata-stripped locally, sealed,
 and uploaded once, after the draft's text, one photo at a time. Text edits
@@ -258,18 +264,34 @@ never send the photo again. A workspace can hold 100 draft photos. New drafts an
 arrives, other devices say so. iOS stops a page soon after the phone locks and has no background sync, so
 an interrupted upload can resume when ClassTrace is opened there. The local
 draft reference stays with pending photo bytes. A conflict copy waits for the
-original photo before sealing its own copy with fresh IDs.
+original photo before sealing its own copy with fresh IDs. If the server no
+longer has that photo, the copy goes on without it and asks for a photo
+decision like any other draft that is missing one. A replaced photo stays on the
+device until the server confirms the draft that no longer names it, because
+another device's version may still win and need it.
 
 **Transport.** `/app/drafts` and `/app/drafts/photo` are route handlers, because
-Server Actions from one page run in turn and a slow autosave would hold up
+Server Actions from one page run in turn and a slow draft save would hold up
 approval. They require a same-origin request and the current accepted workspace.
 Requests refuse redirects, so an expired sign-in cannot send a draft on to
 another address. The client also sends the workspace its page was opened for. A mismatch is
 refused, so a page left open across accounts cannot mix their work; the header
 never selects a workspace.
 
-**On the device.** `DraftStore` keeps one state per page. The open review holds uncommitted edits in component state. Only capture and
-explicitly saved edits enter the sync store. It retries pending writes when
+**On the device.** `DraftStore` keeps one state per page and separates three kinds of work:
+
+- An unsaved edit is what the teacher has changed in review but not saved. It
+  is held beside the draft and in IndexedDB, survives navigation, a reload and
+  another device ending the draft, and is never sent, even encrypted. Save
+  changes turns all of it into the draft at once; Cancel discards it. A draft
+  with one cannot be approved.
+- A draft is what was captured or explicitly saved. Only this syncs.
+- Evidence is what was approved.
+
+A save made after another device changed the draft follows the same rule as any
+other conflict and keeps both versions.
+
+The store retries pending writes when
 the page is hidden, retries while the server is
 unreachable, and refreshes when the page regains focus or connection, or is used
 again after 30 seconds. It does not poll. IndexedDB holds the draft code and
@@ -278,7 +300,7 @@ separate non-extractable key. That key is in the same browser profile, so it
 protects against casual inspection, not against someone using that profile. If
 storage is refused, the page says so and asks to stay open.
 
-**Sign-out.** Sign-out first tries to sync, then always confirms browser-wide cleanup. No browser can know that another copy of the code still exists. It clears IndexedDB, its keys and the report handoff, and broadcasts a
+**Sign-out.** Sign-out first checks that ClassTrace can be reached, because clearing cannot be undone and signing out offline would fail after it. It then tries to sync, and always confirms browser-wide cleanup. No browser can know that another copy of the code still exists. It clears IndexedDB, its keys and the report handoff, and broadcasts a
 content-free signal so other open tabs clear too. An expired sign-in clears
 nothing, and another account on the same browser never uses this key.
 

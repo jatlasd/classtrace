@@ -8,6 +8,11 @@ import { getPageDraftStore } from "@/lib/drafts/page-draft-store";
 
 const UNREACHABLE = "ClassTrace could not be reached. Check your connection and try again.";
 
+const NO_ROOM =
+  "This browser can’t keep a draft code. Start over on another device.";
+const DRAFTS_WAITING =
+  "Another device has just synced, so nothing was changed. Enter the code from that device.";
+
 const ERRORS = {
   incomplete: "A draft code has 16 letters and numbers. Check it and try again.",
   wrong: "That code doesn’t open your drafts. Check it against your other device.",
@@ -70,13 +75,14 @@ export function ConnectBrowser({
     });
   }
 
-  function handleStartOver(): void {
+  function handleStartOver(deleteDrafts: boolean): void {
     void run(async () => {
-      const hasStarted = await getPageDraftStore(workspaceId).startOver();
+      const result = await getPageDraftStore(workspaceId).startOver({
+        deleteDrafts,
+      });
       setIsStartingOver(false);
-      return hasStarted
-        ? ""
-        : "This browser can’t keep a draft code. Start over on another device.";
+      if (result === "started") return "";
+      return result === "no_room" ? NO_ROOM : DRAFTS_WAITING;
     });
   }
 
@@ -134,44 +140,67 @@ export function ConnectBrowser({
         ) : null}
       </form>
 
-      <Button
-        ref={trigger}
-        type="button"
-        variant="outline"
-        className="min-h-11 bg-plate"
-        aria-expanded={isStartingOver}
-        aria-controls={isStartingOver ? `${id}-reset` : undefined}
-        disabled={isBusy}
-        onClick={() => setIsStartingOver(!isStartingOver)}
-      >
-        No device has the code
-        {isStartingOver ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
-      </Button>
-      {isStartingOver ? (
-        <div
-          id={`${id}-reset`}
-          className="scroll-mb-8 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
-          ref={revealReset}
-        >
-          <ConfirmationPanel
-            ariaLabel="Start over with a new draft code?"
-            description={`Only a device you have connected can show your code. ClassTrace can’t recover it or open your drafts. Starting over permanently deletes ${
-              lockedDrafts === 0
-                ? "any drafts"
-                : `the ${countDrafts(lockedDrafts)}`
-            } waiting on your account. Saved evidence is not affected.`}
-            confirmLabel="Delete drafts and start over"
-            pendingLabel="Starting over…"
-            cancelLabel="Cancel and close"
-            cancelVariant="outline"
-            initialFocus="cancel"
-            tone="destructive"
+      {lockedDrafts === 0 ? (
+        <div className="space-y-2">
+          <p className="text-sm leading-relaxed text-fg-2">
+            No code to enter? No drafts are waiting on your account, so making a
+            new code deletes nothing. Any other browser you connected will then
+            ask for the new one.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 bg-plate"
             disabled={isBusy}
-            onConfirm={handleStartOver}
-            onCancel={collapse}
-          />
+            onClick={() => handleStartOver(false)}
+          >
+            Make a new code
+          </Button>
         </div>
-      ) : null}
+      ) : (
+        <>
+          <Button
+            ref={trigger}
+            type="button"
+            variant="outline"
+            className="min-h-11 bg-plate"
+            aria-expanded={isStartingOver}
+            aria-controls={isStartingOver ? `${id}-reset` : undefined}
+            disabled={isBusy}
+            onClick={() => setIsStartingOver(!isStartingOver)}
+          >
+            No device has the code
+            {isStartingOver ? (
+              <ChevronUp aria-hidden />
+            ) : (
+              <ChevronDown aria-hidden />
+            )}
+          </Button>
+          {isStartingOver ? (
+            <div
+              id={`${id}-reset`}
+              className="scroll-mb-8 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+              ref={revealReset}
+            >
+              <ConfirmationPanel
+                ariaLabel="Start over with a new draft code?"
+                description={`Only a device you have connected can show your code. ClassTrace can’t recover it or open your drafts. Starting over permanently deletes the ${countDrafts(
+                  lockedDrafts
+                )} waiting on your account. Saved evidence is not affected.`}
+                confirmLabel="Delete drafts and start over"
+                pendingLabel="Starting over…"
+                cancelLabel="Cancel and close"
+                cancelVariant="outline"
+                initialFocus="cancel"
+                tone="destructive"
+                disabled={isBusy}
+                onConfirm={() => handleStartOver(true)}
+                onCancel={collapse}
+              />
+            </div>
+          ) : null}
+        </>
+      )}
     </section>
   );
 }

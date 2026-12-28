@@ -27,8 +27,8 @@ function respond(status: number, body: unknown = null): Response {
 
 /**
  * Every draft request passes here. Draft sync uses routes because Server
- * Actions from one page run in turn, so a slow autosave would hold up the
- * teacher's approval.
+ * Actions from one page run in turn, so a slow draft save would hold up
+ * the teacher's approval.
  */
 export async function handleDraftRequest(
   request: Request,

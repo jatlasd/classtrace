@@ -116,7 +116,6 @@ export function EvidenceFeed({
   const [changingStudentIds, setChangingStudentIds] = useState<Set<string>>(
     () => new Set()
   );
-  const [dismissedReminder, setDismissedReminder] = useState(false);
   const {
     status, closed, showCodeReminder, recoveryIncomplete, connection,
     lockedDrafts, drafts, keepsUnsyncedWork,
@@ -174,6 +173,18 @@ export function EvidenceFeed({
 
     if (event.type === "left_behind") {
       if (event.reason === "approved") savedEvidence.refreshAfterMutation();
+      return;
+    }
+
+    if (event.type === "approval_failed") {
+      if (wasOpen) return;
+      const student = reviews.get(event.id)?.student;
+      setToast({
+        kind: "notice",
+        message: `${
+          student ? `${student.displayName}’s observation` : "An observation"
+        } wasn’t saved. Open its draft to see why.`,
+      });
       return;
     }
 
@@ -267,7 +278,11 @@ export function EvidenceFeed({
         ? "Photo still on another device"
         : "Synced";
     if (draft.endedAs) sync = "";
-    else if (draft.sync === "saving") sync = "Saving…";
+    else if (draft.edit) {
+      sync = keepsUnsyncedWork
+        ? "Unsaved changes, only on this device"
+        : "Unsaved changes. Keep this page open";
+    } else if (draft.sync === "saving") sync = "Saving…";
     else if (draft.syncError) sync = `${onlyHere}. ${draft.syncError}`;
     else if (isWaiting) {
       sync = keepsUnsyncedWork
@@ -287,9 +302,16 @@ export function EvidenceFeed({
       note: preview.note,
       filing: preview.filing,
       timestamp: formatCaptureTime(draft.capturedAt),
-      attention: draft.endedAs ? "Ended elsewhere" : preview.attention,
+      attention: draft.endedAs
+        ? "Ended elsewhere"
+        : draft.approvalError
+          ? "Not saved"
+          : draft.edit
+            ? "Unsaved changes"
+            : preview.attention,
       hasPhoto: draft.photoState !== "none",
       isWaiting,
+      hasUnsavedChanges: draft.edit !== null,
       sync,
       expiry: formatExpiry(draft.expiresAt),
       isExpiringSoon: isExpiringSoon(draft.expiresAt),
@@ -405,7 +427,7 @@ export function EvidenceFeed({
     const store = getPageDraftStore(workspaceId);
     return (
       <EvidenceCaptureCard
-        key={`${id}-${isDraftQueueOpen && activeDraftId === id}`}
+        key={id}
         draft={draft}
         review={reviews.get(id)!}
         timestamp={formatCaptureTime(draft.capturedAt)}
@@ -417,7 +439,10 @@ export function EvidenceFeed({
           draft.content.versionOf !== null ||
           drafts.some(({ content }) => content.versionOf === id)
         }
-        onSaveDraft={(base, changes, photo) => store.saveReview(base, changes, photo)}
+        onChange={(changes) => store.edit(id, changes)}
+        onPhotoChange={(photo) => store.editPhoto(id, photo)}
+        onCancelChanges={() => store.cancelEdit(id)}
+        onSaveChanges={() => store.saveEdit(id)}
         onChangingStudentChange={(isChanging) =>
           setChangingStudent(id, isChanging)
         }
@@ -459,7 +484,9 @@ export function EvidenceFeed({
       aria-live="polite"
       className="fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-[60] mx-auto flex max-w-md items-center gap-2 rounded-xl border border-line-2 bg-plate px-4 py-2 shadow-lift lg:left-auto lg:right-8"
     >
-      <CheckCircle2 aria-hidden="true" className="size-5 shrink-0 text-fg-2" />
+      {toast.kind === "notice" ? null : (
+        <CheckCircle2 aria-hidden="true" className="size-5 shrink-0 text-fg-2" />
+      )}
       <p className="min-w-0 flex-1 text-sm font-medium text-fg [overflow-wrap:anywhere]">
         {toast.message}
       </p>
@@ -519,7 +546,7 @@ export function EvidenceFeed({
           </p>
         ) : null}
 
-        {showCodeReminder && !dismissedReminder && drafts.length > 0 ? (
+        {showCodeReminder && drafts.length > 0 ? (
           <aside aria-label="Protect your drafts" className="mt-4 rounded-lg bg-live-soft p-4 text-sm">
             <p role="status">
               Before you sign out or clear this browser, connect another device
@@ -530,7 +557,12 @@ export function EvidenceFeed({
               <Button asChild variant="outline" size="sm">
                 <Link href={routes.settings}>Find my code in Settings</Link>
               </Button>
-              <Button type="button" variant="ghost" size="sm" onClick={() => setDismissedReminder(true)}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => getPageDraftStore(workspaceId).acknowledgeCode()}
+              >
                 Dismiss
               </Button>
             </div>
@@ -558,8 +590,8 @@ export function EvidenceFeed({
             onActiveDraftChange={openDraft}
             suppressFocusRecovery={suppressQueueFocusRecovery}
             renderReview={(id) => {
-              // Visited editors stay mounted, so a save that fails after the
-              // teacher moves on can still say so.
+              // Visited editors stay mounted, so a field left open is still
+              // open when the teacher comes back to it.
               if (id !== activeDraftId && !visitedDraftIds.has(id)) return null;
               const draft = drafts.find((candidate) => candidate.id === id);
               return draft ? renderCaptureCard(draft) : null;

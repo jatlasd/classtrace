@@ -57,6 +57,25 @@ describe("the first device", () => {
     expect(server.state.keyId).toBe(phone.held?.key.id);
   });
 
+  it("reminds the teacher about a new code until they have dealt with it", async () => {
+    const { phone, storage, code } = await phoneWithDraft();
+    expect(phone.held?.isNew).toBe(true);
+    const reloaded = openBrowser(storage);
+    await reloaded.loadCode();
+    expect(reloaded.held).toMatchObject({ code, isNew: true });
+
+    reloaded.acknowledgeCode();
+    const again = openBrowser(storage);
+    await again.loadCode();
+    expect(again.held).toMatchObject({ code, isNew: false });
+
+    // A code that was typed in is one the teacher already keeps elsewhere.
+    const laptop = openBrowser();
+    await laptop.list();
+    await laptop.connect(code);
+    expect(laptop.held?.isNew).toBeFalsy();
+  });
+
   it("uses one code for captures saved at the same moment, in any tab", async () => {
     const storage = createCodeStorage();
     const [tab, otherTab] = [openBrowser(storage), openBrowser(storage)];
@@ -181,7 +200,7 @@ describe("losing the code", () => {
     const oldKeyId = server.state.keyId;
     const laptop = openBrowser();
     await laptop.list();
-    expect(await laptop.startOver()).toBe(true);
+    expect(await laptop.startOver({ deleteDrafts: true })).toBe("started");
 
     expect(server.state.keyId).toBe(laptop.held?.key.id);
     expect(server.state.keyId).not.toBe(oldKeyId);
@@ -194,6 +213,29 @@ describe("losing the code", () => {
     expect(phone.connection).toBe("needed");
   });
 
+  it("makes a new code without deleting anything when no draft needs the old one", async () => {
+    const { phone } = await phoneWithDraft();
+    await phone.discard({ id: "draft_1", revision: 1 });
+    const laptop = openBrowser();
+    expect((await laptop.list()).locked).toBe(0);
+    expect(await laptop.startOver({ deleteDrafts: false })).toBe("started");
+    expect(server.state.keyId).toBe(laptop.held?.key.id);
+    expect(await save(laptop, "draft_2")).toMatchObject({ status: "saved" });
+  });
+
+  it("leaves a draft that arrived meanwhile, and the code that opens it", async () => {
+    const { phone } = await phoneWithDraft();
+    await phone.discard({ id: "draft_1", revision: 1 });
+    const laptop = openBrowser();
+    expect((await laptop.list()).locked).toBe(0);
+    await save(phone, "draft_2");
+
+    expect(await laptop.startOver({ deleteDrafts: false })).toBe("drafts_waiting");
+    expect(laptop.connection).toBe("needed");
+    expect(server.state.keyId).toBe(phone.held?.key.id);
+    expect(server.rows.get("draft_2")?.endedAs).toBeNull();
+  });
+
   it("changes nothing when this browser cannot keep a new code", async () => {
     await phoneWithDraft();
     const keyId = server.state.keyId;
@@ -201,7 +243,7 @@ describe("losing the code", () => {
     storage.settings.works = false;
     const laptop = openBrowser(storage);
     await laptop.list();
-    expect(await laptop.startOver()).toBe(false);
+    expect(await laptop.startOver({ deleteDrafts: true })).toBe("no_room");
     expect(server.state.keyId).toBe(keyId);
     expect(server.rows.get("draft_1")?.endedAs).toBeNull();
   });

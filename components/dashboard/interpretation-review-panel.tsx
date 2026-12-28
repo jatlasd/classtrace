@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, Pencil } from "lucide-react";
 import {
   StudentResolutionField,
@@ -42,9 +42,15 @@ type InterpretationReviewPanelProps = {
   classGroups: StudentResolutionClassOption[];
   isChangingStudent: boolean;
   photoChangePending?: boolean;
-  pendingEdits?: boolean;
-  onCancelEdits?: () => void;
-  onSaveEdits?: (changes?: DraftReviewChanges) => void;
+  /** Changes wait for one decision: save all of them, or none. */
+  hasUnsavedChanges: boolean;
+  onCancelChanges: () => void;
+  onSaveChanges: () => void;
+  isApproving: boolean;
+  /** Why the last approval saved nothing. */
+  approvalError: string;
+  /** The teacher just saved or cancelled, which removed the button they used. */
+  takesFocus?: boolean;
   /** Controls that act on the whole draft, shown beside the student. */
   actions?: React.ReactNode;
   /** A decision about the whole draft that pauses its review. */
@@ -64,7 +70,7 @@ type InterpretationReviewPanelProps = {
   onCreateStudent: (
     input: CreateStudentFromReviewInput
   ) => Promise<CreateStudentFromReviewResult>;
-  onSavePendingChange?: (isPending: boolean) => void;
+  onStudentPendingChange?: (isPending: boolean) => void;
 };
 
 /** What approval says, and the step its button offers, while it is blocked. */
@@ -118,9 +124,12 @@ export function InterpretationReviewPanel({
   classGroups,
   isChangingStudent,
   photoChangePending = false,
-  pendingEdits,
-  onCancelEdits,
-  onSaveEdits,
+  hasUnsavedChanges,
+  onCancelChanges,
+  onSaveChanges,
+  isApproving,
+  approvalError,
+  takesFocus = false,
   actions,
   interruption,
   notice,
@@ -130,7 +139,7 @@ export function InterpretationReviewPanel({
   onConfirm,
   onSaved,
   onCreateStudent,
-  onSavePendingChange,
+  onStudentPendingChange,
 }: InterpretationReviewPanelProps) {
   const idPrefix = useId();
   const noteInputId = `${idPrefix}-note`;
@@ -149,8 +158,6 @@ export function InterpretationReviewPanel({
   const [isEditingNote, setIsEditingNote] = useState(false);
   const [isResolvingStudent, setIsResolvingStudent] = useState(false);
   const [studentError, setStudentError] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
   const [savedEvidenceId, setSavedEvidenceId] = useState("");
   const [filingAnnouncement, setFilingAnnouncement] = useState("");
 
@@ -162,23 +169,22 @@ export function InterpretationReviewPanel({
     [content.rawNote]
   );
   const reread = useMemo(() => offerReread(content), [content]);
-  const isLocked = isSaving || isResolvingStudent || Boolean(savedEvidenceId);
+  const isLocked = isApproving || isResolvingStudent || Boolean(savedEvidenceId);
 
-  function change(changes: DraftReviewChanges): void {
-    setSaveError("");
-    onChange(changes);
-  }
+  useEffect(() => {
+    if (takesFocus) studentHeadingRef.current?.focus({ preventScroll: true });
+  }, [takesFocus]);
 
   function focusSoon(target: React.RefObject<HTMLElement | null>): void {
     window.requestAnimationFrame(() => target.current?.focus());
   }
 
   function handleCorrection(key: FilingKey, value: string): void {
-    change(correctFiling(content, key, value));
+    onChange(correctFiling(content, key, value));
   }
 
   function handleReread(reading: DraftContent["reading"]): void {
-    change({ reading });
+    onChange({ reading });
     setFilingAnnouncement("Filing updated from your note.");
     focusSoon(filingHeadingRef);
   }
@@ -204,7 +210,7 @@ export function InterpretationReviewPanel({
   }
 
   function handleStudentResolved(next: CaptureRosterStudent): void {
-    change({ rosterStudentId: next.id });
+    onChange({ rosterStudentId: next.id });
     onChangingStudentChange(false);
     setStudentError("");
     focusSoon(studentHeadingRef);
@@ -259,39 +265,17 @@ export function InterpretationReviewPanel({
       return;
     }
 
-    setSaveError("");
-    setIsSaving(true);
-    onSavePendingChange?.(true);
-
-    let result: SaveValidatedEvidenceResult;
-    try {
-      result = await onConfirm(reviewed);
-    } catch {
-      // The request may have reached the server. Retrying reuses the draft ID.
-      result = {
-        success: false,
-        error:
-          "We couldn’t confirm this was saved. Check your connection, then approve it again. It won’t be saved twice.",
-      };
-    } finally {
-      setIsSaving(false);
-      onSavePendingChange?.(false);
-    }
-
-    if (result.success) {
-      setSavedEvidenceId(result.evidenceId);
-      onSaved?.(result, student);
-      return;
-    }
-
-    setSaveError(result.error);
+    const result = await onConfirm(reviewed);
+    if (!result.success) return;
+    setSavedEvidenceId(result.evidenceId);
+    onSaved?.(result, student);
   }
 
   const showResolver = !student || isChangingStudent;
 
   return (
     <div
-      aria-busy={isSaving || isResolvingStudent || photoChangePending}
+      aria-busy={isApproving || isResolvingStudent || photoChangePending}
       className="flex flex-1 flex-col"
     >
       <div className="px-4 pt-4 [overflow-wrap:anywhere] sm:px-6 sm:pt-5">
@@ -371,7 +355,7 @@ export function InterpretationReviewPanel({
                 onCreateStudent={onCreateStudent}
                 onPendingChange={(isPending) => {
                   setIsResolvingStudent(isPending);
-                  onSavePendingChange?.(isPending);
+                  onStudentPendingChange?.(isPending);
                 }}
                 onError={showStudentError}
                 allowCreate={!isChangingStudent && Boolean(unmatchedMention)}
@@ -433,11 +417,11 @@ export function InterpretationReviewPanel({
                   maxLength={INPUT_LIMITS.draftNote}
                   disabled={isLocked}
                   className="min-h-24! resize-none py-2.5! text-[17px]"
-                  onChange={(event) => change({ evidenceNote: event.target.value })}
+                  onChange={(event) => onChange({ evidenceNote: event.target.value })}
                   onKeyDown={(event) => {
                     if (event.key !== "Escape") return;
                     event.preventDefault();
-                    change({ evidenceNote: noteWhenOpenedRef.current });
+                    onChange({ evidenceNote: noteWhenOpenedRef.current });
                     closeNoteEditor();
                   }}
                 />
@@ -446,7 +430,7 @@ export function InterpretationReviewPanel({
                     id={`${idPrefix}-note-hint`}
                     className="text-[13px] text-fg-2"
                   >
-                    Save changes to keep this wording in the draft.
+                    Nothing here is saved until you choose Save changes.
                   </p>
                   <div className="ml-auto flex gap-1">
                     {content.evidenceNote !== originalNote ? (
@@ -455,7 +439,7 @@ export function InterpretationReviewPanel({
                         variant="ghost"
                         disabled={isLocked}
                         onClick={() => {
-                          change({ evidenceNote: originalNote });
+                          onChange({ evidenceNote: originalNote });
                           noteInputRef.current?.focus();
                         }}
                       >
@@ -466,12 +450,9 @@ export function InterpretationReviewPanel({
                       type="button"
                       variant="outline"
                       disabled={isLocked}
-                      onClick={() => {
-                        closeNoteEditor();
-                        onSaveEdits?.({});
-                      }}
+                      onClick={closeNoteEditor}
                     >
-                      Save
+                      Done
                     </Button>
                   </div>
                 </div>
@@ -535,9 +516,8 @@ export function InterpretationReviewPanel({
               }}
               typeRef={typeRef}
               dateRef={dateRef}
-              onSave={onSaveEdits ? (key, value) => onSaveEdits(correctFiling(content, key, value)) : undefined}
               onChange={handleCorrection}
-              onDateChange={(evidenceDate) => change({ evidenceDate })}
+              onDateChange={(evidenceDate) => onChange({ evidenceDate })}
             />
             {review.suggestedFollowUps.length > 0 ? (
               <p className="mt-2 text-[13px] leading-relaxed text-fg-2">
@@ -552,14 +532,16 @@ export function InterpretationReviewPanel({
         </div>
 
         <div className="sticky bottom-0 mt-auto flex flex-col gap-2 border-t border-line bg-plate px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
-          {pendingEdits ? (
+          {hasUnsavedChanges ? (
             <>
-              <p role="status" className="text-sm text-fg-2">Unsaved draft changes</p>
+              <p role="status" className="text-sm text-fg-2">
+                Unsaved changes. They stay on this device until you save.
+              </p>
               <div className="flex flex-wrap justify-end gap-2">
-                <Button type="button" variant="outline" disabled={isLocked || photoChangePending} onClick={onCancelEdits}>
+                <Button type="button" variant="outline" disabled={isLocked || photoChangePending} onClick={onCancelChanges}>
                   Cancel
                 </Button>
-                <Button type="button" variant="solid" disabled={isLocked || photoChangePending || isChangingStudent} onClick={() => onSaveEdits?.()}>
+                <Button type="button" variant="solid" disabled={isLocked || photoChangePending || isChangingStudent} onClick={onSaveChanges}>
                   Save changes
                 </Button>
               </div>
@@ -569,17 +551,17 @@ export function InterpretationReviewPanel({
               <div
                 aria-live="polite"
                 className={`min-w-0 text-sm text-fg-2 ${
-                  saveError || photoChangePending || blocker ? "" : "max-sm:hidden"
+                  approvalError || photoChangePending || blocker ? "" : "max-sm:hidden"
                 }`}
               >
-                {saveError ? (
+                {approvalError ? (
                   <p
                     ref={focusOnArrival}
                     role="alert"
                     tabIndex={-1}
                     className="text-danger outline-none focus-visible:ring-2 focus-visible:ring-fg"
                   >
-                    {saveError}
+                    {approvalError}
                   </p>
                 ) : photoChangePending ? (
                   <p>Finishing photo processing…</p>
@@ -604,7 +586,7 @@ export function InterpretationReviewPanel({
                     <Check aria-hidden="true" />
                     {savedEvidenceId
                       ? "Evidence saved"
-                      : isSaving
+                      : isApproving
                         ? "Saving evidence…"
                         : "Approve and save"}
                   </>

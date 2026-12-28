@@ -60,6 +60,8 @@ export type DraftReviewQueueItem = {
   hasPhoto: boolean;
   /** The latest work is on this device only. */
   isWaiting: boolean;
+  /** The teacher changed it here and has not saved or cancelled. */
+  hasUnsavedChanges: boolean;
   /** Where the latest work is, or empty when a decision comes first. */
   sync: string;
   expiry: string;
@@ -354,9 +356,11 @@ export function DraftReviewQueue({
         ) : (
           <p className="flex items-center gap-1.5">
             <History aria-hidden="true" className="size-3.5" />
-            {items.some((item) => item.isWaiting)
-              ? "Some drafts are only on this device for now"
-              : "Synced · Kept for seven days"}
+            {items.some((item) => item.hasUnsavedChanges)
+              ? "Some drafts have unsaved changes on this device"
+              : items.some((item) => item.isWaiting)
+                ? "Some drafts are only on this device for now"
+                : "Synced · Kept for seven days"}
           </p>
         )}
       </div>

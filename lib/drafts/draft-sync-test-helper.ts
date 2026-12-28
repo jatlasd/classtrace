@@ -41,8 +41,16 @@ export function createDraftServer({ latencyMs = 20 } = {}) {
     if (row ? "as" in row || row.revision !== revision : revision !== 0) {
       return false;
     }
+    keepPhotoOf(id, null);
     rows.set(id, { id, revision: revision + 1, as });
     return true;
+  }
+
+  /** The database erases a photo as soon as its draft ends or names another. */
+  function keepPhotoOf(id: string, photoId: string | null): void {
+    const row = rows.get(id);
+    if (!row || "as" in row || row.content.photoId === photoId) return;
+    if (row.content.photoId) photos.delete(row.content.photoId);
   }
 
   const saves = vi.fn();
@@ -110,12 +118,18 @@ export function createDraftServer({ latencyMs = 20 } = {}) {
         access.held = { ...held };
         return "connected";
       },
-      startOver: () =>
+      acknowledgeCode: () => {
+        if (access.held) access.held = { ...access.held, isNew: false };
+      },
+      isServerReachable: async () => network.online,
+      startOver: ({ deleteDrafts }) =>
         reach(() => {
+          const isWaiting = [...rows.values()].some((row) => !("as" in row));
+          if (isWaiting && !deleteDrafts) return "drafts_waiting" as const;
           for (const [id, { revision }] of rows) end(id, revision, "discarded");
           access.connection = "connected";
           access.held = held;
-          return true;
+          return "started" as const;
         }),
       save: (request) =>
         reach(() => {
@@ -129,6 +143,7 @@ export function createDraftServer({ latencyMs = 20 } = {}) {
           const capturedAt = Date.now() - ageMs;
           const expiresAt = capturedAt + DRAFT_LIFETIME_MS;
           const next = { id, writeId, content, capturedAt, expiresAt };
+          keepPhotoOf(id, content.photoId);
           rows.set(id, { ...next, revision: revision + 1 });
           return { status: "saved" as const, revision: revision + 1, expiresAt };
         }),
@@ -144,9 +159,9 @@ export function createDraftServer({ latencyMs = 20 } = {}) {
       return (revision: number) =>
         reach(() =>
           end(id, revision, "approved")
-            ? { success: true }
+            ? { success: true as const }
             : {
-                success: false,
+                success: false as const,
                 error: "Not current",
                 draft: state(id) as DraftMoved<unknown> as DraftMoved<SealedVersion>,
               }

@@ -13,7 +13,7 @@ export type DraftBase = {
   content: DraftContent;
 };
 
-/** Draft work the server has not confirmed, kept so closing the page is safe. */
+/** Draft work only this device has, kept so closing the page is safe. */
 export type UnsyncedDraft = {
   id: string;
   capturedAt: number;
@@ -25,6 +25,8 @@ export type UnsyncedDraft = {
   discarding: boolean;
   /** A conflict copy still needs the photo sealed for this draft. */
   photoSource?: string;
+  /** Changes the teacher has not saved. Only this device ever holds them. */
+  edit?: { base: DraftContent; content: DraftContent };
 };
 
 export type DeviceDraftStore = {
@@ -79,6 +81,7 @@ type StoredCode = Sealed & {
   key: string;
   keyId: string;
   cryptoKey: CryptoKey;
+  isNew?: boolean;
 };
 
 type StoredDraft = Sealed & {
@@ -216,6 +219,13 @@ function unseal(
   );
 }
 
+/** An unreadable edit is dropped, so it never costs the teacher the draft. */
+function readEdit(edit: UnsyncedDraft["edit"]): UnsyncedDraft["edit"] {
+  const base = parseDraftContent(edit?.base);
+  const content = parseDraftContent(edit?.content);
+  return base && content ? { base, content } : undefined;
+}
+
 function readUnsynced(bytes: ArrayBuffer): UnsyncedDraft | null {
   const draft = JSON.parse(decoder.decode(bytes)) as UnsyncedDraft;
   const content = parseDraftContent(draft.content);
@@ -226,6 +236,7 @@ function readUnsynced(bytes: ArrayBuffer): UnsyncedDraft | null {
       ...draft,
       content,
       base: { ...draft.base, content: baseContent },
+      edit: readEdit(draft.edit),
     }
   );
 }
@@ -268,6 +279,7 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
     return {
       code: decoder.decode(await unseal(cryptoKey, stored)),
       key: { id: stored.keyId, cryptoKey: stored.cryptoKey },
+      isNew: stored.isNew,
     };
   }
 
@@ -398,7 +410,7 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
       }
     },
 
-    async saveCode({ code, key }, { replace }) {
+    async saveCode({ code, key, isNew }, { replace }) {
       try {
         const cryptoKey = await deviceKey(workspaceId, true);
         if (!cryptoKey || isClosed) return null;
@@ -407,6 +419,7 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
           key: codeKey,
           keyId: key.id,
           cryptoKey: key.cryptoKey,
+          isNew,
         };
         const kept = await withStore(KEYS, "readwrite", async (store) => {
           const first = await result<StoredCode | undefined>(store.get(codeKey));

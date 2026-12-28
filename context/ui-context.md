@@ -72,8 +72,10 @@ Keep the logo link named in both layouts.
 - Each draft opens directly to review. Prioritize student matching when needed,
   then the exact Evidence note, then the filing and date. Show why each value
   was read from the note and let the teacher correct it in place. Do not add a
-  separate edit mode. Only explicitly saved changes survive closing review,
-  switching drafts or moving to another device. Require separate approval for every record.
+  separate edit mode. One Save changes action covers every field. Unsaved
+  changes wait on the device through closing review, switching drafts and a
+  reload; only Cancel discards them. Only saved changes reach another device.
+  Require separate approval for every record.
 - Never change a value the teacher corrected, or refile an edited note, without
   the teacher choosing it.
 - Never allow approval while the student is being changed.

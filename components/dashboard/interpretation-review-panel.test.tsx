@@ -49,7 +49,7 @@ type HarnessProps = Partial<PanelProps> & {
 const onReview = vi.fn<(review: DraftDescription) => void>();
 const latestReview = () => onReview.mock.lastCall![0];
 
-/** Holds the draft, as the feed does. */
+/** Holds the draft and its approval, as the draft store does. */
 function PanelHarness({
   capture,
   photoState = "none",
@@ -66,6 +66,7 @@ function PanelHarness({
     })
   );
   const [isChangingStudent, setIsChangingStudent] = useState(false);
+  const [approval, setApproval] = useState({ isApproving: false, approvalError: "" });
   const review = describeDraft(content, {
     roster: rosterStudents,
     photo: photoState,
@@ -88,7 +89,19 @@ function PanelHarness({
       }
       onChangingStudentChange={setIsChangingStudent}
       onCreateStudent={vi.fn()}
-      onConfirm={onConfirm}
+      hasUnsavedChanges={false}
+      onCancelChanges={vi.fn()}
+      onSaveChanges={vi.fn()}
+      {...approval}
+      onConfirm={async (reviewed) => {
+        setApproval({ isApproving: true, approvalError: "" });
+        const result = await onConfirm(reviewed);
+        setApproval({
+          isApproving: false,
+          approvalError: result.success ? "" : result.error,
+        });
+        return result;
+      }}
       {...props}
     />
   );
@@ -186,7 +199,7 @@ describe("InterpretationReviewPanel", () => {
     fireEvent.click(row("performance"));
     expect(screen.queryByRole("textbox", { name: "Topic" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "independent" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
 
     expect(row("performance").textContent).toContain("independent");
     expect(row("performance").textContent).toContain(
@@ -203,7 +216,7 @@ describe("InterpretationReviewPanel", () => {
 
     fireEvent.click(row("performance"));
     fireEvent.click(screen.getByRole("button", { name: "improving" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
     approve();
     await waitFor(() => expect(onConfirm).toHaveBeenCalledOnce());
     expect(vi.mocked(onConfirm).mock.calls[0][0].performance).toBe("improving");
@@ -227,7 +240,7 @@ describe("InterpretationReviewPanel", () => {
     const onConfirm = renderPanel("@Mary struggled with fractions");
     fireEvent.click(row("performance"));
     fireEvent.click(screen.getByRole("button", { name: "struggling" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
 
     expect(row("performance").textContent).toContain("Removed");
     approve();
@@ -240,7 +253,7 @@ describe("InterpretationReviewPanel", () => {
 
     fireEvent.click(row("behavior"));
     fireEvent.click(screen.getByRole("button", { name: "disruption" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
     fireEvent.click(row("tags"));
     const tags = screen.getByRole("textbox", { name: "Tags" });
     fireEvent.change(tags, { target: { value: "#Behavior #Homework, math, math" } });
@@ -267,7 +280,7 @@ describe("InterpretationReviewPanel", () => {
   it("never refiles an edited note until the teacher asks", async () => {
     const onConfirm = renderPanel("@Mary solved it independently #fractions");
     fireEvent.click(row("tags"));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
 
     editNote("needed help to solve it");
     expect(row("performance").textContent).toContain("independent");
@@ -295,7 +308,7 @@ describe("InterpretationReviewPanel", () => {
     renderPanel("@Mary solved the fractions problem independently");
     fireEvent.click(row("performance"));
     fireEvent.click(screen.getByRole("button", { name: "improving" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
 
     editNote("needed help on the decimals problem");
     expect(
@@ -313,7 +326,7 @@ describe("InterpretationReviewPanel", () => {
     expect(screen.queryByText(/Your new wording reads as/)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Restore original" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.getByText("struggled with fractions")).toBeTruthy();
   });
 

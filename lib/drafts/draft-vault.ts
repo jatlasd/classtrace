@@ -40,9 +40,19 @@ export type DraftConnection = "unknown" | "unset" | "connected" | "needed";
 export type HeldDraftCode = {
   code: string;
   key: DraftKey;
+  /** Made here, and the teacher has not been shown it or dismissed the reminder. */
+  isNew?: boolean;
 };
 
 export type ConnectResult = "connected" | "incomplete" | "wrong";
+
+export type StartOverOptions = {
+  /** Without this, a code that still protects open drafts is not replaced. */
+  deleteDrafts: boolean;
+};
+
+/** `no_room` means this browser cannot keep a code, so nothing was changed. */
+export type StartOverResult = "started" | "drafts_waiting" | "no_room";
 
 export type OpenedListing = {
   drafts: OpenedVersion[];
@@ -60,7 +70,6 @@ export type VaultSaveResult =
 export type DraftVault = {
   readonly connection: DraftConnection;
   readonly held: HeldDraftCode | null;
-  readonly createdCode?: boolean;
   /** Finds the code this browser kept, so saving need not wait for a list. */
   loadCode(): Promise<void>;
   list(): Promise<OpenedListing>;
@@ -77,8 +86,9 @@ export type DraftVault = {
   ): Promise<SavePhotoResult>;
   loadPhoto(reference: DraftPhotoReference): Promise<PhotoDraft | null>;
   connect(typed: string): Promise<ConnectResult>;
-  /** False when this browser cannot keep a code, so nothing was changed. */
-  startOver(): Promise<boolean>;
+  startOver(options: StartOverOptions): Promise<StartOverResult>;
+  acknowledgeCode(): void;
+  isServerReachable(): Promise<boolean>;
 };
 
 const NO_ROOM_FOR_CODE =
@@ -95,7 +105,6 @@ export class SealingDraftVault implements DraftVault {
   readonly #transport: DraftTransport;
   readonly #device: DeviceDraftStore;
   #held: HeldDraftCode | null = null;
-  createdCode = false;
   /** The key ID on the account. Undefined until the server has said. */
   #expected: string | null | undefined;
   #preparing: Promise<HeldDraftCode | null | "no_room"> | null = null;
@@ -212,22 +221,31 @@ export class SealingDraftVault implements DraftVault {
     const held = { code, key };
     // If this browser cannot keep it, it still works until the page closes.
     await this.#device.saveCode(held, { replace: true });
-    this.createdCode = false;
     this.#held = held;
     return "connected";
   }
 
-  async startOver(): Promise<boolean> {
+  async startOver({ deleteDrafts }: StartOverOptions): Promise<StartOverResult> {
     const held = await this.#createCode({ replace: true });
-    if (!held) return false;
+    if (!held) return "no_room";
     const { keyId } = await this.#transport.replaceKey({
       from: this.#expected ?? null,
       to: held.key.id,
+      deleteDrafts,
     });
     this.#held = held;
     this.#expected = keyId;
-    this.createdCode = held.key.id === keyId;
-    return this.createdCode;
+    return held.key.id === keyId ? "started" : "drafts_waiting";
+  }
+
+  acknowledgeCode(): void {
+    if (!this.#held?.isNew) return;
+    this.#held = { ...this.#held, isNew: false };
+    void this.#device.saveCode(this.#held, { replace: true });
+  }
+
+  isServerReachable(): Promise<boolean> {
+    return this.#transport.isReachable();
   }
 
   /** Another tab may have connected this browser since, so look again. */
@@ -261,21 +279,18 @@ export class SealingDraftVault implements DraftVault {
     const { keyId } = await this.#transport.replaceKey({
       from: null,
       to: held.key.id,
+      deleteDrafts: false,
     });
     this.#held = held;
     this.#expected = keyId;
-    this.createdCode = this.connection === "connected";
-    return this.createdCode ? held : null;
+    return this.connection === "connected" ? held : null;
   }
 
   /** A code that is not kept would lock its drafts once this page closes. */
   async #createCode(options: { replace: boolean }): Promise<HeldDraftCode | null> {
     const code = createDraftCode();
     const key = await deriveDraftKey(code, this.#workspaceId);
-    return this.#device.saveCode(
-      { code, key },
-      options
-    );
+    return this.#device.saveCode({ code, key, isNew: true }, options);
   }
 
   async #openMoved({

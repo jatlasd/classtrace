@@ -355,7 +355,11 @@ describe("the draft code", () => {
     });
     const claims = await Promise.all(
       ["key_phone", "key_laptop", "key_tablet"].map((to) =>
-        replaceDraftKeyForWorkspace(workspaceId, { from: null, to })
+        replaceDraftKeyForWorkspace(workspaceId, {
+          from: null,
+          to,
+          deleteDrafts: false,
+        })
       )
     );
     expect(new Set(claims.map(({ keyId }) => keyId)).size).toBe(1);
@@ -393,7 +397,11 @@ describe("the draft code", () => {
       await saveDraftForWorkspace(owner, draftRequest("draft_locked"));
     }
     await expect(
-      replaceDraftKeyForWorkspace(lost.workspaceId, { from: KEY, to: "key_2" })
+      replaceDraftKeyForWorkspace(lost.workspaceId, {
+        from: KEY,
+        to: "key_2",
+        deleteDrafts: true,
+      })
     ).resolves.toEqual({ keyId: "key_2" });
 
     expect(await findRow(lost.workspaceId, "draft_locked")).toMatchObject({
@@ -407,8 +415,53 @@ describe("the draft code", () => {
 
     // A second device replacing the same old code is told about the new one.
     await expect(
-      replaceDraftKeyForWorkspace(lost.workspaceId, { from: KEY, to: "key_3" })
+      replaceDraftKeyForWorkspace(lost.workspaceId, {
+        from: KEY,
+        to: "key_3",
+        deleteDrafts: true,
+      })
     ).resolves.toEqual({ keyId: "key_2" });
+  });
+
+  it("is replaced without deleting only when no open draft needs it", async () => {
+    const { workspaceId } = await createTeacher("new_code");
+    const replace = () =>
+      replaceDraftKeyForWorkspace(workspaceId, {
+        from: KEY,
+        to: "key_2",
+        deleteDrafts: false,
+      });
+    await saveDraftForWorkspace(workspaceId, draftRequest("draft_waiting"));
+    await expect(replace()).resolves.toEqual({ keyId: KEY });
+    expect(await findRow(workspaceId, "draft_waiting")).toMatchObject({
+      endedAs: null,
+      keyId: KEY,
+      sealedDraft: expect.any(String),
+    });
+
+    await discardDraftForWorkspace(workspaceId, {
+      id: "draft_waiting",
+      revision: 1,
+    });
+    await expect(replace()).resolves.toEqual({ keyId: "key_2" });
+  });
+
+  it("is never replaced under a draft that is being saved", async () => {
+    for (let round = 0; round < 10; round += 1) {
+      const { workspaceId } = await createTeacher(`keep_race_${round}`);
+      const [saved, replaced] = await Promise.all([
+        saveDraftForWorkspace(workspaceId, draftRequest("draft_raced")),
+        replaceDraftKeyForWorkspace(workspaceId, {
+          from: KEY,
+          to: "key_2",
+          deleteDrafts: false,
+        }),
+      ]);
+      // One of them wins, and a draft that was saved is never erased.
+      expect([saved.status, replaced.keyId]).toEqual(
+        replaced.keyId === KEY ? ["saved", KEY] : ["other_key", "key_2"]
+      );
+    }
   });
 
   it("never leaves an open draft under an old code when a save races it", async () => {
@@ -416,7 +469,11 @@ describe("the draft code", () => {
       const { workspaceId } = await createTeacher(`race_${round}`);
       const [saved] = await Promise.allSettled([
         saveDraftForWorkspace(workspaceId, draftRequest("draft_raced")),
-        replaceDraftKeyForWorkspace(workspaceId, { from: KEY, to: "key_2" }),
+        replaceDraftKeyForWorkspace(workspaceId, {
+          from: KEY,
+          to: "key_2",
+          deleteDrafts: true,
+        }),
       ]);
       expect(saved.status).toBe("fulfilled");
       const { keyId, drafts } = await listDraftsForWorkspace(workspaceId);
@@ -573,7 +630,9 @@ describe("approving drafts", () => {
     const winner = results.findIndex((result) => result.success);
     expect(winner).toBeGreaterThanOrEqual(0);
     expect(results[1 - winner]).toMatchObject({
-      success: false, error: expect.stringContaining("Another version"),
+      success: false,
+      otherVersionSaved: true,
+      error: expect.stringContaining("Another version"),
     });
     expect((await approve(workspaceId, inputs[winner])).success).toBe(true);
     expect(await findRow(workspaceId, winner ? sourceDraftId : versionId))

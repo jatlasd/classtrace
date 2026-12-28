@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { useState, type ComponentProps } from "react";
+import type { ComponentProps } from "react";
 import {
   cleanup,
   fireEvent,
@@ -52,11 +52,14 @@ function CardHarness({
     capturedAt,
     expiresAt: capturedAt + 7 * 86_400_000,
     content,
+    edit: null,
     photoState: "none",
     photoAtRisk: false,
     isPhotoWaiting: false,
     sync: "saved",
     syncError: "",
+    isApproving: false,
+    approvalError: "",
     endedAs: null,
     remoteChanges: 0,
     ...changes,
@@ -74,7 +77,10 @@ function CardHarness({
       rosterStudents={roster}
       classGroups={[{ id: "class_reading", name: "Reading" }]}
       isChangingStudent={false}
-      onSaveDraft={vi.fn()}
+      onChange={vi.fn()}
+      onPhotoChange={vi.fn()}
+      onCancelChanges={vi.fn()}
+      onSaveChanges={vi.fn()}
       onChangingStudentChange={vi.fn()}
       onApprove={vi.fn()}
       onSaved={vi.fn()}
@@ -137,11 +143,11 @@ describe("EvidenceCaptureCard", () => {
 
   it("blocks approval until the teacher settles a photo on another device", () => {
     const inputClick = vi.spyOn(HTMLInputElement.prototype, "click");
-    const onPhotoRemove = vi.fn();
+    const onPhotoChange = vi.fn();
     render(
       <CardHarness
         draft={{ content: photoContent, photoState: "elsewhere" }}
-        onSaveDraft={onPhotoRemove}
+        onPhotoChange={onPhotoChange}
       />
     );
 
@@ -156,9 +162,7 @@ describe("EvidenceCaptureCard", () => {
     expect(inputClick).toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Continue without photo" }));
-    expect(onPhotoRemove).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(onPhotoRemove).toHaveBeenCalledWith(expect.anything(), {}, null);
+    expect(onPhotoChange).toHaveBeenCalledExactlyOnceWith(null);
   });
 
   it("does not offer to continue without a photo that is all there is", () => {
@@ -197,23 +201,15 @@ describe("EvidenceCaptureCard", () => {
       })
     );
     const replacement = { ...photo, byteSize: 2 };
-    const onPhotoAttach = vi.fn();
+    const onPhotoChange = vi.fn();
     const onApprove = vi.fn();
-
-    function PhotoHarness() {
-      const [attached, setAttached] = useState(photo);
-      return (
-        <CardHarness
-          draft={{ content: photoContent, photoState: "ready", photo: attached }}
-          onApprove={onApprove}
-          onSaveDraft={(_, __, next) => {
-            onPhotoAttach(next);
-            setAttached(next as typeof photo);
-          }}
-        />
-      );
-    }
-    render(<PhotoHarness />);
+    render(
+      <CardHarness
+        draft={{ content: photoContent, photoState: "ready", photo }}
+        onApprove={onApprove}
+        onPhotoChange={onPhotoChange}
+      />
+    );
     fireEvent.change(screen.getByLabelText("Replace photo evidence"), {
       target: {
         files: [new File([new Uint8Array([9])], "new.png", { type: "image/png" })],
@@ -226,10 +222,44 @@ describe("EvidenceCaptureCard", () => {
     expect(onApprove).not.toHaveBeenCalled();
 
     finishProcessing({ success: true, photo: replacement });
-    const commit = await screen.findByRole("button", { name: "Save changes" });
-    expect(onPhotoAttach).not.toHaveBeenCalled();
-    fireEvent.click(commit);
-    expect(onPhotoAttach).toHaveBeenCalledExactlyOnceWith(replacement);
+    await waitFor(() =>
+      expect(onPhotoChange).toHaveBeenCalledExactlyOnceWith(replacement)
+    );
+    expect(save).toHaveProperty("disabled", false);
+  });
+
+  it("shows unsaved changes instead of the saved draft, and only offers to settle them", () => {
+    const onSaveChanges = vi.fn();
+    const onCancelChanges = vi.fn();
+    render(
+      <CardHarness
+        draft={{
+          edit: {
+            content: { ...content, evidenceNote: "Not saved yet." },
+            photoState: "none",
+            changedElsewhere: true,
+          },
+        }}
+        onSaveChanges={onSaveChanges}
+        onCancelChanges={onCancelChanges}
+      />
+    );
+    expect(screen.getByText("Not saved yet.")).toBeTruthy();
+    expect(screen.getByText(/Saving your changes will keep both versions/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve and save" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onSaveChanges).toHaveBeenCalledOnce();
+    // The pressed button goes away, so focus moves to the record.
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Mary" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onCancelChanges).toHaveBeenCalledOnce();
+  });
+
+  it("stays locked while an approval runs, wherever it was started", () => {
+    render(<CardHarness draft={{ isApproving: true }} />);
+    expect(screen.getByRole("button", { name: "Saving evidence…" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Edit note" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Delete draft" })).toHaveProperty("disabled", true);
   });
 
   it("says when a draft is one of two versions, and still allows approval", () => {

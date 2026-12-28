@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DraftStore, type DraftEvent } from "./draft-store";
+import type { DraftReviewChanges } from "./draft-content";
 import { DRAFT_LIFETIME_MS } from "./draft-sync";
 import { createBrowserStorage, createDraftServer } from "./draft-sync-test-helper";
 import { DraftTransportError } from "./draft-transport";
@@ -52,6 +53,17 @@ function captureOn({ store }: Device, rawNote = "@Mary solved fractions #math") 
   return store.capture({ rawNote, rosterStudentId: "student_mary" });
 }
 
+/** Changes a draft the way the review does: an edit, then Save changes. */
+function saveChange(store: DraftStore, id: string, changes: DraftReviewChanges) {
+  store.edit(id, changes);
+  store.saveEdit(id);
+}
+
+function savePhoto(store: DraftStore, id: string, draft: PhotoDraft | null) {
+  store.editPhoto(id, draft);
+  store.saveEdit(id);
+}
+
 /** A phone that captured one draft, and a laptop that has loaded it. */
 async function phoneAndLaptop() {
   const server = createDraftServer();
@@ -81,8 +93,8 @@ describe("resuming on another device", () => {
     const { phone, laptop, id } = await phoneAndLaptop();
     expect(laptop.draft(id).content).toEqual(phone.draft(id).content);
 
-    phone.store.change(id, { corrections: { topic: "fractions" } });
-    phone.store.change(id, {
+    saveChange(phone.store, id, { corrections: { topic: "fractions" } });
+    saveChange(phone.store, id, {
       evidenceNote: "Solved three fraction problems.",
       rosterStudentId: "student_jeff",
       evidenceDate: "2026-12-04",
@@ -103,7 +115,7 @@ describe("resuming on another device", () => {
     });
   });
 
-  it("saves a capture at once and waits for a pause in typing", async () => {
+  it("saves a capture at once, and an edit once, when the teacher says so", async () => {
     const server = createDraftServer();
     const phone = await openDevice(server);
     const id = captureOn(phone);
@@ -112,10 +124,11 @@ describe("resuming on another device", () => {
     expect(phone.draft(id).sync).toBe("saved");
 
     for (const evidenceNote of ["S", "So", "Sol", "Solved"]) {
-      phone.store.change(id, { evidenceNote });
-      await settle(100);
+      phone.store.edit(id, { evidenceNote });
+      await settle(5_000);
     }
     expect(server.saves).toHaveBeenCalledTimes(1);
+    phone.store.saveEdit(id);
     await settle();
     expect(server.saves).toHaveBeenCalledTimes(2);
   });
@@ -126,20 +139,21 @@ describe("changing a draft on two devices at once", () => {
   async function changedOnBoth() {
     const devices = await phoneAndLaptop();
     const { phone, laptop, id } = devices;
-    phone.store.change(id, { evidenceNote: "Written on the phone." });
+    saveChange(phone.store, id, { evidenceNote: "Written on the phone." });
     await settle();
-    laptop.store.change(id, { corrections: { topic: "fractions" } });
+    saveChange(laptop.store, id, { corrections: { topic: "fractions" } });
     await settle();
     return devices;
   }
 
   it("splits on explicit save if the reviewed version changed during editing", async () => {
     const { phone, laptop, id } = await phoneAndLaptop();
-    const base = laptop.draft(id);
-    phone.store.change(id, { evidenceNote: "Phone edit." });
+    laptop.store.edit(id, { evidenceNote: "Laptop edit." });
+    saveChange(phone.store, id, { evidenceNote: "Phone edit." });
     await settle();
     await laptop.refresh();
-    laptop.store.saveReview(base, { evidenceNote: "Laptop edit." });
+    expect(laptop.draft(id).edit).toMatchObject({ changedElsewhere: true });
+    laptop.store.saveEdit(id);
     await settle();
     expect(laptop.draft(id).content.evidenceNote).toBe("Phone edit.");
     expect(laptop.drafts().find((draft) => draft.id !== id)?.content).toMatchObject({
@@ -187,9 +201,9 @@ describe("changing a draft on two devices at once", () => {
     });
     await settle();
     const laptop = await openDevice(server);
-    laptop.store.change(id, { evidenceNote: "Written on the laptop." });
+    saveChange(laptop.store, id, { evidenceNote: "Written on the laptop." });
     await settle();
-    phone.store.change(id, { evidenceNote: "Written on the phone." });
+    saveChange(phone.store, id, { evidenceNote: "Written on the phone." });
     await settle();
 
     expect(phone.drafts().map((draft) => draft.photo)).toEqual([photo, photo]);
@@ -199,9 +213,9 @@ describe("changing a draft on two devices at once", () => {
 
   it("does not split when both devices made the same change", async () => {
     const { phone, laptop, id } = await phoneAndLaptop();
-    phone.store.change(id, { evidenceNote: "The same words." });
+    saveChange(phone.store, id, { evidenceNote: "The same words." });
     await settle();
-    laptop.store.change(id, { evidenceNote: "The same words." });
+    saveChange(laptop.store, id, { evidenceNote: "The same words." });
     await settle();
     expect(laptop.drafts()).toMatchObject([{ id, sync: "saved" }]);
     expect(laptop.events).toEqual([]);
@@ -210,9 +224,9 @@ describe("changing a draft on two devices at once", () => {
   it("keeps work a closed page left on an older version", async () => {
     const { server, phone, laptop, id } = await phoneAndLaptop();
     laptop.network.online = false;
-    laptop.store.change(id, { evidenceNote: "Written on the laptop." });
+    saveChange(laptop.store, id, { evidenceNote: "Written on the laptop." });
     await settle();
-    phone.store.change(id, { evidenceNote: "Written on the phone." });
+    saveChange(phone.store, id, { evidenceNote: "Written on the phone." });
     await settle();
 
     const reopened = await openDevice(server, laptop.storage);
@@ -220,6 +234,249 @@ describe("changing a draft on two devices at once", () => {
     expect(
       reopened.drafts().map(({ content }) => content.evidenceNote).sort()
     ).toEqual(["Written on the laptop.", "Written on the phone."]);
+  });
+});
+
+describe("an unsaved edit", () => {
+  const EDITED = "Half a sentence about";
+  const edited = (device: Device, id: string) => {
+    device.store.edit(id, { evidenceNote: EDITED });
+    return device;
+  };
+
+  it("stays on this device, beside the draft other devices see", async () => {
+    const { server, phone, laptop, id } = await phoneAndLaptop();
+    const saved = laptop.draft(id).content;
+    edited(laptop, id);
+    laptop.store.saveBeforeHiding();
+    await laptop.refresh();
+    await settle(60_000);
+
+    expect(laptop.draft(id)).toMatchObject({
+      sync: "saved",
+      content: saved,
+      edit: { content: { evidenceNote: EDITED }, changedElsewhere: false },
+    });
+    expect(server.saves).toHaveBeenCalledTimes(1);
+    await phone.refresh();
+    expect(phone.draft(id)).toMatchObject({ content: saved, edit: null });
+    expect(laptop.store.atRisk.drafts).toBe(1);
+  });
+
+  it("comes back after a reload, until it is saved or cancelled", async () => {
+    const { server, laptop, id } = await phoneAndLaptop();
+    edited(laptop, id);
+    let page = await openDevice(server, laptop.storage);
+    expect(page.draft(id).edit?.content.evidenceNote).toBe(EDITED);
+
+    page.store.cancelEdit(id);
+    await settle();
+    expect(page.draft(id)).toMatchObject({ edit: null, sync: "saved" });
+    page = await openDevice(server, laptop.storage);
+    expect(page.draft(id).edit).toBeNull();
+    expect(laptop.storage.unsynced.size).toBe(0);
+
+    edited(page, id).store.saveEdit(id);
+    await settle();
+    expect(page.draft(id)).toMatchObject({
+      sync: "saved",
+      edit: null,
+      content: { evidenceNote: EDITED },
+    });
+    expect(laptop.storage.unsynced.size).toBe(0);
+  });
+
+  it("is nothing once the teacher changes everything back", async () => {
+    const { laptop, id } = await phoneAndLaptop();
+    const { evidenceNote } = laptop.draft(id).content;
+    edited(laptop, id).store.edit(id, { evidenceNote });
+    expect(laptop.draft(id).edit).toBeNull();
+    await settle();
+    expect(laptop.storage.unsynced.size).toBe(0);
+  });
+
+  it.each(["approved", "discarded"] as const)(
+    "is left with the teacher when another device has %s the draft",
+    async (ending) => {
+      const { phone, laptop, id } = await phoneAndLaptop();
+      edited(laptop, id);
+      if (ending === "approved") await approveOn(phone, id);
+      else phone.store.discard(id);
+      await settle();
+      await laptop.refresh();
+      expect(laptop.draft(id)).toMatchObject({
+        endedAs: ending,
+        edit: { content: { evidenceNote: EDITED } },
+      });
+      // Saving cannot reach a draft that has ended, and must not lose the text.
+      laptop.store.saveEdit(id);
+      expect(laptop.draft(id).edit).not.toBeNull();
+
+      const copyId = laptop.store.keepAsNew(id)!;
+      await settle();
+      await phone.refresh();
+      expect(phone.draft(copyId)).toMatchObject({
+        edit: null,
+        content: { evidenceNote: EDITED, versionOf: null },
+      });
+    }
+  );
+
+  it("survives a remote change, and saving it then keeps both", async () => {
+    const { phone, laptop, id } = await phoneAndLaptop();
+    edited(laptop, id);
+    saveChange(phone.store, id, { corrections: { topic: "fractions" } });
+    await settle();
+    await laptop.refresh();
+    expect(laptop.draft(id)).toMatchObject({
+      content: { corrections: { topic: "fractions" } },
+      edit: { content: { evidenceNote: EDITED }, changedElsewhere: true },
+    });
+
+    laptop.store.saveEdit(id);
+    await settle();
+    await phone.refresh();
+    expect(phone.drafts()).toHaveLength(2);
+    expect(phone.draft(id).content.corrections).toEqual({ topic: "fractions" });
+    const copy = phone.drafts().find((draft) => draft.id !== id)!;
+    expect(copy.content).toMatchObject({ evidenceNote: EDITED, versionOf: id });
+  });
+
+  it("continues on the teacher's own version when a draft splits", async () => {
+    const { phone, laptop, id } = await phoneAndLaptop();
+    laptop.network.online = false;
+    saveChange(laptop.store, id, { evidenceNote: "Saved offline." });
+    edited(laptop, id);
+    saveChange(phone.store, id, { evidenceNote: "Saved on the phone." });
+    await settle();
+    laptop.network.online = true;
+    await laptop.refresh();
+
+    expect(laptop.draft(id)).toMatchObject({
+      edit: null,
+      content: { evidenceNote: "Saved on the phone." },
+    });
+    const copy = laptop.drafts().find((draft) => draft.id !== id)!;
+    expect(copy).toMatchObject({
+      content: { evidenceNote: "Saved offline." },
+      edit: { content: { evidenceNote: EDITED }, changedElsewhere: false },
+    });
+  });
+
+  it("keeps the edits of two pages that were both changing one draft", async () => {
+    const { server, laptop, id } = await phoneAndLaptop();
+    edited(laptop, id);
+    const { edit } = laptop.storage.unsynced.get(id) ?? {};
+    await settle();
+    const left = structuredClone(laptop.storage.unsynced.get(id)!);
+    expect(edit ?? left.edit).toBeTruthy();
+
+    // Another page has its own edit when it picks up the closed page's work.
+    const other = await openDevice(server);
+    other.store.edit(id, { evidenceNote: "The other tab's words." });
+    const claimed = [left];
+    const page = other.storage.openPage();
+    const device = { ...page, claim: async () => claimed.splice(0) };
+    const store = new DraftStore(server.connect().openVault, () => device);
+    void store.refresh();
+    await settle();
+    store.edit(id, { evidenceNote: "The other tab's words." });
+    claimed.push(structuredClone(left));
+    left.edit!.content.evidenceNote = "Different words.";
+    claimed.push(left);
+    void store.refresh();
+    await settle();
+    const texts = store
+      .getSnapshot()
+      .drafts.map((draft) => draft.edit?.content.evidenceNote)
+      .sort();
+    expect(texts).toContain("The other tab's words.");
+    expect(texts).toContain("Different words.");
+    await store.close();
+  });
+
+  it("holds a photo choice the same way", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    const id = phone.store.capture({
+      rawNote: "@Mary drew a model",
+      rosterStudentId: "student_mary",
+      photo,
+    });
+    await settle();
+    const retake = { ...photo, width: 9 };
+    phone.store.editPhoto(id, retake);
+    await settle();
+    expect(phone.draft(id)).toMatchObject({ photo, edit: { photo: retake } });
+    expect(server.savedPhotos).toHaveBeenCalledOnce();
+
+    const reopened = await openDevice(server, phone.storage);
+    await settle();
+    expect(reopened.draft(id)).toMatchObject({ photo, edit: { photo: retake } });
+    reopened.store.cancelEdit(id);
+    await settle();
+    expect(reopened.draft(id)).toMatchObject({ photo, edit: null });
+    expect(phone.storage.photos.size).toBe(1);
+
+    reopened.store.editPhoto(id, retake);
+    reopened.store.saveEdit(id);
+    await settle();
+    expect(reopened.draft(id)).toMatchObject({ photo: retake, sync: "saved" });
+    expect(phone.storage.photos.size).toBe(1);
+    expect([...server.photos.values()]).toContainEqual(retake);
+  });
+
+  it("keeps the photo it showed when another device replaces it", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    const id = phone.store.capture({
+      rawNote: "@Mary drew a model",
+      rosterStudentId: "student_mary",
+      photo,
+    });
+    await settle();
+    const laptop = await openDevice(server);
+    await settle();
+    edited(laptop, id);
+    savePhoto(phone.store, id, null);
+    await settle();
+    await laptop.refresh();
+    expect(laptop.draft(id)).toMatchObject({
+      photoState: "none",
+      edit: { photo, content: { evidenceNote: EDITED } },
+    });
+
+    laptop.store.saveEdit(id);
+    await settle();
+    await phone.refresh();
+    await settle();
+    expect(phone.draft(id).photoState).toBe("none");
+    expect(phone.drafts().find((draft) => draft.id !== id)).toMatchObject({
+      photo,
+      content: { evidenceNote: EDITED },
+    });
+  });
+
+  it("goes with a draft the teacher deletes", async () => {
+    const { laptop, id } = await phoneAndLaptop();
+    edited(laptop, id).store.editPhoto(id, photo);
+    laptop.store.discard(id);
+    await settle();
+    expect(laptop.drafts()).toEqual([]);
+    expect(laptop.storage.unsynced.size).toBe(0);
+    expect(laptop.storage.photos.size).toBe(0);
+  });
+
+  it("is dropped if it names a student who is being deleted", async () => {
+    const { laptop, id } = await phoneAndLaptop();
+    laptop.store.edit(id, { rosterStudentId: "student_jeff" });
+    laptop.store.discardMatching(
+      ({ rosterStudentId }) => rosterStudentId === "student_jeff"
+    );
+    expect(laptop.draft(id)).toMatchObject({
+      edit: null,
+      content: { rosterStudentId: "student_mary" },
+    });
   });
 });
 
@@ -247,7 +504,7 @@ describe("a browser without the draft code", () => {
   it("still captures, reviews and approves its own drafts", async () => {
     const { server, laptop } = await phoneAndUnconnectedLaptop();
     const id = captureOn(laptop, "@Jeff read aloud");
-    laptop.store.change(id, { evidenceNote: "Read a page aloud." });
+    saveChange(laptop.store, id, { evidenceNote: "Read a page aloud." });
     await settle(60_000);
     expect(laptop.draft(id).sync).toBe("waiting");
     expect(server.rows.has(id)).toBe(false);
@@ -289,9 +546,14 @@ describe("a browser without the draft code", () => {
   it("starts over without touching its own drafts", async () => {
     const { phone, laptop } = await phoneAndUnconnectedLaptop();
     const ownId = captureOn(laptop, "@Jeff read aloud");
-    const starting = laptop.store.startOver();
+    const refused = laptop.store.startOver({ deleteDrafts: false });
     await settle();
-    await expect(starting).resolves.toBe(true);
+    await expect(refused).resolves.toBe("drafts_waiting");
+    expect(laptop.store.getSnapshot().lockedDrafts).toBe(1);
+
+    const starting = laptop.store.startOver({ deleteDrafts: true });
+    await settle();
+    await expect(starting).resolves.toBe("started");
     expect(laptop.drafts()).toMatchObject([{ id: ownId, sync: "saved" }]);
 
     phone.access.connection = "needed";
@@ -314,7 +576,7 @@ describe("losing the connection", () => {
     const phone = await openDevice(server);
     phone.network.online = false;
     const id = captureOn(phone);
-    phone.store.change(id, { corrections: { topic: "fractions" } });
+    saveChange(phone.store, id, { corrections: { topic: "fractions" } });
     await settle();
     expect(phone.draft(id).sync).toBe("waiting");
     expect(server.rows.size).toBe(0);
@@ -349,7 +611,7 @@ describe("losing the connection", () => {
     phone.network.loseReplies = true;
     const id = captureOn(phone);
     await settle(100);
-    phone.store.change(id, { evidenceNote: "Changed after the lost reply." });
+    saveChange(phone.store, id, { evidenceNote: "Changed after the lost reply." });
     await settle(1_000);
     phone.network.loseReplies = false;
     await settle(10_000);
@@ -369,7 +631,7 @@ describe("losing the connection", () => {
     phone.network.loseReplies = true;
     const id = captureOn(phone);
     await settle(100);
-    phone.store.change(id, { evidenceNote: "Changed before closing." });
+    saveChange(phone.store, id, { evidenceNote: "Changed before closing." });
 
     const reopened = await openDevice(server, phone.storage);
     await settle();
@@ -414,7 +676,7 @@ describe("losing the connection", () => {
     captureOn(phone, "@Mary read aloud.");
     await settle();
     expect(phone.store.getSnapshot().keepsUnsyncedWork).toBe(false);
-    phone.store.change(id, { evidenceNote: "Revised." });
+    saveChange(phone.store, id, { evidenceNote: "Revised." });
     await settle();
     expect(phone.store.getSnapshot().keepsUnsyncedWork).toBe(true);
   });
@@ -437,7 +699,7 @@ describe("losing the connection", () => {
       sync: "waiting",
       syncError: "Too many drafts.",
     });
-    store.change(id, { evidenceNote: "Read a page aloud." });
+    saveChange(store, id, { evidenceNote: "Read a page aloud." });
     await settle();
     expect(save).toHaveBeenCalledTimes(2);
   });
@@ -447,12 +709,8 @@ describe("approving", () => {
   it("keeps an offline correction when a different device approved", async () => {
     const { phone, laptop, id } = await phoneAndLaptop();
     phone.network.online = false;
-    phone.store.change(id, { evidenceNote: "Corrected on phone." });
-    const failed = expect(phone.store.approve(
-      id, phone.draft(id).content, phone.approve(id)
-    )).rejects.toThrow();
-    await settle();
-    await failed;
+    saveChange(phone.store, id, { evidenceNote: "Corrected on phone." });
+    await expect(approveOn(phone, id)).resolves.toMatchObject({ success: false });
     await approveOn(laptop, id);
     phone.network.online = true;
     await phone.refresh();
@@ -465,9 +723,9 @@ describe("approving", () => {
     const { server, phone, laptop, id } = await phoneAndLaptop();
     const original = phone.draft(id).content.evidenceNote;
     phone.network.loseReplies = true;
-    phone.store.change(id, { evidenceNote: "Intermediate." });
+    saveChange(phone.store, id, { evidenceNote: "Intermediate." });
     await settle();
-    phone.store.change(id, { evidenceNote: original });
+    saveChange(phone.store, id, { evidenceNote: original });
     expect(phone.draft(id).sync).not.toBe("saved");
     expect(phone.storage.unsynced.get(id)?.content.evidenceNote).toBe(original);
     await phone.store.close();
@@ -475,6 +733,76 @@ describe("approving", () => {
     await settle();
     await laptop.refresh();
     expect(laptop.draft(id).content.evidenceNote).toBe(original);
+  });
+
+  it("waits until an edit is saved or cancelled", async () => {
+    const { server, laptop, id } = await phoneAndLaptop();
+    laptop.store.edit(id, { evidenceNote: "Unsaved." });
+    await expect(approveOn(laptop, id)).resolves.toMatchObject({ success: false });
+    expect(server.state(id).status).toBe("changed");
+    expect(laptop.draft(id).edit).not.toBeNull();
+  });
+
+  it("holds the draft still while it is running, and says why it failed", async () => {
+    const { laptop, id } = await phoneAndLaptop();
+    laptop.network.online = false;
+    const approval = laptop.store.approve(
+      id,
+      laptop.draft(id).content,
+      laptop.approve(id)
+    );
+    expect(laptop.draft(id).isApproving).toBe(true);
+    laptop.store.edit(id, { evidenceNote: "Typed while approving." });
+    expect(laptop.draft(id).edit).toBeNull();
+    await settle();
+    await approval;
+    expect(laptop.draft(id)).toMatchObject({
+      isApproving: false,
+      approvalError: expect.stringContaining("couldn’t confirm"),
+    });
+    expect(laptop.events).toEqual([{ type: "approval_failed", id }]);
+
+    laptop.store.edit(id, { evidenceNote: "Typed after it failed." });
+    expect(laptop.draft(id)).toMatchObject({
+      approvalError: "",
+      edit: { content: { evidenceNote: "Typed after it failed." } },
+    });
+  });
+
+  it("offers a way on when the other version is already evidence", async () => {
+    const { server, phone, laptop, id } = await phoneAndLaptop();
+    saveChange(phone.store, id, { evidenceNote: "Written on the phone." });
+    await settle();
+    laptop.network.online = false;
+    saveChange(laptop.store, id, { evidenceNote: "Written on the laptop." });
+    laptop.network.online = true;
+    await laptop.refresh();
+    await approveOn(phone, id);
+    await laptop.refresh();
+
+    const [version] = laptop.drafts();
+    expect(version.content.versionOf).toBe(id);
+    const refused = laptop.store.approve(version.id, version.content, async () => ({
+      success: false,
+      otherVersionSaved: true,
+      error: "Another version is already saved.",
+    }));
+    await settle();
+    await refused;
+    expect(laptop.draft(version.id).endedAs).toBe("approved");
+
+    const copyId = laptop.store.keepAsNew(version.id)!;
+    await settle();
+    expect(laptop.drafts()).toMatchObject([
+      {
+        id: copyId,
+        endedAs: null,
+        sync: "saved",
+        content: { evidenceNote: "Written on the laptop.", versionOf: null },
+      },
+    ]);
+    // The old version was still open on the server, so it had to be ended there.
+    expect(server.state(version.id)).toEqual({ status: "ended", as: "discarded" });
   });
 
   it("ends the draft on every device", async () => {
@@ -494,7 +822,7 @@ describe("approving", () => {
 
   it("does not approve over a change the teacher has not seen", async () => {
     const { server, phone, laptop, id } = await phoneAndLaptop();
-    phone.store.change(id, { rosterStudentId: "student_jeff" });
+    saveChange(phone.store, id, { rosterStudentId: "student_jeff" });
     await settle();
 
     await expect(approveOn(laptop, id)).resolves.toMatchObject({
@@ -506,11 +834,13 @@ describe("approving", () => {
     await expect(approveOn(laptop, id)).resolves.toEqual({ success: true });
   });
 
-  it("approves edits that were still waiting to be saved", async () => {
+  it("approves a change whose save was still on its way", async () => {
     const { server, laptop, id } = await phoneAndLaptop();
-    laptop.store.change(id, { evidenceNote: "Final wording." });
+    saveChange(laptop.store, id, { evidenceNote: "Final wording." });
+    expect(laptop.draft(id).sync).toBe("saving");
     await expect(approveOn(laptop, id)).resolves.toEqual({ success: true });
-    expect(server.saves).toHaveBeenCalledTimes(1);
+    // The capture and the change. Approval itself saves no draft.
+    expect(server.saves).toHaveBeenCalledTimes(2);
     expect(server.state(id)).toEqual({ status: "ended", as: "approved" });
   });
 
@@ -528,7 +858,7 @@ describe("approving", () => {
   it("gets past its own save whose reply was lost", async () => {
     const { laptop, id } = await phoneAndLaptop();
     laptop.network.loseReplies = true;
-    laptop.store.change(id, { evidenceNote: "Final wording." });
+    saveChange(laptop.store, id, { evidenceNote: "Final wording." });
     await settle(800);
     laptop.network.loseReplies = false;
     await expect(approveOn(laptop, id)).resolves.toEqual({ success: true });
@@ -537,15 +867,11 @@ describe("approving", () => {
   it("accepts an ending when there were no local corrections", async () => {
     const { laptop, id } = await phoneAndLaptop();
     laptop.network.loseReplies = true;
-    const approval = laptop.store.approve(
-      id,
-      laptop.draft(id).content,
-      laptop.approve(id)
-    );
-    const failed = expect(approval).rejects.toThrow();
-    await settle(100);
-    await failed;
+    await expect(approveOn(laptop, id)).resolves.toMatchObject({
+      error: expect.stringContaining("couldn’t confirm"),
+    });
     expect(laptop.drafts()).toHaveLength(1);
+    laptop.events.length = 0;
 
     laptop.network.loseReplies = false;
     await laptop.refresh();
@@ -558,7 +884,7 @@ describe("approving", () => {
   it("keeps work the approved version did not include", async () => {
     const { server, phone, laptop, id } = await phoneAndLaptop();
     phone.network.online = false;
-    phone.store.change(id, { evidenceNote: "Added on the phone." });
+    saveChange(phone.store, id, { evidenceNote: "Added on the phone." });
     await settle();
     await approveOn(laptop, id);
 
@@ -605,7 +931,7 @@ describe("deleting", () => {
 
   it("brings the draft back when newer work exists elsewhere", async () => {
     const { phone, laptop, id } = await phoneAndLaptop();
-    phone.store.change(id, { evidenceNote: "Newer wording." });
+    saveChange(phone.store, id, { evidenceNote: "Newer wording." });
     await settle();
     laptop.store.discard(id);
     await settle();
@@ -631,7 +957,7 @@ describe("expiring", () => {
   it("removes a draft seven days after its capture, edited or not", async () => {
     const { phone, id } = await phoneAndLaptop();
     await settle(DRAFT_LIFETIME_MS - 60_000);
-    phone.store.change(id, { evidenceNote: "Edited in the last minute." });
+    saveChange(phone.store, id, { evidenceNote: "Edited in the last minute." });
     await settle(1_000);
     expect(phone.drafts()).toHaveLength(1);
     await settle(60_000);
@@ -682,7 +1008,7 @@ describe("photos", () => {
     const id = captureWithPhoto(phone);
     await settle();
     for (const evidenceNote of ["Drew a model.", "Drew an area model."]) {
-      phone.store.change(id, { evidenceNote });
+      saveChange(phone.store, id, { evidenceNote });
       await settle();
     }
     await phone.refresh();
@@ -722,9 +1048,9 @@ describe("photos", () => {
     const started = laptop.start();
     await settle();
     await started;
-    laptop.change(id, { evidenceNote: "Laptop version." });
-    phone.store.change(id, { evidenceNote: "Phone version." });
-    phone.store.saveBeforeHiding();
+    saveChange(phone.store, id, { evidenceNote: "Phone version." });
+    await settle();
+    saveChange(laptop, id, { evidenceNote: "Laptop version." });
     await settle();
     const copy = laptop.getSnapshot().drafts.find((draft) => draft.id !== id)!;
     expect(copy.photoState).not.toBe("none");
@@ -735,6 +1061,107 @@ describe("photos", () => {
     expect(reopened.draft(copy.id).photo).toEqual(photo);
     expect(reopened.draft(copy.id).content.photoId).not.toBe(phone.draft(id).content.photoId);
     expect(server.photos.size).toBe(2);
+  });
+
+  it.each(["removes it", "deletes the draft", "approves the draft"])(
+    "do not hold up a copy once another device %s",
+    async (how) => {
+      const server = createDraftServer();
+      const phone = await openDevice(server);
+      const id = captureWithPhoto(phone);
+      await settle();
+      // The laptop reads the draft, then loses its connection before the photo.
+      const connection = server.connect();
+      const loadPhoto = connection.vault.loadPhoto;
+      connection.vault.loadPhoto = async () => {
+        throw new DraftTransportError("unreachable");
+      };
+      const laptop = new DraftStore(
+        connection.openVault,
+        createBrowserStorage().openPage
+      );
+      void laptop.start();
+      await settle();
+      connection.network.online = false;
+      saveChange(laptop, id, { evidenceNote: "Written on the laptop." });
+      await settle();
+
+      if (how === "removes it") savePhoto(phone.store, id, null);
+      else if (how === "deletes the draft") phone.store.discard(id);
+      else await approveOn(phone, id);
+      await settle();
+      connection.network.online = true;
+      connection.vault.loadPhoto = loadPhoto;
+      await settle(60_000);
+      void laptop.refresh();
+      await settle();
+      if (laptop.getSnapshot().drafts[0].endedAs) laptop.keepAsNew(id);
+      await settle();
+
+      const kept = laptop
+        .getSnapshot()
+        .drafts.find((draft) => draft.id !== id);
+      expect(kept).toMatchObject({
+        sync: "saved",
+        photoState: "none",
+        content: { evidenceNote: "Written on the laptop.", photoId: null },
+      });
+      expect(server.state(kept!.id).status).toBe("changed");
+      await laptop.close();
+    }
+  );
+
+  it("do not hold up a copy made by a save until the next refresh", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    const id = captureWithPhoto(phone);
+    await settle();
+    const connection = server.connect();
+    const loadPhoto = connection.vault.loadPhoto;
+    connection.vault.loadPhoto = async () => null;
+    const laptop = new DraftStore(
+      connection.openVault,
+      createBrowserStorage().openPage
+    );
+    void laptop.start();
+    await settle();
+    savePhoto(phone.store, id, null);
+    await settle();
+    connection.vault.loadPhoto = loadPhoto;
+
+    // The laptop learns of the removal from the answer to its own save.
+    saveChange(laptop, id, { evidenceNote: "Written on the laptop." });
+    await settle();
+    expect(
+      laptop.getSnapshot().drafts.find((draft) => draft.id !== id)
+    ).toMatchObject({
+      sync: "saved",
+      photoState: "none",
+      content: { evidenceNote: "Written on the laptop.", photoId: null },
+    });
+    await laptop.close();
+  });
+
+  it("keep a copy waiting while another device can still send them", async () => {
+    const server = createDraftServer();
+    server.limits.photos = 0;
+    const phone = await openDevice(server);
+    const id = captureWithPhoto(phone);
+    await settle();
+    const laptop = await openDevice(server);
+    saveChange(phone.store, id, { evidenceNote: "Written on the phone." });
+    await settle();
+    saveChange(laptop.store, id, { evidenceNote: "Written on the laptop." });
+    await settle(60_000);
+    await laptop.refresh();
+    const copy = laptop.drafts().find((draft) => draft.id !== id)!;
+    expect(copy).toMatchObject({ photoState: "elsewhere", sync: "waiting" });
+
+    server.limits.photos = 100;
+    await phone.refresh();
+    await laptop.refresh();
+    await settle();
+    expect(laptop.draft(copy.id)).toMatchObject({ photo, sync: "saved" });
   });
 
   it("finish syncing after the page that took them closed too soon", async () => {
@@ -803,7 +1230,7 @@ describe("photos", () => {
     const laptop = await openDevice(server);
     await settle();
     const retake = { ...photo, width: 9 };
-    laptop.store.attachPhoto(id, retake);
+    savePhoto(laptop.store, id, retake);
     await settle();
     await phone.refresh();
     await settle();
@@ -818,7 +1245,7 @@ describe("photos", () => {
     const id = captureWithPhoto(phone);
     await settle();
     const laptop = await openDevice(server);
-    laptop.store.removePhoto(id);
+    savePhoto(laptop.store, id, null);
     await settle();
     await phone.refresh();
     expect(phone.draft(id).photoState).toBe("none");
@@ -832,7 +1259,7 @@ describe("photos", () => {
     const id = captureWithPhoto(phone);
     await settle();
     const laptop = await openDevice(server);
-    laptop.store.removePhoto(id);
+    savePhoto(laptop.store, id, null);
     await settle();
     expect(phone.storage.photos.size).toBe(1);
     await phone.refresh();
@@ -845,7 +1272,7 @@ describe("photos", () => {
     phone.storage.settings.works = false;
     phone.network.online = false;
     const id = captureOn(phone);
-    phone.store.attachPhoto(id, photo);
+    savePhoto(phone.store, id, photo);
     await settle();
     expect(phone.draft(id).photoAtRisk).toBe(true);
     phone.network.online = true;
@@ -912,7 +1339,7 @@ describe("leaving", () => {
 
   it("sends waiting work before signing out", async () => {
     const { server, laptop, id } = await phoneAndLaptop();
-    laptop.store.change(id, { evidenceNote: "Typed just before leaving." });
+    saveChange(laptop.store, id, { evidenceNote: "Typed just before leaving." });
     const flushed = laptop.store.flush(5_000);
     await settle(50);
     await flushed;
@@ -925,7 +1352,7 @@ describe("leaving", () => {
   it("reports what would be lost when the server cannot be reached", async () => {
     const { laptop, id } = await phoneAndLaptop();
     laptop.network.online = false;
-    laptop.store.change(id, { evidenceNote: "Typed offline." });
+    saveChange(laptop.store, id, { evidenceNote: "Typed offline." });
     const flushed = laptop.store.flush(5_000);
     await settle(5_000);
     await flushed;

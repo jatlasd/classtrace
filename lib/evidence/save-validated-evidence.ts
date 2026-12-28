@@ -166,6 +166,8 @@ export type SaveValidatedEvidenceResult =
       error: string;
       /** The draft changed or ended somewhere else, so nothing was saved. */
       draft?: DraftMoved<SealedVersion>;
+      /** The capture's other version is already evidence. This one is still open. */
+      otherVersionSaved?: true;
     };
 
 type SaveValidatedEvidenceForWorkspaceArgs = {
@@ -397,6 +399,7 @@ function resultForSavedDraft(
   if (saved.otherVersion) {
     return {
       success: false,
+      otherVersionSaved: true,
       error: "Another version is already saved. Check the saved evidence before deleting this draft.",
     };
   }

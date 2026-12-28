@@ -48,7 +48,10 @@ export function DraftCodeSettings({ workspaceId }: { workspaceId: string }) {
             variant="outline"
             className="rounded-full"
             aria-expanded={Boolean(code)}
-            onClick={() => setIsShown(!isShown)}
+            onClick={() => {
+              setIsShown(!isShown);
+              if (!isShown) getPageDraftStore(workspaceId).acknowledgeCode();
+            }}
           >
             {code ? "Hide draft code" : "Show draft code"}
           </Button>

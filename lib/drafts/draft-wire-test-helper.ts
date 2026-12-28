@@ -67,12 +67,14 @@ export function createWireServer() {
           photoIds: all.filter((row) => row.photo).map((row) => row.photoId),
         };
       }
-      case "POST":
-        if (state.keyId === body.from) {
+      case "POST": {
+        const isNeeded = [...rows.values()].some((row) => !row.endedAs);
+        if (state.keyId === body.from && (body.deleteDrafts || !isNeeded)) {
           for (const row of rows.values()) end(row, "discarded");
           state.keyId = body.to as string;
         }
         return { keyId: state.keyId };
+      }
       case "DELETE":
         return end({ id, revision }, "discarded")
           ? { status: "ended", as: "discarded" }

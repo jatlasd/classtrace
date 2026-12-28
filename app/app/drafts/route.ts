@@ -68,11 +68,16 @@ function readSaveRequest(body: Record<string, unknown>): SealedSaveRequest {
 function readKeyRequest({
   from,
   to,
+  deleteDrafts,
 }: Record<string, unknown>): ReplaceDraftKeyRequest {
-  if ((from !== null && !isDraftIdentifier(from)) || !isDraftIdentifier(to)) {
+  if (
+    (from !== null && !isDraftIdentifier(from)) ||
+    !isDraftIdentifier(to) ||
+    typeof deleteDrafts !== "boolean"
+  ) {
     throw new InvalidDraftRequestError();
   }
-  return { from, to };
+  return { from, to, deleteDrafts };
 }
 
 export async function GET(request: Request): Promise<Response> {

@@ -142,18 +142,19 @@ export async function listDraftsForWorkspace(
 
 /**
  * Names the code a teacher's devices use, or replaces one nobody has any more.
- * Replacing it deletes the drafts the old code opened, because nothing else can
- * open them. If another device got there first, nothing changes. Either way
- * this returns the current one.
+ * Nothing else can open the drafts an old code protects, so replacing it either
+ * deletes them, when the teacher chose that, or does not happen while there are
+ * any. If another device got there first, nothing changes. Either way this
+ * returns the current one.
  */
 export async function replaceDraftKeyForWorkspace(
   workspaceId: string,
-  { from, to }: ReplaceDraftKeyRequest
+  { from, to, deleteDrafts }: ReplaceDraftKeyRequest
 ): Promise<{ keyId: string | null }> {
   await withSerializableTransactionRetry(() =>
     prisma.$transaction(
       async (transaction) => {
-        if (from !== null) {
+        if (from !== null && deleteDrafts) {
           await transaction.evidenceDraft.updateMany({
             where: { workspaceId, keyId: from },
             data: {
@@ -170,7 +171,10 @@ export async function replaceDraftKeyForWorkspace(
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
     )
-  );
+  ).catch((error: unknown) => {
+    // The database refuses to rename a key that an open draft still needs.
+    if (deleteDrafts || !isPrismaErrorCode(error, "P2003")) throw error;
+  });
   return { keyId: await currentKeyId(workspaceId) };
 }
 

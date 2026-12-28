@@ -22,6 +22,8 @@ import type {
   DraftConnection,
   DraftVault,
   OpenedListing,
+  StartOverOptions,
+  StartOverResult,
 } from "@/lib/drafts/draft-vault";
 import type { DraftPhotoState } from "@/lib/evidence/capture-validation";
 import type { PhotoDraft } from "@/lib/evidence/normalize-evidence-photo";
@@ -29,11 +31,22 @@ import type { PhotoDraft } from "@/lib/evidence/normalize-evidence-photo";
 /** `waiting` means the server has not confirmed the latest work and cannot now. */
 export type DraftSync = "saved" | "saving" | "waiting";
 
+/** Changes the teacher has not saved. They never leave this device. */
+export type DraftEdit = {
+  content: DraftContent;
+  photoState: DraftPhotoState;
+  photo?: PhotoDraft;
+  /** The draft changed since this began, so saving it keeps both versions. */
+  changedElsewhere: boolean;
+};
+
 export type OpenDraft = {
   id: string;
   capturedAt: number;
   expiresAt: number;
+  /** The draft as last saved. Approval and sync use only this. */
   content: DraftContent;
+  edit: DraftEdit | null;
   photoState: DraftPhotoState;
   photo?: PhotoDraft;
   /** The photo is only in memory, so closing the page would lose it. */
@@ -43,6 +56,9 @@ export type OpenDraft = {
   isPhotoWaiting: boolean;
   /** Why the server will not take this draft, until something changes. */
   syncError: string;
+  isApproving: boolean;
+  /** Why the last approval saved nothing, until the teacher acts on it. */
+  approvalError: string;
   /** Ended on another device while this one had different work. */
   endedAs: DraftEnding | null;
   /** Counts the times another device's work has changed this draft here. */
@@ -73,9 +89,17 @@ export type DraftEvent =
   /** Changed on two devices at once. The work here became its own draft. */
   | { type: "split"; id: string; copyId: string }
   | { type: "restored"; id: string }
+  | { type: "approval_failed"; id: string }
   | { type: "other_account" };
 
-type ApprovalResult = { success: boolean; draft?: DraftMoved<SealedVersion> };
+type ApprovalFailure = { success: false; error: string };
+type ApprovalResult =
+  | { success: true }
+  | (ApprovalFailure & {
+      draft?: DraftMoved<SealedVersion>;
+      /** The capture's other version is evidence, so this one cannot be. */
+      otherVersionSaved?: boolean;
+    });
 
 type EntryPhoto = {
   id: string;
@@ -88,34 +112,49 @@ type EntryPhoto = {
   syncError?: string;
 };
 
+type Edit = {
+  /** What the teacher was looking at when this began. */
+  base: DraftContent;
+  content: DraftContent;
+  /**
+   * A photo that only this edit has. It is stored under its own ID, because
+   * the edit can move to a copy. Otherwise `content` names the draft's photo.
+   */
+  photo?: EntryPhoto;
+};
+
 type Entry = {
   id: string;
   capturedAt: number;
   expiresAt: number;
   content: DraftContent;
+  edit: Edit | null;
   /** The server's version that `content` starts from. Zero is never confirmed. */
   base: DraftBase;
   /** Saves sent without an answer. The server may still have taken any of them. */
   writeIds: string[];
   lastWrite: { id: string; content: DraftContent } | null;
   endedAs: DraftEnding | null;
+  /** Still open on the server, but the capture's other version is evidence. */
+  otherVersionSaved: boolean;
   discarding: boolean;
   approving: boolean;
+  approvalError: string;
   syncError: string;
   /** The server did not answer last time, and has not since. */
   unanswered: boolean;
-  /** When the next save may start. */
-  dueAt: number;
   request: Promise<void> | null;
   /** The listing clock when the server last confirmed this draft. */
   confirmedAt: number;
   photo: EntryPhoto;
+  /** A copy waits for the photo of this draft, which it split from. */
   photoSource?: string;
+  /** Replaced here, but the server's version may still name them. */
+  oldPhotoIds: Set<string>;
   remoteChanges: number;
   view: OpenDraft | null;
 };
 
-const AUTOSAVE_DELAY_MS = 700;
 const RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000, 60_000];
 const MAX_TIMER_MS = 2 ** 31 - 1;
 const APPROVAL_ATTEMPTS = 3;
@@ -123,11 +162,14 @@ const NO_PHOTO: EntryPhoto = { id: "", state: "none" };
 
 const CHANGED_ELSEWHERE =
   "This draft was just changed on another device. Review it again before approving.";
+const UNCONFIRMED =
+  "We couldn’t confirm this was saved. Check your connection, then approve it again. It won’t be saved twice.";
 
 /**
- * Keeps one page's drafts in step with the teacher's other devices. Every
- * change shows here at once, is kept in this browser until the server confirms
- * it, and is only ever saved over the version it was based on. A browser that
+ * Keeps one page's drafts in step with the teacher's other devices. An edit
+ * stays on this device until the teacher saves it. Saved work is kept in this
+ * browser until the server confirms it, and is only ever saved over the version
+ * it was based on. A browser that
  * does not have the draft code still captures, reviews and approves its own
  * drafts, and syncs them once it is connected.
  */
@@ -147,6 +189,8 @@ export class DraftStore {
   #status: DraftsSnapshot["status"] = "loading";
   #connection: DraftConnection = "unknown";
   #lockedDrafts = 0;
+  /** The last list covers every draft here, so one it left out is gone. */
+  #isListingCurrent = false;
   readonly #unkept = new Set<string>();
   #snapshot: DraftsSnapshot | null = null;
   #refreshing: Promise<void> | null = null;
@@ -186,7 +230,8 @@ export class DraftStore {
     this.#snapshot ??= {
       status: this.#status,
       closed: this.#isClosed,
-      showCodeReminder: this.#connection === "connected" && this.#vault.createdCode,
+      showCodeReminder:
+        this.#connection === "connected" && Boolean(this.#vault.held?.isNew),
       connection: this.#connection,
       lockedDrafts: this.#lockedDrafts,
       keepsUnsyncedWork: this.#unkept.size === 0,
@@ -214,8 +259,7 @@ export class DraftStore {
       lockedOut: mayBeOnlyCode
         ? entries.filter((entry) => !entry.discarding && !isUnsynced(entry)).length
         : 0,
-      drafts: entries.filter((entry) => isUnsynced(entry))
-        .length,
+      drafts: entries.filter((entry) => entry.edit || isUnsynced(entry)).length,
       photos: entries.filter(
         (entry) => !entry.discarding && this.#isPhotoOnlyHere(entry)
       ).length,
@@ -245,59 +289,67 @@ export class DraftStore {
       base: { revision: 0, writeId: "", content },
     });
     if (capture.photo) this.#attach(entry, capture.photo);
-    this.#changed(entry, 0);
+    this.#changed(entry);
     return entry.id;
   }
 
-  /** Publish all of a review's edits as one version, including any photo decision. */
-  saveReview(base: OpenDraft, changes: DraftReviewChanges, photo?: PhotoDraft | null): void {
-    const { id } = base;
+  /** Changes a draft here only, until the teacher saves or cancels. */
+  edit(id: string, changes: DraftReviewChanges): void {
+    this.#changeEdit(id, (edit) => ({
+      ...edit,
+      content: { ...edit.content, ...changes },
+    }));
+  }
+
+  /** Replaces the photo, or removes it with null, as part of the same edit. */
+  editPhoto(id: string, draft: PhotoDraft | null): void {
+    this.#changeEdit(id, (edit, entry) => {
+      const photo = draft ? this.#keepPhoto(entry, draft) : undefined;
+      return {
+        ...edit,
+        photo,
+        content: { ...edit.content, photoId: photo?.id ?? null },
+      };
+    });
+  }
+
+  cancelEdit(id: string): void {
     const entry = this.#entries.get(id);
-    if (!entry || entry.approving || entry.endedAs || entry.discarding) return;
-    const content = { ...base.content, ...changes };
-    if (photo === null) content.photoId = null;
-    if (!photo && sameDraftContent(content, base.content)) return;
-    if (!sameDraftContent(base.content, entry.content) &&
-        (photo || !sameDraftContent(content, entry.content))) {
-      const copy = this.#copy(entry, {
-        ...content,
-        photoId: photo ? null : content.photoId,
-        versionOf: content.versionOf ?? id,
-      }, id, base.photo);
-      if (photo) this.#attach(copy, photo);
-      this.#emit({ type: "split", id, copyId: copy.id });
-      this.#changed(copy, 0);
+    if (!entry?.edit) return;
+    this.#setEdit(entry, null);
+    this.#store(entry);
+    this.#publish();
+  }
+
+  /** Saves every change in the edit as one version. */
+  saveEdit(id: string): void {
+    const entry = this.#entries.get(id);
+    if (!entry?.edit || entry.approving || entry.endedAs) return;
+    const { base, content, photo } = entry.edit;
+    if (photo && !photo.draft) return;
+
+    if (sameDraftContent(base, entry.content)) {
+      this.#setEdit(entry, null);
+      this.#setContent(entry, photo ? { ...content, photoId: null } : content);
+      if (photo?.draft) this.#attach(entry, photo.draft);
+      this.#changed(entry);
       return;
     }
-    if (!photo && sameDraftContent(content, entry.content)) return;
-    this.#setContent(entry, content);
-    if (photo) this.#attach(entry, photo);
-    this.#changed(entry, 0);
-  }
-
-  change(id: string, changes: DraftReviewChanges): void {
-    const entry = this.#entries.get(id);
-    if (!entry || entry.approving || entry.endedAs) return;
-    const content = { ...entry.content, ...changes };
-    if (sameDraftContent(content, entry.content)) return;
-    this.#setContent(entry, content);
-    this.#changed(entry, AUTOSAVE_DELAY_MS);
-  }
-
-  attachPhoto(id: string, photo: PhotoDraft): void {
-    const entry = this.#entries.get(id);
-    if (!entry || entry.approving || entry.endedAs) return;
-    this.#attach(entry, photo);
-    this.#changed(entry, 0);
-  }
-
-  removePhoto(id: string): void {
-    this.change(id, { photoId: null });
+    const copy = this.#copy(
+      entry,
+      { ...content, versionOf: content.versionOf ?? id },
+      { photo: photo?.draft }
+    );
+    this.#setEdit(entry, null);
+    this.#store(entry);
+    this.#emit({ type: "split", id, copyId: copy.id });
+    this.#changed(copy);
   }
 
   discard(id: string): void {
     const entry = this.#entries.get(id);
     if (!entry || entry.approving) return;
+    this.#setEdit(entry, null);
     const reachedServer = entry.base.revision > 0 || entry.writeIds.length > 0;
     if (entry.endedAs || !reachedServer) {
       this.#finish(entry, "discarded", true);
@@ -305,66 +357,104 @@ export class DraftStore {
     }
     entry.discarding = true;
     this.#emit({ type: "removed", id, reason: "discarded", here: true });
-    this.#changed(entry, 0);
+    this.#changed(entry);
   }
 
-  /** Starts a separate draft from work whose original has already ended. */
+  /**
+   * Starts a separate draft from work that can no longer be approved as this
+   * one, including any unsaved edit the teacher is looking at.
+   */
   keepAsNew(id: string): string | null {
     const entry = this.#entries.get(id);
-    if (!entry?.endedAs) return null;
-    const copy = this.#copy(entry, { ...entry.content, versionOf: null });
-    this.#finish(entry, "discarded", true);
-    this.#changed(copy, 0);
+    if (!entry || (!entry.endedAs && !entry.otherVersionSaved)) return null;
+    const { content, photo = entry.photo } = entry.edit ?? entry;
+    const copy = this.#copy(
+      entry,
+      {
+        ...content,
+        // Nothing can send a photo for a draft that has ended.
+        photoId: photo.state === "elsewhere" ? null : content.photoId,
+        versionOf: null,
+      },
+      { photo: entry.edit?.photo?.draft }
+    );
+    this.discard(id);
+    this.#changed(copy);
     return copy.id;
   }
 
   /**
    * Submits exactly the content the teacher reviewed, against the version it
    * came from. If either moved, nothing is saved and the teacher looks again.
+   * The draft keeps the reason, so it is still there if they have moved on.
    */
   async approve<Result extends ApprovalResult>(
     id: string,
     reviewed: DraftContent,
     submit: (revision: number) => Promise<Result>
-  ): Promise<Result | { success: false; error: string }> {
+  ): Promise<Result | ApprovalFailure> {
     const entry = this.#entries.get(id);
     if (!entry || entry.approving) {
       return { success: false, error: "This draft is no longer open." };
     }
+    if (entry.edit) {
+      return { success: false, error: "Save or cancel your changes first." };
+    }
 
     entry.approving = true;
+    entry.approvalError = "";
     this.#touch(entry);
+    this.#publish();
+    let result: Result | ApprovalFailure;
     try {
-      await entry.request;
-      for (let attempt = 0; attempt < APPROVAL_ATTEMPTS; attempt += 1) {
-        if (
-          this.#entries.get(id) !== entry ||
-          entry.endedAs ||
-          !sameDraftContent(entry.content, reviewed)
-        ) {
-          return { success: false, error: CHANGED_ELSEWHERE };
-        }
-
-        const result = await submit(entry.base.revision);
-        if (result.success) {
-          this.#finish(entry, "approved", true);
-          return result;
-        }
-        if (!result.draft) return result;
-
-        if (result.draft.status === "ended") {
-          this.#setEnded(entry, result.draft.as);
-          return result;
-        }
-        const theirs = await this.#vault.open(result.draft.draft);
-        if (!theirs) return result;
-        this.#receive(entry, theirs);
-      }
-      return { success: false, error: CHANGED_ELSEWHERE };
-    } finally {
-      entry.approving = false;
-      if (this.#entries.get(id) === entry) this.#changed(entry, 0);
+      result = await this.#submit(entry, reviewed, submit);
+    } catch {
+      // It may have reached the server. Retrying reuses the draft ID.
+      result = { success: false, error: UNCONFIRMED };
     }
+    entry.approving = false;
+    if (this.#entries.get(id) === entry) {
+      if (!result.success) {
+        entry.approvalError = result.error;
+        this.#emit({ type: "approval_failed", id });
+      }
+      this.#changed(entry);
+    }
+    return result;
+  }
+
+  async #submit<Result extends ApprovalResult>(
+    entry: Entry,
+    reviewed: DraftContent,
+    submit: (revision: number) => Promise<Result>
+  ): Promise<Result | ApprovalFailure> {
+    await entry.request;
+    for (let attempt = 0; attempt < APPROVAL_ATTEMPTS; attempt += 1) {
+      if (
+        this.#entries.get(entry.id) !== entry ||
+        entry.endedAs ||
+        !sameDraftContent(entry.content, reviewed)
+      ) {
+        break;
+      }
+
+      const result = await submit(entry.base.revision);
+      if (result.success) {
+        this.#finish(entry, "approved", true);
+        return result;
+      }
+      entry.otherVersionSaved = Boolean(result.otherVersionSaved);
+      if (!result.draft) return result;
+
+      if (result.draft.status === "ended") {
+        this.#setEnded(entry, result.draft.as);
+        return result;
+      }
+      const theirs = await this.#vault.open(result.draft.draft);
+      if (!theirs) return result;
+      this.#receive(entry, theirs);
+    }
+    return { success: false, error: CHANGED_ELSEWHERE };
   }
 
   /**
@@ -373,7 +463,9 @@ export class DraftStore {
    */
   discardMatching(matches: (content: DraftContent) => boolean): void {
     for (const entry of [...this.#entries.values()]) {
-      if (!entry.discarding && matches(entry.content)) this.discard(entry.id);
+      if (entry.discarding) continue;
+      if (matches(entry.content)) this.discard(entry.id);
+      else if (entry.edit && matches(entry.edit.content)) this.cancelEdit(entry.id);
     }
   }
 
@@ -387,15 +479,23 @@ export class DraftStore {
     return result;
   }
 
-  /**
-   * Makes a new code when nobody has the old one, which deletes the drafts it
-   * protected. False when this browser could not keep a new code.
-   */
-  async startOver(): Promise<boolean> {
-    if (this.#isClosed) return false;
-    const hasStarted = await this.#vault.startOver();
-    if (hasStarted) await this.#reconnect();
-    return hasStarted;
+  /** Makes a new code when nobody has the old one. */
+  async startOver(options: StartOverOptions): Promise<StartOverResult> {
+    if (this.#isClosed) return "no_room";
+    const result = await this.#vault.startOver(options);
+    if (result !== "no_room") await this.#reconnect();
+    return result;
+  }
+
+  /** The teacher has seen the code, or does not want to be reminded of it. */
+  acknowledgeCode(): void {
+    this.#vault.acknowledgeCode();
+    this.#publish();
+  }
+
+  /** Whether signing out can be finished, checked before anything is erased. */
+  isServerReachable(): Promise<boolean> {
+    return this.#vault.isServerReachable();
   }
 
   async #reconnect(): Promise<void> {
@@ -481,6 +581,7 @@ export class DraftStore {
     this.#finished.clear();
     this.#connection = "unknown";
     this.#lockedDrafts = 0;
+    this.#isListingCurrent = false;
     this.#status = "loading";
     // Detach the vault, including any pending key derivation, synchronously.
     this.#vault = this.#openVault(this.#device);
@@ -492,6 +593,7 @@ export class DraftStore {
 
   async #refresh(): Promise<void> {
     this.#refreshedAt = Date.now();
+    this.#isListingCurrent = false;
     const vault = this.#vault;
     await vault.loadCode();
     if (this.#isClosed || vault !== this.#vault) return;
@@ -539,9 +641,25 @@ export class DraftStore {
       }
       this.#touch(entry);
     }
+    this.#isListingCurrent = true;
+    for (const entry of [...this.#entries.values()]) this.#dropLostPhoto(entry);
     this.#publish();
     const retained = new Set([...this.#entries.values()].map((entry) => entry.photoSource ?? entry.id));
     await this.#device.sweep(listing.ended.map(({ id }) => id).filter((id) => !retained.has(id)));
+  }
+
+  /**
+   * Another device can remove a photo, or end its draft, before a copy here has
+   * received it. Nothing can send it after that, so the copy goes on without it.
+   */
+  #dropLostPhoto(entry: Entry): void {
+    if (!entry.photoSource || entry.photo.state !== "elsewhere") return;
+    // A draft this browser cannot open may still have the photo.
+    if (!this.#isListingCurrent || this.#lockedDrafts > 0) return;
+    const source = this.#entries.get(entry.photoSource);
+    if (source?.base.content.photoId === entry.photo.id && !source.endedAs) return;
+    this.#renamePhoto(entry, null);
+    this.#changed(entry);
   }
 
   #receiveListing(
@@ -601,12 +719,14 @@ export class DraftStore {
       this.#emit({ type: "updated", id: entry.id });
     } else {
       copy = this.#copy(entry, { ...mine, versionOf: mine.versionOf ?? entry.id });
+      if (entry.edit) this.#moveEdit(entry.edit, mine, copy);
+      entry.edit = null;
       this.#emit({ type: "split", id: entry.id, copyId: copy.id });
     }
     entry.remoteChanges += 1;
     this.#setContent(entry, theirs.content);
     this.#confirm(entry, theirs, theirs.expiresAt);
-    if (copy) this.#changed(copy, 0);
+    if (copy) this.#changed(copy);
   }
 
   #receiveEnding(entry: Entry, as: DraftEnding): void {
@@ -635,6 +755,7 @@ export class DraftStore {
     entry.writeIds = [];
     entry.lastWrite = null;
     entry.confirmedAt = ++this.#clock;
+    this.#releaseOldPhotos(entry);
     this.#touch(entry);
     this.#store(entry);
   }
@@ -753,32 +874,27 @@ export class DraftStore {
     if (entry) entry.unanswered = true;
   }
 
-  /** One timer covers the next autosave, retry or reload of the list. */
+  /** One timer covers the next save, retry or reload of the list. */
   #schedule(): void {
     clearTimeout(this.#syncTimer);
     if (this.#isClosed) return;
 
-    const due = [...this.#entries.values()]
-      .filter((entry) => this.#canSend(entry))
-      .map((entry) => entry.dueAt);
-    if (this.#status === "unavailable" && !this.#refreshing) {
-      due.push(this.#retryAt);
-    }
-    if (!this.#movingPhoto && this.#nextPhoto()) due.push(0);
-    if (due.length === 0) return;
+    const isDue =
+      [...this.#entries.values()].some((entry) => this.#canSend(entry)) ||
+      (this.#status === "unavailable" && !this.#refreshing) ||
+      (!this.#movingPhoto && this.#nextPhoto());
+    if (!isDue) return;
 
-    const next = Math.max(Math.min(...due), this.#retryAt);
     this.#syncTimer = setTimeout(
       () => this.#syncDue(),
-      Math.max(0, next - Date.now())
+      Math.max(0, this.#retryAt - Date.now())
     );
   }
 
   #syncDue(): void {
     if (this.#status === "unavailable") void this.refresh();
-    const now = Date.now();
     for (const entry of this.#entries.values()) {
-      if (entry.dueAt <= now && this.#canSend(entry)) void this.#send(entry);
+      if (this.#canSend(entry)) void this.#send(entry);
     }
     if (this.#nextPhoto()) void this.#movePhoto();
     this.#schedule();
@@ -792,7 +908,9 @@ export class DraftStore {
   }
 
   #needsRecovery(entry: Entry): boolean {
-    return isUnsynced(entry) || this.#hasPendingPhoto(entry);
+    return (
+      entry.edit !== null || isUnsynced(entry) || this.#hasPendingPhoto(entry)
+    );
   }
 
   #isPhotoOnlyHere({ photo }: Entry): boolean {
@@ -869,7 +987,8 @@ export class DraftStore {
     }
     if (this.#entries.get(entry.id) !== entry || entry.photo !== photo) return;
     if (entry.photoSource && moved.draft) {
-      this.attachPhoto(entry.id, moved.draft);
+      this.#attach(entry, moved.draft);
+      this.#changed(entry);
       return;
     }
     entry.photo = moved;
@@ -919,19 +1038,22 @@ export class DraftStore {
       capturedAt: draft.capturedAt,
       expiresAt: draft.expiresAt,
       content: draft.content,
+      edit: null,
       base: draft.base,
       writeIds: [],
       lastWrite: null,
       endedAs: null,
+      otherVersionSaved: false,
       discarding: false,
       approving: false,
+      approvalError: "",
       syncError: "",
       unanswered: false,
-      dueAt: 0,
       request: null,
       confirmedAt: this.#clock,
       photo: NO_PHOTO,
       photoSource: draft.photoSource,
+      oldPhotoIds: new Set(),
       remoteChanges: 0,
       view: null,
     };
@@ -945,11 +1067,13 @@ export class DraftStore {
   #copy(
     entry: Entry,
     version: DraftContent,
-    source = entry.photoSource ?? entry.id,
-    originalPhoto?: PhotoDraft
+    {
+      source = entry.photoSource ?? entry.id,
+      photo = entry.photo.id === version.photoId ? entry.photo.draft : undefined,
+    }: { source?: string; photo?: PhotoDraft } = {}
   ): Entry {
-    const { capturedAt, photo } = entry;
-    const ready = version.photoId ? originalPhoto ?? (photo.id === version.photoId ? photo.draft : undefined) : undefined;
+    const { capturedAt } = entry;
+    const ready = version.photoId ? photo : undefined;
     // Until the bytes arrive, retain the original authenticated reference
     // locally. A different draft needs its own photo ID and encryption.
     const content = ready ? { ...version, photoId: null } : version;
@@ -965,22 +1089,19 @@ export class DraftStore {
     return copy;
   }
 
-  /** Continues work that another page on this device left unsynced. */
+  /** Continues work that another page on this device left behind. */
   #resume(work: UnsyncedDraft): void {
     if (work.expiresAt <= Date.now()) return;
     const open = this.#entries.get(work.id);
     if (open && isUnsynced(open)) {
-      // Two pages changed the same draft, so the work of both is kept.
       open.writeIds.push(...work.writeIds);
+      if (work.discarding || sameDraftContent(work.content, open.content)) {
+        this.#resumeEdit(open, work);
+      } else {
+        // Two pages changed the same draft, so the work of both is kept.
+        this.#resumeEdit(this.#splitResumed(open, work), work);
+      }
       this.#store(open);
-      if (work.discarding || sameDraftContent(work.content, open.content)) return;
-      const copy = this.#copy(
-        open,
-        { ...work.content, versionOf: work.content.versionOf ?? open.id },
-        work.photoSource ?? work.id
-      );
-      this.#emit({ type: "split", id: open.id, copyId: copy.id });
-      this.#changed(copy, 0);
       return;
     }
 
@@ -991,50 +1112,195 @@ export class DraftStore {
     entry.discarding = work.discarding;
     entry.content = work.content;
     entry.photoSource = work.photoSource;
+    this.#resumeEdit(entry, work);
     this.#receive(entry, { ...base, expiresAt });
     this.#loadPhoto(entry);
     this.#touch(entry);
     this.#store(entry);
   }
 
-  #changed(entry: Entry, delayMs: number): void {
+  #splitResumed(open: Entry, { id, content, photoSource }: UnsyncedDraft): Entry {
+    const copy = this.#copy(
+      open,
+      { ...content, versionOf: content.versionOf ?? id },
+      { source: photoSource ?? id }
+    );
+    this.#emit({ type: "split", id, copyId: copy.id });
+    this.#changed(copy);
+    return copy;
+  }
+
+  /** Two pages can each have an edit to one draft, so the second gets a copy. */
+  #resumeEdit(entry: Entry, work: UnsyncedDraft): void {
+    if (!work.edit || entry.discarding) return;
+    const { photoId } = work.edit.content;
+    const edit: Edit =
+      photoId && photoId !== work.content.photoId
+        ? { ...work.edit, photo: { id: photoId, state: "loading" } }
+        : work.edit;
+    if (entry.edit && sameDraftContent(entry.edit.content, edit.content)) return;
+    const holder =
+      entry.edit || entry.endedAs ? this.#splitResumed(entry, work) : entry;
+    this.#moveEdit(edit, work.content, holder);
+    this.#store(holder);
+  }
+
+  #changed(entry: Entry): void {
     entry.syncError = "";
-    entry.dueAt = Date.now() + delayMs;
     this.#touch(entry);
     this.#store(entry);
     this.#publish();
-    if (delayMs === 0 && this.#canSend(entry)) {
-      void this.#send(entry);
-    }
+    if (this.#canSend(entry)) void this.#send(entry);
     this.#schedule();
   }
 
   #setContent(entry: Entry, content: DraftContent): void {
+    const { edit } = entry;
     const previousPhotoId = entry.content.photoId;
     entry.content = content;
-    this.#touch(entry);
-    if (content.photoId === previousPhotoId) return;
-    if (previousPhotoId && !entry.photoSource) {
-      void this.#device.removePhoto(entry.id, previousPhotoId);
+    if (content.photoId !== previousPhotoId) {
+      if (edit && previousPhotoId && edit.content.photoId === previousPhotoId) {
+        // The edit keeps the photo it was showing, if this device has it.
+        const { draft } = entry.photo;
+        const photo = draft && this.#keepPhoto(entry, draft);
+        entry.edit = {
+          ...edit,
+          photo,
+          content: { ...edit.content, photoId: photo?.id ?? null },
+        };
+      }
+      if (previousPhotoId && !entry.photoSource) {
+        entry.oldPhotoIds.add(previousPhotoId);
+        this.#releaseOldPhotos(entry);
+      }
+      entry.photoSource = undefined;
+      this.#loadPhoto(entry);
     }
-    entry.photoSource = undefined;
-    this.#loadPhoto(entry);
+    this.#setEdit(entry, entry.edit);
   }
 
+  /**
+   * Deletes replaced photos once the server's version cannot name them. Until
+   * then the change that replaced one can still lose to another device's, and
+   * this may be the only copy.
+   */
+  #releaseOldPhotos(entry: Entry): void {
+    const { id, content, base, oldPhotoIds, writeIds } = entry;
+    // A save without an answer may be the one the server has.
+    if (writeIds.length > 0) return;
+    for (const photoId of oldPhotoIds) {
+      if (photoId === base.content.photoId) continue;
+      oldPhotoIds.delete(photoId);
+      if (photoId !== content.photoId) {
+        void this.#device.removePhoto(id, photoId);
+      }
+    }
+  }
+
+  /** Gives the draft its photo, under an ID and a key of its own. */
   #attach(entry: Entry, draft: PhotoDraft): void {
-    const photoId = crypto.randomUUID();
-    const photo: EntryPhoto = { id: photoId, state: "ready", draft };
-    entry.photo = photo;
-    this.#setContent(entry, { ...entry.content, photoId });
-    const { id: draftId, expiresAt } = entry;
+    entry.photo = this.#keepPhoto(entry, draft, entry.id);
+    this.#renamePhoto(entry, entry.photo.id);
+  }
+
+  /** The draft's photo has a new ID, or is gone. An unsaved edit follows it. */
+  #renamePhoto(entry: Entry, photoId: string | null): void {
+    const { content, edit } = entry;
+    const rename = (version: DraftContent) =>
+      version.photoId === content.photoId ? { ...version, photoId } : version;
+    if (edit) {
+      entry.edit = {
+        ...edit,
+        base: rename(edit.base),
+        content: rename(edit.content),
+      };
+    }
+    this.#setContent(entry, rename(content));
+  }
+
+  /** Stores a photo in this browser and says so if it could not be. */
+  #keepPhoto(entry: Entry, draft: PhotoDraft, draftId?: string): EntryPhoto {
+    const id = crypto.randomUUID();
+    const photo: EntryPhoto = { id, state: "ready", draft };
     void this.#device
-      .savePhoto({ draftId, photoId, expiresAt }, draft)
+      .savePhoto(
+        { draftId: draftId ?? id, photoId: id, expiresAt: entry.expiresAt },
+        draft
+      )
       .then((isStored) => {
-        if (isStored || entry.photo.id !== photoId) return;
-        entry.photo = { ...entry.photo, isUnkept: true };
+        if (isStored) return;
+        const { edit } = entry;
+        if (entry.photo.id === id) {
+          entry.photo = { ...entry.photo, isUnkept: true };
+        } else if (edit?.photo?.id === id) {
+          entry.edit = { ...edit, photo: { ...edit.photo, isUnkept: true } };
+        }
         this.#touch(entry);
         this.#publish();
       });
+    return photo;
+  }
+
+  // Unsaved edits
+
+  #changeEdit(id: string, change: (edit: Edit, entry: Entry) => Edit): void {
+    const entry = this.#entries.get(id);
+    if (!entry || entry.approving || entry.discarding) return;
+    const { content } = entry;
+    entry.approvalError = "";
+    this.#setEdit(entry, change(entry.edit ?? { base: content, content }, entry));
+    this.#store(entry);
+    this.#publish();
+  }
+
+  /** An edit that matches the draft again has nothing left to save. */
+  #setEdit(entry: Entry, edit: Edit | null): void {
+    const previous = entry.edit?.photo;
+    const hasChanges =
+      edit &&
+      !sameDraftContent(edit.content, edit.base) &&
+      !sameDraftContent(edit.content, entry.content);
+    entry.edit = hasChanges ? edit : null;
+    if (previous && previous.id !== entry.edit?.photo?.id) {
+      void this.#device.removePhoto(previous.id, previous.id);
+    }
+    this.#touch(entry);
+  }
+
+  /** Continues an edit on `entry`, which holds the version it was made to. */
+  #moveEdit(edit: Edit, version: DraftContent, entry: Entry): void {
+    const { photoId, versionOf } = entry.content;
+    const follow = (content: DraftContent): DraftContent => ({
+      ...content,
+      versionOf,
+      photoId: content.photoId === version.photoId ? photoId : content.photoId,
+    });
+    this.#setEdit(entry, {
+      ...edit,
+      base: follow(edit.base),
+      content: follow(edit.content),
+    });
+    if (edit.photo?.state === "loading") this.#loadEditPhoto(entry, edit.photo);
+  }
+
+  #loadEditPhoto(entry: Entry, photo: EntryPhoto): void {
+    void this.#device.loadPhoto(photo.id, photo.id).then((draft) => {
+      const { edit } = entry;
+      if (this.#entries.get(entry.id) !== entry || edit?.photo !== photo) return;
+      // Without its bytes, the choice of photo is lost but not the rest.
+      this.#setEdit(
+        entry,
+        draft
+          ? { ...edit, photo: { ...photo, state: "ready", draft } }
+          : {
+              ...edit,
+              photo: undefined,
+              content: { ...edit.content, photoId: entry.content.photoId },
+            }
+      );
+      this.#store(entry);
+      this.#publish();
+    });
   }
 
   #loadPhoto(entry: Entry): void {
@@ -1049,19 +1315,21 @@ export class DraftStore {
     void this.#device.loadPhoto(entry.photoSource ?? entry.id, photoId).then((draft) => {
       if (this.#entries.get(entry.id) !== entry || entry.photo !== loading) return;
       if (entry.photoSource && draft) {
-        this.attachPhoto(entry.id, draft);
+        this.#attach(entry, draft);
+        this.#changed(entry);
         return;
       }
       entry.photo = draft
         ? { ...loading, state: "ready", draft }
         : { ...loading, state: "elsewhere" };
+      this.#dropLostPhoto(entry);
       this.#touch(entry);
       this.#publish();
       this.#schedule();
     });
   }
 
-  /** Keeps unsynced work in this browser, and only while it is unsynced. */
+  /** Keeps unsaved and unsynced work in this browser, and nothing else. */
   #store(entry: Entry): void {
     // Keep the text and its photo reference together through an offline restart.
     if (!this.#needsRecovery(entry)) {
@@ -1080,6 +1348,9 @@ export class DraftStore {
         writeIds: [...entry.writeIds],
         discarding: entry.discarding,
         photoSource: entry.photoSource,
+        edit: entry.edit
+          ? { base: entry.edit.base, content: entry.edit.content }
+          : undefined,
       })
       .then((isKept) => {
         if (this.#entries.get(id) !== entry || !this.#needsRecovery(entry)) return;
@@ -1095,9 +1366,13 @@ export class DraftStore {
     this.#entries.delete(entry.id);
     this.#unkept.delete(entry.id);
     this.#finished.add(entry.id);
+    this.#setEdit(entry, null);
     void this.#device.remove(entry.id);
     if (entry.content.photoId && !entry.photoSource) {
-      void this.#device.removePhoto(entry.id, entry.content.photoId);
+      entry.oldPhotoIds.add(entry.content.photoId);
+    }
+    for (const photoId of entry.oldPhotoIds) {
+      void this.#device.removePhoto(entry.id, photoId);
     }
     if (!entry.discarding) {
       this.#emit({ type: "removed", id: entry.id, reason, here });
@@ -1136,18 +1411,35 @@ export class DraftStore {
       entry.photo.isRefused ||
       entry.unanswered ||
       this.#connection === "needed";
+    const { edit } = entry;
+    const own = {
+      photoState: this.#canLoadPhoto(entry) ? "loading" : entry.photo.state,
+      photo: entry.photo.draft,
+    } as const;
     return {
       id: entry.id,
       capturedAt: entry.capturedAt,
       expiresAt: entry.expiresAt,
       content: entry.content,
-      photoState: this.#canLoadPhoto(entry) ? "loading" : entry.photo.state,
-      photo: entry.photo.draft,
-      photoAtRisk: Boolean(entry.photo.isUnkept) && isPhotoOnlyHere,
+      edit: edit && {
+        content: edit.content,
+        ...(edit.photo
+          ? { photoState: edit.photo.state, photo: edit.photo.draft }
+          : edit.content.photoId
+            ? own
+            : { photoState: "none" }),
+        changedElsewhere: !sameDraftContent(edit.base, entry.content),
+      },
+      ...own,
+      photoAtRisk:
+        (Boolean(entry.photo.isUnkept) && isPhotoOnlyHere) ||
+        Boolean(edit?.photo?.isUnkept),
       isPhotoWaiting: isPhotoOnlyHere && !isUnsynced(entry),
       sync: !isPending ? "saved" : cannotSend ? "waiting" : "saving",
       syncError: entry.syncError || entry.photo.syncError || "",
-      endedAs: entry.endedAs,
+      isApproving: entry.approving,
+      approvalError: entry.approvalError,
+      endedAs: entry.endedAs ?? (entry.otherVersionSaved ? "approved" : null),
       remoteChanges: entry.remoteChanges,
     };
   }

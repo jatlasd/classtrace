@@ -214,14 +214,37 @@ describe("EvidenceFeed capture review", () => {
     return screen.findByRole("dialog", { name: "Drafts to review" });
   }
 
-  function editNote(dialog: HTMLElement, value: string) {
+  /** Types in the open review without saving. */
+  function typeNote(dialog: HTMLElement, value: string) {
     fireEvent.click(within(dialog).getByRole("button", { name: "Edit note" }));
     fireEvent.change(
       within(dialog).getByRole("textbox", { name: "Evidence note" }),
       { target: { value } }
     );
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
   }
+
+  function saveChanges(dialog: HTMLElement) {
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+  }
+
+  function editNote(dialog: HTMLElement, value: string) {
+    typeNote(dialog, value);
+    saveChanges(dialog);
+  }
+
+  async function openOtherDevice(): Promise<DraftStore> {
+    const other = new DraftStore(
+      server.connect().openVault,
+      createBrowserStorage().openPage
+    );
+    await other.refresh();
+    return other;
+  }
+
+  const savedNote = (id: string) => {
+    const state = server.state(id);
+    return state.status === "changed" ? state.draft.content.evidenceNote : state.as;
+  };
 
   function correct(
     dialog: HTMLElement,
@@ -234,10 +257,13 @@ describe("EvidenceFeed capture review", () => {
         name: new RegExp(`^(Add|Change) ${field}`),
       })
     );
-    fireEvent.change(within(dialog).getByRole("textbox", { name: label }), {
+    const editor = within(
+      within(dialog).getByRole("group", { name: `Change ${label.toLowerCase()}` })
+    );
+    fireEvent.change(editor.getByRole("textbox", { name: label }), {
       target: { value },
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    fireEvent.click(editor.getByRole("button", { name: "Done" }));
   }
 
   it("adds a capture to the counted review queue without opening a large panel", async () => {
@@ -293,44 +319,164 @@ describe("EvidenceFeed capture review", () => {
     ).toHaveLength(1);
   });
 
-  it("never syncs an edit until Save, and abandons it on close or row switch", async () => {
-    renderFeed();
+  it("keeps unsaved changes here through every way of leaving, and sends none", async () => {
+    const { unmount } = renderFeed();
     await syncDrafts();
     await capture("@Mary explained fractions.");
     await capture("@Mary read aloud.");
-    const dialog = await openQueueFromToast();
+    let dialog = await openQueueFromToast();
     await syncDrafts();
-    const saved = server.saves.mock.calls.length;
-    const original = page.store!.getSnapshot().drafts[0].content.evidenceNote;
-    fireEvent.click(within(dialog).getByRole("button", { name: "Edit note" }));
-    fireEvent.change(within(dialog).getByRole("textbox", { name: "Evidence note" }), {
-      target: { value: "Uncommitted correction." },
-    });
+    const [{ id, content }] = page.store!.getSnapshot().drafts;
+    const saves = server.saves.mock.calls.length;
+    const field = () =>
+      within(dialog).getByRole("textbox", { name: "Evidence note" });
+
+    typeNote(dialog, "Half a sentence");
+    // Approval is not offered for wording that has not been saved.
     fireEvent.keyDown(dialog, { key: "Enter", ctrlKey: true });
     expect(mocks.saveValidatedEvidence).not.toHaveBeenCalled();
-    await syncDrafts();
-    expect(server.saves).toHaveBeenCalledTimes(saved);
-    expect(storage.unsynced.size).toBe(0);
+
+    // Another draft and back.
+    expect(queueRows(dialog)[0].textContent).toContain("Unsaved changes");
     fireEvent.click(queueRows(dialog)[1]);
     fireEvent.click(queueRows(dialog)[0]);
-    expect(within(dialog).queryByText("Uncommitted correction.")).toBeNull();
+    expect(field()).toHaveProperty("value", "Half a sentence");
+
+    // The backdrop, Escape and the close button.
+    for (const leave of [
+      () => fireEvent.click(screen.getByLabelText("Dismiss drafts to review")),
+      () => fireEvent.keyDown(document.body, { key: "Escape" }),
+      () => fireEvent.click(within(dialog).getByRole("button", { name: /Close/ })),
+    ]) {
+      leave();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.getByText("Some drafts have unsaved changes on this device")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Drafts to review, 2" }));
+      dialog = screen.getByRole("dialog", { name: "Drafts to review" });
+      expect(field()).toHaveProperty("value", "Half a sentence");
+    }
+
+    // Another route, and then a reload.
+    unmount();
+    const second = renderFeed();
+    second.unmount();
+    openPage();
+    renderFeed();
+    await syncDrafts();
+    fireEvent.click(screen.getByRole("button", { name: "Drafts to review, 2" }));
+    dialog = screen.getByRole("dialog", { name: "Drafts to review" });
+    fireEvent.click(queueRows(dialog)[0]);
+    expect(within(dialog).getByText("Half a sentence")).toBeTruthy();
+    expect(
+      within(dialog).getByText("Unsaved changes, only on this device", { exact: false })
+    ).toBeTruthy();
+    expect(server.saves).toHaveBeenCalledTimes(saves);
+    expect(savedNote(id)).toBe(content.evidenceNote);
+
+    // Only Cancel lets it go.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(within(dialog).queryByText("Half a sentence")).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Approve and save" })).toBeTruthy();
+    expect(page.store!.getSnapshot().drafts[0].edit).toBeNull();
+  }, 15_000);
+
+  it("saves nothing when one field is done, then every change together", async () => {
+    renderFeed();
+    await syncDrafts();
+    await capture("@Mary explained fractions.");
+    const dialog = await openQueueFromToast();
+    await syncDrafts();
+    const [{ id, content }] = page.store!.getSnapshot().drafts;
+    const saves = server.saves.mock.calls.length;
+
+    typeNote(dialog, "Half a sentence");
     fireEvent.change(within(dialog).getByRole("combobox", { name: "Evidence type" }), {
       target: { value: "Progress monitoring" },
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(within(dialog).getByRole("combobox", { name: "Evidence type" })).not.toHaveProperty("value", "Progress monitoring");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Edit note" }));
-    fireEvent.change(within(dialog).getByRole("textbox", { name: "Evidence note" }), {
-      target: { value: "Uncommitted correction." },
-    });
-    fireEvent.click(within(dialog).getByRole("button", { name: /Close/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Drafts to review, 2" }));
-    expect(within(dialog).queryByRole("textbox", { name: "Evidence note" })).toBeNull();
-    expect(page.store!.getSnapshot().drafts[0].content.evidenceNote).toBe(original);
-    editNote(dialog, "Committed correction.");
+    correct(dialog, "topic", "Topic", "ratios");
     await syncDrafts();
-    expect(page.store!.getSnapshot().drafts[0].content.evidenceNote).toBe("Committed correction.");
-    expect(server.saves).toHaveBeenCalledTimes(saved + 1);
+    expect(server.saves).toHaveBeenCalledTimes(saves);
+    expect(savedNote(id)).toBe(content.evidenceNote);
+
+    saveChanges(dialog);
+    await syncDrafts();
+    expect(server.saves).toHaveBeenCalledTimes(saves + 1);
+    expect(server.state(id)).toMatchObject({
+      draft: {
+        content: {
+          evidenceNote: "Half a sentence",
+          corrections: { evidenceType: "Progress monitoring", topic: "ratios" },
+        },
+      },
+    });
+  });
+
+  it.each([
+    ["approves", "Already approved"],
+    ["deletes", "Deleted on another device"],
+  ])("keeps unsaved changes when another device %s the draft", async (how, title) => {
+    renderFeed();
+    await syncDrafts();
+    await capture("@Mary explained fractions.");
+    const dialog = await openQueueFromToast();
+    await syncDrafts();
+    typeNote(dialog, "Typed just before it ended");
+
+    const other = await openOtherDevice();
+    const [{ id, content }] = other.getSnapshot().drafts;
+    if (how === "approves") {
+      await other.approve(id, content, async () => {
+        await other.flush(1_000);
+        server.rows.set(id, { id, revision: 2, as: "approved" });
+        return { success: true };
+      });
+    } else other.discard(id);
+    await other.flush(1_000);
+    await syncDrafts();
+
+    const decision = await within(dialog).findByRole("region", { name: title });
+    expect(within(decision).getByText("Typed just before it ended")).toBeTruthy();
+    fireEvent.click(within(decision).getByRole("button", { name: "Keep as a new draft" }));
+    await syncDrafts();
+    const [kept] = page.store!.getSnapshot().drafts;
+    expect(kept.id).not.toBe(id);
+    expect(savedNote(kept.id)).toBe("Typed just before it ended");
+    await other.close();
+  });
+
+  it("says that an approval failed after the teacher has moved on", async () => {
+    let fail: (error: Error) => void = () => undefined;
+    mocks.saveValidatedEvidence.mockReturnValue(
+      new Promise((_, reject) => {
+        fail = reject;
+      })
+    );
+    const { unmount } = renderFeed();
+    await syncDrafts();
+    await capture("@Mary explained fractions.");
+    await capture("@Mary read aloud.");
+    let dialog = await openQueueFromToast();
+    await syncDrafts();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Approve and save" }));
+    await waitFor(() => expect(mocks.saveValidatedEvidence).toHaveBeenCalledOnce());
+
+    // Leaving the page and coming back must not unlock what is being saved.
+    unmount();
+    renderFeed();
+    fireEvent.click(screen.getByRole("button", { name: "Drafts to review, 2" }));
+    dialog = screen.getByRole("dialog", { name: "Drafts to review" });
+    fireEvent.click(queueRows(dialog)[0]);
+    expect(within(dialog).getByRole("button", { name: "Saving evidence…" })).toHaveProperty("disabled", true);
+    expect(within(dialog).getByRole("button", { name: "Edit note" })).toHaveProperty("disabled", true);
+
+    fireEvent.click(queueRows(dialog)[1]);
+    await act(async () => fail(new TypeError("Failed to fetch")));
+    expect(
+      within(dialog).getByText("Mary’s observation wasn’t saved. Open its draft to see why.")
+    ).toBeTruthy();
+    expect(queueRows(dialog)[0].textContent).toContain("Not saved");
+    fireEvent.click(queueRows(dialog)[0]);
+    expect(within(dialog).getByRole("alert").textContent).toMatch(/couldn’t confirm/);
   });
 
   it("keeps the compact row synchronized with reviewed fields across row switches", async () => {
@@ -347,7 +493,7 @@ describe("EvidenceFeed capture review", () => {
       target: { value: "Progress monitoring" },
     });
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    saveChanges(dialog);
     expect(queueRows(dialog)[0].textContent).toContain(
       "Mary reviewed the strategy carefully."
     );
@@ -598,7 +744,8 @@ describe("EvidenceFeed capture review", () => {
     );
     await other.refresh();
     const [{ id }] = other.getSnapshot().drafts;
-    other.change(id, { evidenceNote: "Wording from the laptop." });
+    other.edit(id, { evidenceNote: "Wording from the laptop." });
+    other.saveEdit(id);
     await other.flush(1_000);
     await syncDrafts();
 
@@ -630,7 +777,8 @@ describe("EvidenceFeed capture review", () => {
     );
     await other.refresh();
     const [{ id }] = other.getSnapshot().drafts;
-    other.change(id, { evidenceNote: "Wording from the laptop." });
+    other.edit(id, { evidenceNote: "Wording from the laptop." });
+    other.saveEdit(id);
     await other.flush(1_000);
     editNote(dialog, "Wording from this phone.");
     await syncDrafts();
@@ -697,7 +845,37 @@ describe("EvidenceFeed capture review", () => {
     await phone.close();
   });
 
+  it("offers a new code outright when no drafts are waiting for the old one", async () => {
+    Object.assign(device.access, { connection: "needed", held: null });
+    renderFeed();
+    await syncDrafts();
+    expect(screen.queryByRole("button", { name: "No device has the code" })).toBeNull();
+    expect(screen.getByText(/making a new code deletes nothing/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Make a new code" }));
+    await waitFor(() => expect(screen.getByText("No drafts to review")).toBeTruthy());
+    expect(page.store!.getSnapshot().connection).toBe("connected");
+  });
+
+  it("keeps a draft that arrives just as a new code is being made", async () => {
+    Object.assign(device.access, { connection: "needed", held: null });
+    renderFeed();
+    await syncDrafts();
+    const phone = await openOtherDevice();
+    const id = phone.capture({ rawNote: "@Mary read aloud", rosterStudentId: "student_mary" });
+    await phone.flush(1_000);
+
+    fireEvent.click(screen.getByRole("button", { name: "Make a new code" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("nothing was changed");
+    expect(screen.getByText(/1 draft from your other devices/)).toBeTruthy();
+    expect(server.state(id).status).toBe("changed");
+    await phone.close();
+  });
+
   it("explains what starting over deletes before doing it", async () => {
+    const phone = await openOtherDevice();
+    phone.capture({ rawNote: "@Mary read aloud", rosterStudentId: "student_mary" });
+    await phone.flush(1_000);
+    await phone.close();
     Object.assign(device.access, { connection: "needed", held: null });
     renderFeed();
     await syncDrafts();
@@ -864,8 +1042,9 @@ describe("EvidenceFeed capture review", () => {
     await syncDrafts();
     await capture("@Mary used a reading strategy independently #reading");
     const dialog = await openQueueFromToast();
-    editNote(dialog, "Teacher-approved note, exactly as reviewed.");
+    typeNote(dialog, "Teacher-approved note, exactly as reviewed.");
     correct(dialog, "tags", "Tags", "#math, follow-up");
+    saveChanges(dialog);
     fireEvent.click(
       await screen.findByRole("button", { name: "Approve and save" })
     );
