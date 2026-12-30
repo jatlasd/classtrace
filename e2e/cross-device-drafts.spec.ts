@@ -5,6 +5,10 @@ import {
   type BrowserContext,
   type Page,
 } from "@playwright/test";
+import { readIsolatedRun } from "../scripts/isolated-e2e-guard.mjs";
+
+// Refuses to load anywhere but in the runner, whichever config found it.
+test.use({ baseURL: readIsolatedRun(process.env).baseURL });
 
 const PHOTO = path.join(__dirname, "../scripts/demo-assets/one-step-equations.webp");
 
@@ -47,30 +51,7 @@ async function returnTo(page: Page): Promise<void> {
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 }
 
-/** An earlier run's code went with its browser, so nobody can enter it. */
-async function startOverIfAsked(page: Page): Promise<void> {
-  const connect = page.getByRole("region", {
-    name: "Connect this browser to your drafts",
-  });
-  const ready = page.getByText("No drafts to review");
-  await expect(connect.or(ready).first()).toBeVisible();
-  if (!(await connect.isVisible())) return;
-  const deletes = connect.getByRole("button", { name: "No device has the code" });
-  if (await deletes.isVisible()) {
-    await deletes.click();
-    await connect
-      .getByRole("button", { name: "Delete drafts and start over" })
-      .click();
-  } else {
-    await connect.getByRole("button", { name: "Make a new code" }).click();
-  }
-  await expect(connect).toHaveCount(0);
-}
-
-/**
- * Uses the real server. It starts over with a new draft code, which deletes any
- * open drafts of the test account, and deletes its own draft at the end.
- */
+/** Uses the real server and a database that `npm run test:e2e:drafts` made. */
 test("a phone draft waits on the laptop, and the server cannot read it", async ({
   browser,
 }) => {
@@ -87,7 +68,8 @@ test("a phone draft waits on the laptop, and the server cannot read it", async (
 
   // Capture on the phone, with a photo.
   await openCapture(phone);
-  await startOverIfAsked(phone);
+  // Stops here, before writing anything, if the account has drafts or a code.
+  await expect(phone.getByText("No drafts to review")).toBeVisible();
   await phone
     .getByLabel("What happened?")
     .fill(`@Mary was ${secrets.note} through the page #reading`);

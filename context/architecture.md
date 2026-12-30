@@ -336,7 +336,8 @@ nothing, and another account on the same browser never uses this key.
   phrase in the note, corrections and photo, then looks for that phrase and the
   code in every request. It runs against the real client code in `npm test`.
   `e2e/cross-device-drafts.spec.ts` repeats the search over every request to any
-  host from two real browsers; run it by hand, because CI has no sign-in.
+  host from two real browsers. `npm run test:e2e:drafts` runs it on a database
+  and server made for that run; CI cannot, because it has no sign-in.
 - CI runs the database tests, which prove the constraints and workspace
   isolation against PostgreSQL.
 

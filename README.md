@@ -82,6 +82,7 @@ The default `onboarding@resend.dev` sender can deliver only to the email associa
 | `npm run test` | Run the normal test suite |
 | `npm run test:coverage` | Run the coverage-enforced test suite |
 | `npm run test:e2e` | Run Clerk-authenticated Playwright visual QA |
+| `npm run test:e2e:drafts` | Run the two-browser draft test on a database and server made for that run |
 | `npm run test:db` | Reset a disposable database, replay migrations, and run integration tests |
 | `npm run build` | Create a production build |
 | `npm run db:migrate` | Create a migration against a disposable local database; never use it on a hosted database |
@@ -91,6 +92,15 @@ The default `onboarding@resend.dev` sender can deliver only to the email associa
 `npm run test:db` is deliberately opt-in and destructive. It requires a separate `TEST_DATABASE_URL`, refuses the configured `DATABASE_URL`, and requires `TEST_DATABASE_RESET_ALLOWED=1`.
 
 For authenticated visual QA, set `E2E_CLERK_USER_EMAIL` to an existing user in the configured Clerk development instance and install Chromium once with `npx playwright install chromium`. The Playwright setup project signs that user in through Clerk, writes ignored reusable state under `playwright/.auth/`, and then opens the protected Settings page headlessly.
+
+`npm run test:e2e:drafts` captures on one browser and finishes on another, against the real server. It is not part of `npm run test:e2e`, because it needs an account without drafts and makes a draft code. The script creates an empty PostgreSQL database in a temporary folder, starts its own Next.js server on a free port, and deletes both afterwards. It shares only the Clerk development instance and its test user; every other setting in your `.env` files is blanked. It stops without running the test if it cannot prove that it reached its own database and server, or if another development server is running in this folder.
+
+It needs PostgreSQL's `initdb` and `postgres` programs, version 18 as in CI. An installed PostgreSQL is found by itself. To avoid installing one, unpack a copy outside this project and name its folder:
+
+```bash
+npm install --prefix ~/.cache/classtrace-postgres @embedded-postgres/linux-x64@18.7.0-beta.19
+export E2E_POSTGRES_BIN=~/.cache/classtrace-postgres/node_modules/@embedded-postgres/linux-x64/native/bin
+```
 
 CI runs install, lint, coverage-enforced tests, and a production build. A second job runs the database integration tests against a disposable PostgreSQL.
 
