@@ -1,13 +1,6 @@
 // @vitest-environment jsdom
 
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -58,9 +51,15 @@ function renderNavigation() {
   );
 }
 
+/** Desktop's header links and the phone tab bar. CSS shows one at a time. */
+function navigations() {
+  const [desktop, tabBar] = screen.getAllByRole("navigation", { name: "Primary" });
+  return { desktop: within(desktop), tabBar: within(tabBar) };
+}
+
 afterEach(() => {
   cleanup();
-  document.body.style.overflow = "";
+  vi.unstubAllGlobals();
 });
 
 describe("AppShellNavigation", () => {
@@ -84,7 +83,14 @@ describe("AppShellNavigation", () => {
         "aria-current"
       )
     ).toBe(false);
-    expect(screen.getAllByRole("link", { name: "Explore" })).toHaveLength(1);
+    for (const navigation of Object.values(navigations())) {
+      expect(navigation.getAllByRole("link").map((link) => link.textContent)).toEqual([
+        "Capture",
+        "Explore",
+        "Students",
+        "Settings",
+      ]);
+    }
     expect(screen.queryByText("Feed")).toBeNull();
     expect(screen.queryByText("All evidence")).toBeNull();
     expect(screen.queryByRole("link", { name: "Dashboard" })).toBeNull();
@@ -108,9 +114,6 @@ describe("AppShellNavigation", () => {
     renderNavigation();
 
     expect(mocks.useDraftSync).toHaveBeenCalledWith("workspace_1");
-    fireEvent.click(
-      screen.getByRole("button", { name: "Open navigation menu" })
-    );
     expect(
       screen.getAllByRole("link", { name: "Capture, 2 drafts to review" })
     ).toHaveLength(2);
@@ -137,92 +140,38 @@ describe("AppShellNavigation", () => {
     expect(screen.getByText("Printable evidence")).toBeTruthy();
   });
 
-  it("contains focus in the mobile drawer and restores focus on Escape", async () => {
+  it("keeps every destination in the tab bar, one tap away", () => {
+    mocks.pathname = "/app/students/student_mary";
     renderNavigation();
 
-    const trigger = screen.getByRole("button", {
-      name: "Open navigation menu",
-    });
-    fireEvent.click(trigger);
-
-    const dialog = screen.getByRole("dialog", { name: "Navigation" });
-    expect(
-      within(dialog).getByRole("navigation", { name: "Primary" })
-    ).toBeTruthy();
-    expect(
-      within(dialog).getByRole("link", { name: "Capture" }).getAttribute(
-        "aria-current"
-      )
-    ).toBe("page");
-    const closeButton = within(dialog).getByRole("button", {
-      name: "Close navigation menu",
-    });
-    const signOutButton = within(dialog).getByRole("button", {
-      name: "Sign out",
-    });
-
-    expect(document.body.style.overflow).toBe("hidden");
-    await waitFor(() => expect(document.activeElement).toBe(closeButton));
-
-    signOutButton.focus();
-    fireEvent.keyDown(document, { key: "Tab" });
-    expect(document.activeElement).toBe(closeButton);
-
-    closeButton.focus();
-    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
-    expect(document.activeElement).toBe(signOutButton);
-
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("dialog", { name: "Navigation" })).toBeNull();
-    expect(document.activeElement).toBe(trigger);
-    expect(document.body.style.overflow).toBe("");
-  });
-
-  it("dismisses student results before closing the navigation menu", () => {
-    renderNavigation();
-    fireEvent.click(screen.getByRole("button", { name: "Open navigation menu" }));
-    const input = within(screen.getByRole("dialog")).getByRole("combobox");
-    fireEvent.change(input, { target: { value: "mary" } });
-    expect(screen.getByRole("option", { name: /Mary/ })).toBeTruthy();
-    fireEvent.keyDown(input, { key: "Escape" });
-    expect(screen.queryByRole("listbox")).toBeNull();
-    expect(screen.getByRole("dialog")).toBeTruthy();
-    fireEvent.keyDown(input, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("closes the drawer from the backdrop and exposes trust links", () => {
-    renderNavigation();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Open navigation menu" })
+    const { tabBar } = navigations();
+    expect(tabBar.getByRole("link", { name: "Students" }).getAttribute("aria-current")).toBe(
+      "page"
     );
-    const dialog = screen.getByRole("dialog", { name: "Navigation" });
-
-    expect(
-      within(dialog).getByRole("navigation", { name: "Trust and support" })
-    ).toBeTruthy();
-    fireEvent.click(
-      within(dialog).getByRole("button", {
-        name: "Dismiss navigation menu",
-      })
-    );
-
-    expect(screen.queryByRole("dialog", { name: "Navigation" })).toBeNull();
+    expect(tabBar.getByRole("link", { name: "Capture" }).getAttribute("aria-current")).toBeNull();
+    expect(screen.queryByRole("button", { name: /menu/ })).toBeNull();
   });
 
-  it("signs out from desktop and mobile, and shows what would be lost in both", () => {
+  it("returns to the top when the open page's tab is tapped", () => {
+    const scrollTo = vi.fn();
+    vi.stubGlobal("scrollTo", scrollTo);
+    const view = renderNavigation();
+    fireEvent.click(navigations().tabBar.getByRole("link", { name: "Capture" }));
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0 });
+    view.unmount();
+
+    // A student's page belongs to Students but is not the page the tab opens.
+    mocks.pathname = "/app/students/student_mary";
+    renderNavigation();
+    fireEvent.click(navigations().tabBar.getByRole("link", { name: "Students" }));
+    expect(scrollTo).toHaveBeenCalledOnce();
+  });
+
+  it("signs out from the desktop header and shows what would be lost", () => {
     mocks.signOutNotice = "Only this device has 1 draft.";
     renderNavigation();
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
-    expect(screen.getAllByText("Only this device has 1 draft.")).toHaveLength(1);
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Open navigation menu" })
-    );
-    const dialog = screen.getByRole("dialog", { name: "Navigation" });
-    expect(within(dialog).getByText("Only this device has 1 draft.")).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Sign out" }));
-    expect(mocks.requestSignOut).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Only this device has 1 draft.")).toBeTruthy();
+    expect(mocks.requestSignOut).toHaveBeenCalledOnce();
   });
 });

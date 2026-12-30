@@ -42,7 +42,6 @@ vi.mock("@/lib/drafts/page-draft-store", () => ({
 }));
 
 import { EvidenceFeed } from "@/components/dashboard/evidence-feed";
-import { AppShellDrawer } from "@/components/dashboard/app-shell-drawer";
 import { DraftStore } from "@/lib/drafts/draft-store";
 import {
   createBrowserStorage,
@@ -138,7 +137,8 @@ afterEach(async () => {
 describe("EvidenceFeed capture review", () => {
   function feedElement(
     initialFeed = feedResult().feed,
-    rosterStudents = roster
+    rosterStudents = roster,
+    requestedDraftId?: string
   ) {
     return (
       <EvidenceFeed
@@ -147,6 +147,7 @@ describe("EvidenceFeed capture review", () => {
         rosterStudents={rosterStudents}
         classGroups={[{ id: "class_reading", name: "Reading" }]}
         initialFeed={initialFeed}
+        requestedDraftId={requestedDraftId}
         tagSuggestions={["reading", "independent"]}
       />
     );
@@ -293,6 +294,24 @@ describe("EvidenceFeed capture review", () => {
       within(dialog).getByRole("button", { name: "Approve and save" })
     ).toBeTruthy();
   }, 10_000);
+
+  it("opens the draft another page asked to review, and only once", async () => {
+    const store = page.store!;
+    store.capture({ rawNote: "read aloud", rosterStudentId: "student_mary" });
+    const requested = store.capture({
+      rawNote: "explained the next step",
+      rosterStudentId: "student_mary",
+    });
+    window.history.replaceState(null, "", `/app/feed?draft=${requested}`);
+    render(feedElement(undefined, undefined, requested));
+
+    const dialog = await screen.findByRole("dialog", { name: "Drafts to review" });
+    expect(
+      within(dialog).getByRole("region", { name: "Review Mary" }).textContent
+    ).toContain("explained the next step");
+    // A reload must not open the review again.
+    expect(window.location.pathname + window.location.search).toBe("/app/feed");
+  });
 
   it("keeps several drafts compact and expands only the selected draft", async () => {
     renderFeed();
@@ -1016,33 +1035,21 @@ describe("EvidenceFeed capture review", () => {
     expect(document.activeElement).toBe(composer);
   });
 
-  it("does not steal focus from the navigation dialog during passive expiry", async () => {
+  it("does not steal focus from another part of the page during passive expiry", async () => {
     renderFeed();
-    render(
-      <AppShellDrawer
-        pathname="/app/feed"
-        isSigningOut={false}
-        onSignOut={vi.fn()}
-      />
-    );
+    render(<button type="button">Elsewhere</button>);
     await syncDrafts();
     await capture("@Mary used a reading strategy independently #reading");
 
-    fireEvent.click(screen.getByRole("button", { name: "Open navigation menu" }));
-    const navigationDialog = screen.getByRole("dialog", {
-      name: "Navigation",
-    });
-    const closeNavigationButton = within(navigationDialog).getByRole("button", {
-      name: "Close navigation menu",
-    });
-    closeNavigationButton.focus();
+    const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+    elsewhere.focus();
 
     await expireDrafts();
 
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: /Drafts to review/ })).toBeNull()
     );
-    expect(document.activeElement).toBe(closeNavigationButton);
+    expect(document.activeElement).toBe(elsewhere);
     expect(document.activeElement).not.toBe(screen.getByLabelText("What happened?"));
   });
 
@@ -1112,7 +1119,7 @@ describe("EvidenceFeed capture review", () => {
   });
 
   it("searches on submit, updates results, and announces them without changing the URL", async () => {
-    window.history.replaceState(null, "", "/app/feed?student=student_mary");
+    window.history.replaceState(null, "", "/app/feed?from=elsewhere");
     renderFeed([savedRecord]);
     mocks.queryEvidenceFeed.mockResolvedValueOnce(feedResult([fractionsRecord]));
 
@@ -1132,7 +1139,7 @@ describe("EvidenceFeed capture review", () => {
     expect(screen.getByText(/^1 matching observation.*Newest first$/)).toBeTruthy();
     expectResultsAnnouncement("1 matching observation. Page 1.");
     expect(mocks.push).not.toHaveBeenCalled();
-    expect(window.location.search).toBe("?student=student_mary");
+    expect(window.location.search).toBe("?from=elsewhere");
   });
 
   it("distinguishes an empty feed from no matches and clears the applied search", async () => {

@@ -45,18 +45,18 @@ Keep the logo link named in both layouts.
 
 ## App shell and hierarchy
 
-- Authenticated teacher-workspace routes under `/app` use a sticky top header on
-  every viewport and one `main#main-content`. There is no desktop sidebar or
+- Authenticated teacher-workspace routes under `/app` use a sticky top header at
+  `lg`, a fixed bottom tab bar below it, and one `main#main-content`. There is no desktop sidebar or
   fixed route-header rail. Sign-in, beta acknowledgement, and operator routes
   use their own focused layouts.
 - At `lg`, Capture, Explore, Students, and Settings follow the brand as
   text-led top navigation; the active destination sits on a Well pill, and a
   compact active-student quick-jump sits beside Sign out.
-- Below `lg`, the mobile top header keeps the brand, current route label where
-  needed, and a menu. The menu owns the same four primary destinations, the
-  student quick-jump, trust/support links, and Sign out.
-- The mobile menu traps focus, closes with Escape/backdrop, restores trigger
-  focus, prevents background scrolling, and accounts for device safe areas.
+- Below `lg`, the tab bar keeps the same four destinations one tap away and
+  shows how many drafts are waiting. There is no top header or menu: each page
+  names itself. Students holds the student quick-jump. Settings holds Sign out
+  and the trust/support links, with the account and draft code first.
+- Tapping the open page's tab returns to its top.
 - Capture remains the first destination and the visual center of the product.
   Student timelines and reports activate Students without joining global nav.
 - Do not add fake search, notification, analytics, review, reporting, or admin
@@ -67,6 +67,9 @@ Keep the logo link named in both layouts.
 - Capture supports writing a sentence or attaching one photo before choosing a
   student. A roster picker and typed `@student` mentions use the same resolution
   rules. The teacher can add `#tags` while writing.
+- On a student's own pages, Capture opens in place with that student fixed. It
+  never sends the teacher to the Feed, asks for an `@` name, or loses what was
+  typed when it closes. Reviewing the new draft is offered, not required.
 - Keep pending work visible beside saved evidence on desktop and above it on
   phones. Bound the draft list so a long queue does not bury retrieval.
 - Each draft opens directly to review. Prioritize student matching when needed,
@@ -136,8 +139,9 @@ chronological evidence and divided rows for student lists.
   selection, archive, or destructive state.
 - Long teacher-entered text, student names, handles, tags, and identifiers wrap
   without horizontal overflow.
-- Mobile layouts stack and controls wrap without permanent bottom-navigation
-  padding. Roster actions never depend on hover.
+- Mobile layouts stack and controls wrap. The shell pads for the tab bar, and
+  anything else fixed to the bottom sits above it. Roster actions never depend
+  on hover.
 - Printable reports remove app chrome and avoid splitting an evidence entry.
 - All animation and transition behavior respects `prefers-reduced-motion`.
 

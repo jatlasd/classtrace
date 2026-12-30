@@ -46,8 +46,7 @@ export function StudentQuickJumpProvider({
 type StudentQuickJumpProps = {
   currentStudentId?: string;
   label?: string;
-  mode?: "field" | "trigger" | "drawer";
-  onNavigate?: () => void;
+  mode?: "field" | "trigger";
   showLabel?: boolean;
 };
 
@@ -69,7 +68,6 @@ export function StudentQuickJump({
   currentStudentId,
   label = "Find a student",
   mode = "field",
-  onNavigate,
   showLabel = true,
 }: StudentQuickJumpProps) {
   const students = useContext(StudentQuickJumpContext);
@@ -170,7 +168,6 @@ export function StudentQuickJump({
   function selectStudent(student: StudentQuickJumpOption): void {
     setQuery("");
     closeResults();
-    onNavigate?.();
     router.push(routes.student(student.id));
   }
 
@@ -225,7 +222,6 @@ export function StudentQuickJump({
           matchingStudents.length === 1 ? "student" : "students"
         } found.`;
 
-  const inlineResults = mode !== "field";
   const combobox = (
     <div className="relative">
       <Search
@@ -263,7 +259,7 @@ export function StudentQuickJump({
           role="listbox"
           aria-label="Students"
           style={{ maxHeight: resultLayout.maxHeight }}
-          className={inlineResults
+          className={mode === "trigger"
             ? "mt-2 divide-y divide-line overflow-y-auto overscroll-contain"
             : `absolute inset-x-0 z-30 overflow-y-auto rounded-xl border border-line bg-plate p-1.5 shadow-lift ${
                 resultLayout.placement === "above" ? "bottom-full mb-1.5" : "top-full mt-1.5"

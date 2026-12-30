@@ -93,7 +93,11 @@ function buildTimeline(
 function renderPage(timeline = buildTimeline()) {
   return render(
     <StudentQuickJumpProvider students={quickJumpStudents}>
-      <StudentTimelinePage workspaceId="workspace_1" initialTimeline={timeline} />
+      <StudentTimelinePage
+        workspaceId="workspace_1"
+        initialTimeline={timeline}
+        capture={{ isReady: true, tagSuggestions: ["reading"] }}
+      />
     </StudentQuickJumpProvider>
   );
 }
@@ -148,8 +152,7 @@ describe("StudentTimelinePage", () => {
     expect(screen.getByRole("button", { name: "Export 32 records" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Print report" }).getAttribute("href"))
       .toBe("/app/students/student_mary/report");
-    expect(screen.getByRole("link", { name: "Capture for Mary" }).getAttribute("href"))
-      .toBe("/app/feed?student=student_mary");
+    expect(screen.getByRole("button", { name: "Capture for Mary" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     expect(screen.getByRole("button", { name: "Show 5 observations tagged fluency" })).toBeTruthy();
 
@@ -301,8 +304,8 @@ describe("StudentTimelinePage", () => {
   it("distinguishes no history from no matches and can clear a zero-result query", async () => {
     renderPage(buildTimeline({}, 0));
     expect(screen.getByText("No saved evidence yet.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Write the first observation" }).getAttribute("href"))
-      .toBe("/app/feed?student=student_mary");
+    fireEvent.click(screen.getByRole("button", { name: "Write the first observation" }));
+    expect(screen.getByRole("dialog", { name: "Capture for Mary" })).toBeTruthy();
     expect(screen.queryByText("Find in this timeline")).toBeNull();
     cleanup();
 

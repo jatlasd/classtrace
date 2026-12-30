@@ -94,17 +94,20 @@ test("keeps Explore Evidence in one overflow-free mobile column", async ({ page 
   await expect(page.getByRole("heading", { name: "Explore" })).toBeAttached();
   await expect(page.getByRole("button", { name: "More", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Filter evidence" })).toBeHidden();
-  await expect(page.getByRole("navigation", { name: "Primary" })).toBeHidden();
   expect(
     await renderedContrast(page.getByRole("heading", { name: "Explore" }), page.locator("body"))
   ).toBeGreaterThanOrEqual(4.5);
-  await page.getByRole("button", { name: "Open navigation menu" }).click();
-  const primaryNavigation = page.getByRole("navigation", { name: "Primary" });
-  await expect(primaryNavigation).toBeVisible();
-  const studentsLink = primaryNavigation.getByRole("link", { name: "Students" });
-  expect(await renderedContrast(studentsLink, studentsLink)).toBeGreaterThanOrEqual(4.5);
-  await page.getByRole("button", { name: "Close navigation menu" }).click();
-  await expect(primaryNavigation).toBeHidden();
+  const tabBar = page.getByRole("navigation", { name: "Primary" });
+  await expect(tabBar.getByRole("link")).toHaveCount(4);
+  for (const link of await tabBar.getByRole("link").all()) {
+    await expect(link).toBeInViewport({ ratio: 1 });
+    const bounds = await link.boundingBox();
+    expect(bounds?.width).toBeGreaterThanOrEqual(44);
+    expect(bounds?.height).toBeGreaterThanOrEqual(44);
+  }
+  expect(
+    await renderedContrast(tabBar.getByRole("link", { name: "Students" }), tabBar)
+  ).toBeGreaterThanOrEqual(4.5);
   await expect
     .poll(() =>
       page.evaluate(

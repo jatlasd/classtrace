@@ -10,7 +10,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { CheckCircle2, X } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { saveValidatedEvidence } from "@/actions/evidence";
 import { createRosterStudent } from "@/actions/roster";
 import {
@@ -33,6 +33,7 @@ import { usePageDrafts } from "@/components/dashboard/use-page-drafts";
 import { ConnectBrowser } from "@/components/drafts/connect-browser";
 import { useSavedEvidence } from "@/components/dashboard/use-saved-evidence";
 import { Button } from "@/components/ui/button";
+import { Toast } from "@/components/ui/toast";
 import { localDateKey } from "@/lib/drafts/draft-content";
 import { describeDraft } from "@/lib/drafts/draft-review";
 import type { DraftEvent, OpenDraft } from "@/lib/drafts/draft-store";
@@ -59,8 +60,8 @@ type EvidenceFeedProps = {
   classGroups: StudentResolutionClassOption[];
   initialFeed: EvidenceFeedPage;
   tagSuggestions: string[];
-  initialCaptureStudent?: CaptureRosterStudent;
-  initialCaptureStudentError?: string;
+  /** A draft captured on another page that the teacher asked to review. */
+  requestedDraftId?: string;
 };
 
 type FeedToast =
@@ -92,8 +93,7 @@ export function EvidenceFeed({
   classGroups,
   initialFeed,
   tagSuggestions,
-  initialCaptureStudent,
-  initialCaptureStudentError,
+  requestedDraftId,
 }: EvidenceFeedProps) {
   const router = useRouter();
   const resultsSectionRef = useRef<HTMLElement>(null);
@@ -101,8 +101,12 @@ export function EvidenceFeed({
   const [locallyCreatedRosterStudents, setLocallyCreatedRosterStudents] =
     useState<CaptureRosterStudent[]>([]);
   const [composerFocusRequestKey, setComposerFocusRequestKey] = useState(0);
-  const [isDraftQueueOpen, setIsDraftQueueOpen] = useState(false);
-  const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
+  const [isDraftQueueOpen, setIsDraftQueueOpen] = useState(
+    Boolean(requestedDraftId)
+  );
+  const [activeDraftId, setActiveDraftId] = useState<string | null>(
+    requestedDraftId ?? null
+  );
   const [suppressQueueFocusRecovery, setSuppressQueueFocusRecovery] =
     useState(false);
   const previousDraftCountRef = useRef(0);
@@ -229,6 +233,11 @@ export function EvidenceFeed({
     previousDraftCountRef.current = currentCount;
     draftRemovalShouldRecoverFocusRef.current = false;
   }, [drafts.length]);
+
+  // The request is spent, so a reload does not open the review again.
+  useEffect(() => {
+    if (requestedDraftId) window.history.replaceState(null, "", routes.feed);
+  }, [requestedDraftId]);
 
   useEffect(() => {
     if (!toast) return;
@@ -479,49 +488,36 @@ export function EvidenceFeed({
       <p className="font-medium text-fg">{toast.message}</p>
     ) : null;
   const notification = toast ? (
-    <div
-      role="status"
-      aria-live="polite"
-      className="fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-[60] mx-auto flex max-w-md items-center gap-2 rounded-xl border border-line-2 bg-plate px-4 py-2 shadow-lift lg:left-auto lg:right-8"
-    >
-      {toast.kind === "notice" ? null : (
-        <CheckCircle2 aria-hidden="true" className="size-5 shrink-0 text-fg-2" />
-      )}
-      <p className="min-w-0 flex-1 text-sm font-medium text-fg [overflow-wrap:anywhere]">
-        {toast.message}
-      </p>
-      {toast.kind === "draft" ? (
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          onClick={() => {
-            openDraft(toast.draftId);
-            setIsDraftQueueOpen(true);
-            setToast(null);
-          }}
-        >
-          Review
-        </Button>
-      ) : toast.kind === "saved" ? (
-        <Button asChild size="sm" variant="ghost">
-          <Link
-            href={routes.student(toast.studentId)}
-            onClick={() => setToast(null)}
+    <Toast
+      message={toast.message}
+      isConfirmation={toast.kind !== "notice"}
+      onDismiss={() => setToast(null)}
+      action={
+        toast.kind === "draft" ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              openDraft(toast.draftId);
+              setIsDraftQueueOpen(true);
+              setToast(null);
+            }}
           >
-            Open trace
-          </Link>
-        </Button>
-      ) : null}
-      <button
-        type="button"
-        aria-label="Dismiss notification"
-        onClick={() => setToast(null)}
-        className="flex size-8 shrink-0 items-center justify-center rounded-full text-fg-3 outline-none transition-colors hover:bg-well hover:text-fg focus-visible:ring-2 focus-visible:ring-fg"
-      >
-        <X aria-hidden="true" className="size-4" />
-      </button>
-    </div>
+            Review
+          </Button>
+        ) : toast.kind === "saved" ? (
+          <Button asChild size="sm" variant="ghost">
+            <Link
+              href={routes.student(toast.studentId)}
+              onClick={() => setToast(null)}
+            >
+              Open trace
+            </Link>
+          </Button>
+        ) : null
+      }
+    />
   ) : null;
 
   return (
@@ -532,8 +528,6 @@ export function EvidenceFeed({
         <QuickCaptureCard
           rosterStudents={activeRosterStudents}
           focusRequestKey={composerFocusRequestKey}
-          initialStudent={initialCaptureStudent}
-          initialStudentError={initialCaptureStudentError}
           tagSuggestions={tagSuggestions}
           disabled={!isInteractive || closed}
           onCapture={handleCapture}
@@ -605,9 +599,6 @@ export function EvidenceFeed({
         evidence={savedEvidence}
         evidenceTimeZone={evidenceTimeZone}
         useRelativeDays={isInteractive}
-        onBackToCapture={() =>
-          setComposerFocusRequestKey((current) => current + 1)
-        }
       />
 
       {!isReviewing && notification}

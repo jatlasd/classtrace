@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Archive, ArrowLeft, ArrowRight, ChevronDown, PenLine, Plus } from "lucide-react";
 import { MissingPage } from "@/components/errors/missing-page";
+import { StudentQuickJump } from "@/components/students/student-quick-jump";
 import { StudentInitial } from "@/components/students/student-initial";
 import { RelativeDay } from "@/components/evidence/relative-day";
 import { ArchivedRosterStudentActions } from "@/components/roster/archived-roster-student-actions";
@@ -209,7 +210,7 @@ function StudentsOverview({
               <h2
                 id={`class-${id}`}
                 tabIndex={-1}
-                className="scroll-mt-24 font-display text-2xl font-semibold leading-tight outline-none [overflow-wrap:anywhere]"
+                className="scroll-mt-4 font-display lg:scroll-mt-24 text-2xl font-semibold leading-tight outline-none [overflow-wrap:anywhere]"
               >
                 {name}
               </h2>
@@ -442,7 +443,8 @@ export default async function RosterPage({ searchParams }: RosterPageProps) {
             {showArchive ? "Archive" : (selectedClass?.name ?? "Students")}
           </h1>
           {overviewRequested && readyForCapture ? (
-            <Button asChild className="rounded-full">
+            // The tab bar already offers Capture below `lg`.
+            <Button asChild className="rounded-full max-lg:hidden">
               <Link href={routes.feed}>
                 <PenLine aria-hidden />
                 Capture
@@ -456,6 +458,11 @@ export default async function RosterPage({ searchParams }: RosterPageProps) {
               ? "Add a student to a class to start capturing evidence."
               : `${count} active ${count === 1 ? "student" : "students"} · ${activeClasses.length} ${activeClasses.length === 1 ? "class" : "classes"}`}
           </p>
+        ) : null}
+        {overviewRequested && count > 0 ? (
+          <div className="mt-4 lg:hidden">
+            <StudentQuickJump showLabel={false} />
+          </div>
         ) : null}
       </header>
 

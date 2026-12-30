@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getCurrentAppWorkspace: vi.fn(),
   getStudentReportRecordsForWorkspace: vi.fn(),
+  getStudentCaptureSettings: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/get-current-workspace", () => ({
@@ -13,6 +14,9 @@ vi.mock("@/lib/auth/get-current-workspace", () => ({
 }));
 vi.mock("@/lib/evidence/student-report-records", () => ({
   getStudentReportRecordsForWorkspace: mocks.getStudentReportRecordsForWorkspace,
+}));
+vi.mock("@/lib/students/student-capture-settings", () => ({
+  getStudentCaptureSettings: mocks.getStudentCaptureSettings,
 }));
 vi.mock("@/components/students/student-report-page", () => ({
   StudentReportPage: () => <h1>Mary&apos;s report</h1>,
@@ -31,6 +35,8 @@ const routeProps = {
   searchParams: Promise.resolve({ tag: "behavior", q: "sensitive" }),
 };
 
+const capture = { isReady: true, tagSuggestions: ["reading"] };
+
 afterEach(cleanup);
 
 describe("student report route", () => {
@@ -38,6 +44,7 @@ describe("student report route", () => {
     vi.clearAllMocks();
     mocks.getCurrentAppWorkspace.mockResolvedValue({ workspaceId: "workspace_1" });
     mocks.getStudentReportRecordsForWorkspace.mockResolvedValue(report);
+    mocks.getStudentCaptureSettings.mockResolvedValue(capture);
   });
 
   it("ignores incoming terms and loads the unfiltered report with a scoped key", async () => {
@@ -48,7 +55,8 @@ describe("student report route", () => {
       "workspace_1", "student_mary", { query: "", tags: [] }
     );
     expect(page.key).toBe("workspace_1:student_mary");
-    expect(page.props).toEqual({ workspaceId: "workspace_1", initialReport: report });
+    expect(mocks.getStudentCaptureSettings).toHaveBeenCalledExactlyOnceWith("workspace_1");
+    expect(page.props).toEqual({ workspaceId: "workspace_1", initialReport: report, capture });
     expect(screen.getByRole("heading", { name: "Mary's report" })).toBeTruthy();
     expect(container.textContent).not.toMatch(/sensitive|behavior/);
   });

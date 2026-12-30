@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, type RefObject } from "react";
-import { ArrowUp, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import {
   EvidenceSearchControl,
   FeedEmptyState,
@@ -21,7 +21,6 @@ import {
 type EvidenceDayProps = {
   evidenceTimeZone: string;
   useRelativeDays: boolean;
-  onBackToCapture: () => void;
 };
 
 type SavedEvidenceSectionProps = EvidenceDayProps & {
@@ -99,7 +98,6 @@ function EvidenceDays({
   evidence: { records, hideDeleted },
   evidenceTimeZone,
   useRelativeDays,
-  onBackToCapture,
 }: EvidenceDayProps & { evidence: SavedEvidence }) {
   if (records.length === 0) return null;
 
@@ -117,7 +115,7 @@ function EvidenceDays({
           <Fragment key={record.id}>
             {newDay ? (
               <div
-                className={`sticky top-[calc(3.5rem+1px+env(safe-area-inset-top))] z-10 flex items-center gap-3 bg-base py-1 lg:top-[calc(4rem+1px)] lg:py-2 ${index === 0 ? "" : "mt-4"}`}
+                className={`sticky top-[env(safe-area-inset-top)] z-10 flex items-center gap-3 bg-base py-2 lg:top-[calc(4rem+1px)] ${index === 0 ? "" : "mt-4"}`}
               >
                 <h3>
                   <time
@@ -132,15 +130,6 @@ function EvidenceDays({
                   </time>
                 </h3>
                 <span className="h-px flex-1 bg-line-2" />
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-11 px-1 lg:hidden"
-                  onClick={onBackToCapture}
-                >
-                  <ArrowUp aria-hidden="true" />
-                  Back to capture
-                </Button>
               </div>
             ) : null}
             <SavedEvidenceRow

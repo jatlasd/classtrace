@@ -35,12 +35,6 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         aria-label="Settings sections"
         className="mt-2 flex flex-wrap gap-x-5 border-y border-line text-sm font-semibold lg:hidden"
       >
-        <a className="focus-ring inline-flex min-h-11 items-center" href="#feedback">
-          Feedback
-        </a>
-        <a className="focus-ring inline-flex min-h-11 items-center" href="#account">
-          Account
-        </a>
         <a className="focus-ring inline-flex min-h-11 items-center" href="#draft-code">
           Draft code
         </a>
@@ -50,28 +44,14 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         <a className="focus-ring inline-flex min-h-11 items-center" href="#resources">
           Resources
         </a>
+        <a className="focus-ring inline-flex min-h-11 items-center" href="#feedback">
+          Feedback
+        </a>
       </nav>
 
       <div className="mt-6 grid items-start gap-9 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-12">
-        <section
-          id="feedback"
-          aria-labelledby="help-feedback-heading"
-          className="plate min-w-0 scroll-mt-20 p-5 sm:p-7"
-        >
-          <h2 id="help-feedback-heading" className="font-display text-2xl font-semibold">
-            Help and feedback
-          </h2>
-          <p className="mt-1 mb-5 text-[15px] leading-relaxed text-fg-2">
-            Report a problem, ask a question or request a change to your account.
-          </p>
-          <HelpFeedbackForm
-            initialReplyEmail={settings.replyEmail}
-            initialErrorReference={initialErrorReference}
-          />
-        </section>
-
-        <aside className="min-w-0 space-y-8" aria-label="Account details and resources">
-          <section id="account" className="scroll-mt-20">
+        <aside className="min-w-0 space-y-8 lg:col-start-2" aria-label="Account details and resources">
+          <section id="account" className="scroll-mt-4 lg:scroll-mt-20">
             <h2 className="border-b-2 border-fg pb-3 font-display text-2xl font-semibold">
               Account and workspace
             </h2>
@@ -102,7 +82,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           <section
             id="draft-code"
             aria-labelledby="draft-code-heading"
-            className="scroll-mt-20"
+            className="scroll-mt-4 lg:scroll-mt-20"
           >
             <h2
               id="draft-code-heading"
@@ -113,7 +93,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
             <DraftCodeSettings workspaceId={workspace.workspaceId} />
           </section>
 
-          <section id="export" aria-labelledby="export-heading" className="scroll-mt-20">
+          <section id="export" aria-labelledby="export-heading" className="scroll-mt-4 lg:scroll-mt-20">
             <h2 id="export-heading" className="border-b-2 border-fg pb-3 font-display text-2xl font-semibold">
               Export workspace
             </h2>
@@ -139,7 +119,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
             </form>
           </section>
 
-          <section id="resources" className="scroll-mt-20">
+          <section id="resources" className="scroll-mt-4 lg:scroll-mt-20">
             <h2 className="border-b-2 border-fg pb-3 font-display text-2xl font-semibold">
               Resources
             </h2>
@@ -165,6 +145,23 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
             </nav>
           </section>
         </aside>
+
+        <section
+          id="feedback"
+          aria-labelledby="help-feedback-heading"
+          className="plate min-w-0 scroll-mt-4 p-5 sm:p-7 lg:col-start-1 lg:row-start-1 lg:scroll-mt-20"
+        >
+          <h2 id="help-feedback-heading" className="font-display text-2xl font-semibold">
+            Help and feedback
+          </h2>
+          <p className="mt-1 mb-5 text-[15px] leading-relaxed text-fg-2">
+            Report a problem, ask a question or request a change to your account.
+          </p>
+          <HelpFeedbackForm
+            initialReplyEmail={settings.replyEmail}
+            initialErrorReference={initialErrorReference}
+          />
+        </section>
       </div>
     </div>
   );

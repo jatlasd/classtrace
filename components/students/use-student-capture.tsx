@@ -1,0 +1,182 @@
+"use client";
+
+import { X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
+import {
+  QuickCaptureCard,
+  type Capture,
+} from "@/components/dashboard/quick-capture-card";
+import { usePageDrafts } from "@/components/dashboard/use-page-drafts";
+import { Button } from "@/components/ui/button";
+import { Toast } from "@/components/ui/toast";
+import { getPageDraftStore } from "@/lib/drafts/page-draft-store";
+import { routes } from "@/lib/routes";
+import type { CaptureRosterStudent } from "@/lib/students/resolve-capture-students";
+import type { StudentCaptureSettings } from "@/lib/students/student-capture-settings";
+
+const TOAST_MS = 6_000;
+
+const TAB_STOPS =
+  "button:not([disabled]), textarea:not([disabled]), input:not([disabled])";
+
+/**
+ * Captures one student's observation without leaving their page. The dialog
+ * stays mounted while closed, so closing it never loses what was typed. Render
+ * `captureDialog` once on the page.
+ */
+export function useStudentCapture({
+  workspaceId,
+  student,
+  isReady,
+  tagSuggestions,
+}: StudentCaptureSettings & {
+  workspaceId: string;
+  student: CaptureRosterStudent;
+}): {
+  openCapture: (event: MouseEvent<HTMLButtonElement>) => void;
+  captureDialog: ReactNode;
+} {
+  const router = useRouter();
+  const { closed } = usePageDrafts(workspaceId);
+  const [isOpen, setIsOpen] = useState(false);
+  const [openCount, setOpenCount] = useState(0);
+  const [addedDraftId, setAddedDraftId] = useState<string | null>(null);
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  const close = useCallback(() => setIsOpen(false), []);
+
+  useEffect(() => {
+    if (!addedDraftId) return;
+    const timer = window.setTimeout(() => setAddedDraftId(null), TOAST_MS);
+    return () => window.clearTimeout(timer);
+  }, [addedDraftId]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    function handleKeyDown(event: KeyboardEvent): void {
+      // A suggestion list or an expanded photo answers Escape and Tab first.
+      if (event.defaultPrevented) return;
+      const dialog = dialogRef.current;
+      const active = document.activeElement;
+      const modal = active?.closest('[role="dialog"]');
+      if (!dialog || (modal && modal !== dialog)) return;
+
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const stops = [...dialog.querySelectorAll<HTMLElement>(TAB_STOPS)].filter(
+        (element) => element.tabIndex >= 0
+      );
+      const first = stops[0];
+      const last = stops[stops.length - 1];
+      const leavesDialog =
+        !dialog.contains(active) || active === (event.shiftKey ? first : last);
+      if (!leavesDialog) return;
+      event.preventDefault();
+      (event.shiftKey ? last : first)?.focus();
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+      openerRef.current?.focus();
+    };
+  }, [close, isOpen]);
+
+  function openCapture(event: MouseEvent<HTMLButtonElement>): void {
+    if (!isReady) {
+      // Students explains which students still need a class.
+      router.push(routes.roster);
+      return;
+    }
+    openerRef.current = event.currentTarget;
+    setAddedDraftId(null);
+    setIsOpen(true);
+    setOpenCount((count) => count + 1);
+  }
+
+  function handleCapture({ rawNote, photo }: Capture): void {
+    setAddedDraftId(
+      getPageDraftStore(workspaceId).capture({
+        rawNote,
+        rosterStudentId: student.id,
+        photo,
+      })
+    );
+    close();
+  }
+
+  const captureDialog = isReady ? (
+    <>
+      {/* It opens at the top, so a phone keyboard never covers Capture. */}
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Capture for ${student.displayName}`}
+        hidden={!isOpen}
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget) close();
+        }}
+        className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain bg-night/50 px-2 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-4 sm:px-6 sm:pt-[12vh] print:hidden"
+      >
+        <div className="relative mx-auto max-w-[40rem]">
+          <QuickCaptureCard
+            student={student}
+            rosterStudents={[student]}
+            tagSuggestions={tagSuggestions}
+            focusRequestKey={openCount}
+            disabled={closed}
+            onCapture={handleCapture}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Close capture"
+            onClick={close}
+            className="absolute top-2 right-2 rounded-full text-night-fg hover:bg-white/15 hover:text-night-fg focus-visible:ring-night-fg focus-visible:ring-offset-fg sm:top-4 sm:right-4"
+          >
+            <X aria-hidden="true" className="size-5" />
+          </Button>
+        </div>
+      </div>
+      {addedDraftId ? (
+        <Toast
+          message={`Draft added for ${student.displayName}.`}
+          onDismiss={() => setAddedDraftId(null)}
+          action={
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => router.push(routes.reviewDraft(addedDraftId))}
+            >
+              Review
+            </Button>
+          }
+        />
+      ) : null}
+    </>
+  ) : null;
+
+  return { openCapture, captureDialog };
+}

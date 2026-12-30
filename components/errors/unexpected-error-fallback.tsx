@@ -57,7 +57,7 @@ export function UnexpectedErrorFallback({
     (retryState.error === error && retryState.active) || isPending;
   const reportHref = `${routes.settings}?errorReference=${encodeURIComponent(
     referenceId
-  )}`;
+  )}#feedback`;
 
   function handleRetry(): void {
     if (retrying) return;

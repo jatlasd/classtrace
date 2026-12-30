@@ -24,7 +24,7 @@ Source: `app/globals.css`
 | Provisional wash | `live-soft` | Sea glass tint for mentions, changed state and focus |
 | Evidence type | `behavior`, `support`, `contact` and `-soft` pairs | Type marks and labels only |
 | Invalid/destructive | `danger`, `danger-soft` | Errors and permanent deletion |
-| Strong elevation | `shadow-lift` | Overlays, menus, mobile sheet, landing screenshots |
+| Strong elevation | `shadow-lift` | Overlays, menus, mobile sheets, landing screenshots |
 | Field | `.field` | White input, 44px mobile / 40px desktop, live focus halo |
 | Label | `.label` | 13px/18px semibold sentence-case context |
 | Evidence trace | `.trace`, `.trace-node` | Vertical rule positioned by `--trace-x`; `.trace-node` draws the landing sample's ink node, the student timeline uses type marks |
@@ -55,31 +55,30 @@ and icon sizes.
 Files: `app/app/layout.tsx`,
 `components/dashboard/app-shell-navigation.tsx`,
 `components/dashboard/app-primary-navigation.tsx`,
-`components/dashboard/app-shell-drawer.tsx`
+`components/dashboard/app-tab-bar.tsx`
 
 | Property | Pattern |
 |---|---|
-| Shell | Sticky Base header on every viewport; no desktop sidebar |
-| Header frame | `max-w-[1240px]`; 56px mobile, 64px desktop |
-| Header frame rule | 1px Line bottom border; opaque Base/95 ground; no `backdrop-filter` because the mobile sheet is a fixed descendant |
+| Shell | Sticky Base header at `lg`; fixed bottom tab bar below it; no sidebar |
+| Header frame | `max-w-[1240px]`; 64px |
+| Header frame rule | 1px Line bottom border; opaque Base/95 ground; no `backdrop-filter` because the tab bar is a fixed descendant |
 | Desktop primary nav | Brand lockup then 15px semibold pill destinations; student quick-jump beside Sign out; Capture shows a petrol count of open drafts when needed |
 | Desktop active state | Foreground text on a Well pill with `aria-current` |
-| Mobile primary nav | Four destinations in the top-right menu; no persistent bottom bar; Capture shows a count of open drafts when needed |
-| Mobile Capture | First direct destination in the primary menu |
-| Mobile menu | Top-right trigger opens a safe-area-aware rounded-top bottom sheet |
-| Drawer contents | Primary navigation, student quick-jump, trust/support links, Sign out |
-| Workspace | No bottom-nav padding and no sidebar offset |
+| Tab bar | Four equal 56px links on Base with a 1px Line top border; 20px icon over a 12px semibold label |
+| Tab bar active state | Icon on a 28px Well pill with `aria-current`; tapping the open page's tab scrolls to the top |
+| Tab bar draft count | Petrol badge on the Capture icon; the link's name gives the number of drafts |
+| Workspace | Padded by `--app-tab-bar`, which includes the safe area and is zero at `lg` |
 
-Primary order is Capture, Explore, Students, Settings. The header uses the
-responsive brand lockup. Non-Capture mobile routes show a quiet route label. The bottom sheet traps focus, supports
-Escape/backdrop close, restores trigger focus, and locks body scrolling.
+Primary order is Capture, Explore, Students, Settings. Below `lg` there is no
+header or route label. Sign out and trust/support links are in Settings, and the
+site footer carries the brand.
 
 The shared student quick-jump is a labeled combobox over active students in the
 current workspace. It matches display name, `@mentionHandle`, and local student
 ID; results include class and handle context, support arrow keys/Enter/Escape,
 announce result counts, and navigate directly to the selected timeline.
-Results open inline inside the sheet and student switcher. Escape dismisses
-results before the surrounding menu.
+Results open inline inside the student switcher and over the page elsewhere.
+Below `lg` it sits at the top of Students.
 
 ## Surfaces, spacing, and radius
 
@@ -94,8 +93,8 @@ results before the surrounding menu.
   Feed is slightly tighter at `py-5 sm:py-8 lg:py-10`.
 - Timeline and report use `max-w-[880px]`; Explore and Students use
   `max-w-[1100px]`; desktop Feed and navigation use `max-w-[1240px]`.
-- `shadow-lift` is used for landing screenshots, overlays, menus and the mobile
-  sheet. Do not nest lifted surfaces.
+- `shadow-lift` is used for landing screenshots, overlays, menus and mobile
+  sheets. Do not nest lifted surfaces.
 
 Use the content-specific pattern already implemented: Plate for active or
 bounded work, Well for inset structure, trace for chronological evidence,
@@ -156,6 +155,28 @@ File: `components/dashboard/quick-capture-card.tsx`
 - Capture and Ctrl/Command+Enter create one draft and refocus the
   composer. A single unmatched mention or an unassigned photo can proceed to
   review. Multiple students always block capture.
+- With a fixed `student`, the heading names them, the picker and `@` suggestions
+  go, and any other `@` name blocks capture.
+
+## Student capture dialog
+
+File: `components/students/use-student-capture.tsx`
+
+- Student timeline and report pages open the capture card in a dialog and render
+  it once per page. It stays mounted while closed, so typed text survives.
+- It opens at the top of the screen, focuses the note, traps focus, closes from
+  Escape, the backdrop or its close button, and returns focus to its opener.
+- Capturing closes it and shows the shared toast with Review, which opens that
+  draft on the Feed.
+- Until every active student has a class, Capture opens Students instead.
+
+## Toast
+
+File: `components/ui/toast.tsx`
+
+- One message, an optional action and Dismiss, in a `shadow-lift` Plate above the
+  tab bar on mobile and at the bottom right on desktop. Its owner sets how long
+  it stays. Notices leave out the check mark.
 
 ## Draft review queue and approval
 
@@ -238,8 +259,9 @@ Files: `components/drafts/connect-browser.tsx`,
 
 - A browser without the code shows the connect form with the drafts on the Feed
   and in Settings. It says how many drafts are waiting, where to find the code,
-  and accepts the code in any case or spacing. The field is plain text, not a
-  password field, so a password manager does not store it.
+  and accepts the code in any case or spacing. Dashes appear as the teacher types
+  or pastes. The field is plain text, not a password field, so a password manager
+  does not store it.
 - With no drafts waiting, the form offers Make a new code directly and says that
   other connected browsers will ask for the new one. With drafts waiting,
   “No device has the code” toggles a disclosure with an outlined Cancel and close button. Its confirmation states
@@ -263,8 +285,8 @@ Files: `components/dashboard/evidence-feed.tsx`,
   of the URL. A visible Clear search action resets an applied query.
 - Sticky day headings separate ruled rows with a 36/40px evidence type mark in
   the left gutter, then the linked name, type label and class.
-  Below `lg` the headings include Back to capture. Each row leads with the
-  approved note and supports details, tags, follow-up and an optional photo.
+  Each row leads with the approved note and supports details, tags, follow-up
+  and an optional photo.
 - Saved feed rows do not repeat a Validated badge. Their location below the
   saved-date heading and accessible article label establish permanence.
 - Delete remains visible on touch layouts and may recede until row hover/focus
@@ -547,10 +569,9 @@ left rule on Live Soft. Action links use shared outline buttons.
 - Color never acts alone. Live/saved state has text and node position; validation
   has a check and label; selection has pressed state and shape.
 - Targets approach 44px on mobile. Long teacher text and identifiers wrap.
-- Mobile sheet and image dialog manage focus, Escape, backdrop close, and body
+- Mobile sheets, the capture dialog and image dialog manage focus, Escape, backdrop close, and body
   scroll intentionally.
-- Only the sheet entrance and capture caret have custom keyframes. The global
-  reduced-motion rule shortens all animation and transition duration.
+- The global reduced-motion rule shortens all animation and transition duration.
 - Printable reports remove app chrome and preserve complete evidence entries.
 
 ## Update rule

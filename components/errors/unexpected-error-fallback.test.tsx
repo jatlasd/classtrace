@@ -60,7 +60,7 @@ describe("UnexpectedErrorFallback", () => {
       screen
         .getByRole("link", { name: "Report this problem" })
         .getAttribute("href")
-    ).toBe("/app/settings?errorReference=CT-S-digest_123");
+    ).toBe("/app/settings?errorReference=CT-S-digest_123#feedback");
 
     await waitFor(() =>
       expect(mocks.registerUnexpectedErrorReference).toHaveBeenCalledWith({

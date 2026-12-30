@@ -101,40 +101,52 @@ describe("QuickCaptureCard mentions editor", () => {
     expect(input.style.lineHeight).toBe("28px");
   });
 
-  it("starts with a validated student mention selected and focuses the composer", async () => {
-    const { container } = render(
-      <QuickCaptureCard
-        rosterStudents={roster}
-        initialStudent={roster[0]}
-        onCapture={vi.fn()}
-      />
-    );
-
-    const input = screen.getByLabelText("What happened?") as HTMLTextAreaElement;
-    await waitFor(() => expect(document.activeElement).toBe(input));
-    expect(input.value).toBe("@mary ");
-    expect(screen.getByText("Ready to capture for Mary.")).toBeTruthy();
-    expect(container.querySelector(".quick-capture-mentions strong")).toBeTruthy();
-  });
-
-  it("shows a safe message when a requested student was not available", () => {
+  it("needs no @ name when the student is already known", () => {
+    const onCapture = vi.fn();
     render(
       <QuickCaptureCard
         rosterStudents={roster}
-        initialStudentError="That student is not available for capture. Mention an active student instead."
-        onCapture={vi.fn()}
+        student={roster[0]}
+        onCapture={onCapture}
       />
     );
 
-    expect(
-      screen.getByText(
-        "That student is not available for capture. Mention an active student instead."
-      ).className
-    ).toContain("text-danger");
-    expect((screen.getByLabelText("What happened?") as HTMLTextAreaElement).value).toBe(
-      ""
-    );
+    const input = screen.getByLabelText("What happened with Mary?");
+    expect(input).toHaveProperty("value", "");
+    expect(screen.queryByRole("combobox", { name: "Choose a student" })).toBeNull();
+    const button = screen.getByRole("button", { name: "Capture" });
+    expect(button).toHaveProperty("disabled", true);
+
+    fireEvent.change(input, { target: { value: "Read two pages #reading" } });
+    fireEvent.click(button);
+    expect(onCapture).toHaveBeenCalledExactlyOnceWith({
+      rawNote: "Read two pages #reading",
+      students: { status: "resolved_one_student", student: roster[0] },
+      photo: undefined,
+    });
   });
+
+  it.each(["@stacy", "@nobody"])(
+    "refuses %s in a capture that belongs to someone else",
+    (mention) => {
+      render(
+        <QuickCaptureCard
+          rosterStudents={roster}
+          student={roster[0]}
+          onCapture={vi.fn()}
+        />
+      );
+      const input = screen.getByLabelText("What happened with Mary?");
+      fireEvent.change(input, { target: { value: `helped ${mention} read` } });
+      expect(
+        screen.getByText("This capture is only for Mary. Remove the other @ name.").className
+      ).toContain("text-danger");
+      expect(screen.getByRole("button", { name: "Capture" })).toHaveProperty("disabled", true);
+
+      fireEvent.change(input, { target: { value: "@mary read aloud" } });
+      expect(screen.getByRole("button", { name: "Capture" })).toHaveProperty("disabled", false);
+    }
+  );
 
   it("attaches a roster student to a sentence already in progress and resets for the next capture", async () => {
     const onCapture = vi.fn();
