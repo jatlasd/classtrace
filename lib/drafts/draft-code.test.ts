@@ -3,6 +3,7 @@ import {
   createDraftCode,
   deriveDraftKey,
   formatDraftCode,
+  formatDraftCodeEntry,
   readDraftCode,
 } from "@/lib/drafts/draft-code";
 
@@ -33,6 +34,64 @@ describe("draft code", () => {
     ["a character that is never used", "7K3M-9QXT-2B4H-WZ0U"],
   ])("refuses %s", (_, typed) => {
     expect(readDraftCode(typed)).toBeNull();
+  });
+});
+
+describe("draft code entry", () => {
+  /** Applies one edit the way a browser does, at the caret. */
+  function edit(
+    { value, caret }: { value: string; caret: number },
+    key: string
+  ) {
+    const isDeleting = key === "Backspace";
+    const start = isDeleting ? Math.max(caret - 1, 0) : caret;
+    const typed = isDeleting ? "" : key;
+    return formatDraftCodeEntry(
+      value.slice(0, start) + typed + value.slice(caret),
+      start + typed.length,
+      isDeleting
+    );
+  }
+  const empty = { value: "", caret: 0 };
+  const type = (keys: string) => [...keys].reduce(edit, empty);
+
+  it("adds each dash as soon as a group is full, and none at the end", () => {
+    expect(type("7k3")).toEqual({ value: "7k3", caret: 3 });
+    expect(type("7k3m")).toEqual({ value: "7k3m-", caret: 5 });
+    expect(type("7k3m9")).toEqual({ value: "7k3m-9", caret: 6 });
+    expect(type(CODE)).toEqual({ value: "7K3M-9QXT-2B4H-WZ0R", caret: 19 });
+  });
+
+  it("gives the same result when the teacher types the dashes or keeps going", () => {
+    expect(type("7K3M-9QXT-2B4H-WZ0R")).toEqual(type(CODE));
+    expect(type(`${CODE}77`)).toEqual(type(CODE));
+  });
+
+  it.each([
+    ["as shown", "7K3M-9QXT-2B4H-WZ0R"],
+    ["without dashes", CODE],
+    ["with spaces and long dashes", " 7K3M 9QXT–2B4H—WZ0R "],
+  ])("accepts a code pasted %s", (_, pasted) => {
+    expect(formatDraftCodeEntry(pasted, pasted.length, false)).toEqual({
+      value: "7K3M-9QXT-2B4H-WZ0R",
+      caret: 19,
+    });
+  });
+
+  it("can always be deleted back to nothing", () => {
+    let entry = type(CODE);
+    for (let presses = 0; presses < CODE.length; presses += 1) {
+      const next = edit(entry, "Backspace");
+      expect(next.caret).toBeLessThan(entry.caret);
+      entry = next;
+    }
+    expect(entry).toEqual(empty);
+  });
+
+  it("keeps the caret in place while a character in the middle is corrected", () => {
+    const removed = edit({ value: "7K3M-9QXT-2B4H", caret: 7 }, "Backspace");
+    expect(removed).toEqual({ value: "7K3M-9XT2-B4H", caret: 6 });
+    expect(edit(removed, "Q")).toEqual({ value: "7K3M-9QXT-2B4H-", caret: 7 });
   });
 });
 

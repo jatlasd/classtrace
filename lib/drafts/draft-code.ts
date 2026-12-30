@@ -28,6 +28,32 @@ export function formatDraftCode(code: string): string {
   return code.replace(GROUP, "$&-");
 }
 
+/**
+ * Adds the dashes while a teacher types or pastes a code, and says where the
+ * caret belongs. A dash follows each full group at once, except while deleting,
+ * when it would undo the deletion.
+ */
+export function formatDraftCodeEntry(
+  entered: string,
+  caret: number,
+  isDeleting: boolean
+): { value: string; caret: number } {
+  const keep = (text: string) => text.replace(/[^0-9a-z]/gi, "");
+  const characters = keep(entered).slice(0, CODE_LENGTH);
+  const addsDashAfter = (count: number) =>
+    count > 0 &&
+    count % 4 === 0 &&
+    count < CODE_LENGTH &&
+    (count < characters.length || !isDeleting);
+
+  const value =
+    formatDraftCode(characters) + (addsDashAfter(characters.length) ? "-" : "");
+  const before = Math.min(keep(entered.slice(0, caret)).length, characters.length);
+  const dashes = Math.floor(Math.max(before - 1, 0) / 4);
+  const passesDash = !isDeleting && addsDashAfter(before);
+  return { value, caret: before + dashes + (passesDash ? 1 : 0) };
+}
+
 /** Reads a typed code, forgiving spacing, case and look-alikes. */
 export function readDraftCode(typed: string): string | null {
   const code = typed

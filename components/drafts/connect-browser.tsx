@@ -1,9 +1,17 @@
 "use client";
 
-import { useId, useRef, useState, type FormEvent } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import { ChevronDown, ChevronUp, MonitorSmartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmationPanel } from "@/components/ui/confirmation-panel";
+import { formatDraftCodeEntry } from "@/lib/drafts/draft-code";
 import { getPageDraftStore } from "@/lib/drafts/page-draft-store";
 
 const UNREACHABLE = "ClassTrace could not be reached. Check your connection and try again.";
@@ -45,7 +53,15 @@ export function ConnectBrowser({
     setIsStartingOver(false);
     trigger.current?.focus();
   }
-  const [code, setCode] = useState("");
+  const codeInput = useRef<HTMLInputElement>(null);
+  const [entry, setEntry] = useState({ value: "", caret: 0 });
+  const code = entry.value;
+  // Adding a dash moves the caret to the end, so it goes back where it was.
+  useLayoutEffect(() => {
+    if (document.activeElement === codeInput.current) {
+      codeInput.current?.setSelectionRange(entry.caret, entry.caret);
+    }
+  }, [entry]);
   const [error, setError] = useState("");
   const [isBusy, setIsBusy] = useState(false);
   const [isStartingOver, setIsStartingOver] = useState(false);
@@ -65,6 +81,17 @@ export function ConnectBrowser({
     } finally {
       setIsBusy(false);
     }
+  }
+
+  function handleCodeChange({ target }: ChangeEvent<HTMLInputElement>): void {
+    const { value, selectionStart } = target;
+    setEntry(
+      formatDraftCodeEntry(
+        value,
+        selectionStart ?? value.length,
+        value.length < code.length
+      )
+    );
   }
 
   function handleConnect(event: FormEvent): void {
@@ -112,6 +139,7 @@ export function ConnectBrowser({
         </label>
         <div className="flex flex-wrap gap-2">
           <input
+            ref={codeInput}
             id={`${id}-code`}
             type="text"
             value={code}
@@ -126,7 +154,8 @@ export function ConnectBrowser({
             disabled={isBusy}
             aria-invalid={Boolean(error)}
             aria-describedby={error ? errorId : undefined}
-            onChange={(event) => setCode(event.target.value)}
+            placeholder="XXXX-XXXX-XXXX-XXXX"
+            onChange={handleCodeChange}
             className="field min-w-0 flex-1 basis-56 font-mono uppercase tracking-wider"
           />
           <Button type="submit" className="h-11" disabled={isBusy || !code.trim()}>

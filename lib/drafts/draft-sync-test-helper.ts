@@ -113,7 +113,7 @@ export function createDraftServer({ latencyMs = 20 } = {}) {
       loadPhoto: ({ photoId }) => reach(() => photos.get(photoId) ?? null),
       open: async (version) => version as unknown as OpenedVersion,
       connect: async (typed) => {
-        if (typed !== held.code) return "wrong";
+        if (typed.replaceAll("-", "") !== held.code) return "wrong";
         access.connection = "connected";
         access.held = { ...held };
         return "connected";
