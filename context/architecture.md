@@ -230,17 +230,9 @@ becomes a version byte, a nonce and the ciphertext, with its type and size
 inside. Each is bound to its workspace, draft and purpose, so the server cannot
 swap one for another.
 
-**Across releases.** A draft can outlive the release that saved it, and another
-device may still run the release before. Sealed drafts and local records carry a
-format number, `DRAFT_FORMAT`; one without a number has the first format. A
-release reads every earlier format. It leaves a newer one alone instead of
-opening it, because saving it back would drop the parts it does not know. The
-Feed then says that this page cannot open some drafts and asks for a reload, and
-other drafts keep syncing. The draft code and key derivation have no
-such number: they must give the same key for good, which a test checks against a
-draft sealed by the first release. The browser storage version is separate, and
-an upgrade only adds to what is there, because unsynced work and the draft code
-may exist nowhere else.
+**Across releases.** A draft can outlive the release that saved it, so sealed
+drafts and local draft records carry a format number. See
+[Draft format compatibility](#draft-format-compatibility).
 
 **What the server knows.** Random draft and photo IDs, the key ID, a revision,
 capture and expiry times, how a draft ended, approximate sizes, and whether a
@@ -347,6 +339,99 @@ against mistakes, not against that. The promise does not cover someone using the
 teacher's unlocked device, software a school installs on it, or a student name
 the teacher adds to the roster during review. Say so wherever the promise is
 published.
+
+### Draft format compatibility
+
+A draft lives for seven days, a teacher can have several devices, and a page can
+stay open through many deployments. So a draft may be read by a later release
+than the one that saved it, or by an earlier one. `DRAFT_FORMAT` in
+`lib/drafts/draft-content.ts` is the number of the format a release writes, and
+the newest it can read.
+
+- A release reads every earlier format. A draft without a number has format 1.
+- A release leaves a newer format alone. It does not open, change or approve such
+  a draft, because saving it back would drop what it does not know. The Feed says
+  that the page cannot open it, and other drafts keep syncing.
+
+**This check starts with commit `dd94ac6`.** Releases before it ignore the number:
+they open a newer draft, drop its new parts and save it back without a warning.
+None of them reached Production. The first Production release with encrypted
+drafts must contain that commit. Once any format above 1 has been saved, no build
+of an earlier commit may be used on that database, including the old Preview
+deployments that still run against `classtrace_dev`.
+
+#### Which changes need a new number
+
+| Change | New number? |
+|---|---|
+| Add, remove or rename a field of `DraftContent`, or a filing key | Yes |
+| Give an existing field another meaning | Yes |
+| Accept a value that earlier releases refuse | Yes |
+| Accept fewer values than before | Not by itself, but still accept what earlier formats allowed |
+| Change the draft record a browser keeps (`UnsyncedDraft`) | Yes |
+| Change how a note is parsed or matched | No, filing is worked out again on each device |
+| Change the stored draft code or photo records | They have no number, see below |
+| Change the encryption, the `v1.` form, the photo version byte or the key | Not covered, see below |
+
+**Meaning.** A new meaning is the easiest change to miss: the fields stay the
+same, so no test fails, and an older page shows the draft normally and saves it
+back with the old meaning. It includes what an empty, missing or null value says
+(an empty correction means “removed”), the unit or time zone of a date, the way
+tags are written in text, and which note a `reading` came from. Ask of every
+changed field what a page from the release before would do with it.
+
+**Local draft records.** They share the number with sealed drafts, so a change to
+the record alone also keeps older pages from opening newly synced drafts. The
+number is stored once, beside `content`, `base` and `edit`, and not inside them.
+A release that converts an earlier format must hand that number to
+`parseDraftContent` for all three. Without it they are taken for format 1. An
+unsaved edit that cannot be read is dropped and its draft kept, so a missed
+number here loses a teacher's edit without a word.
+
+**Draft code and photo records.** An older page can read them, and can write them
+back without what it does not know. Add only an optional field whose absence is
+safe. Anything else needs a new browser storage version, with the cost below.
+
+**Encryption.** The server and a database constraint accept only the `v1.` form
+and photo version 1, so changing either is a migration and a separate decision.
+A draft code must lead to the same key for good.
+
+#### Raising the number
+
+1. Raise `DRAFT_FORMAT` in the same change, and convert each earlier format by its
+   number. Do not guess the format from the values.
+2. Add a fixture sealed by the new release beside `draft-format-1.fixture.json`,
+   and keep every earlier fixture and its test. Never regenerate one.
+3. Update the field list in `draft-content.test.ts`. If only a meaning changed,
+   that list stays the same, so add a test that an earlier draft is converted.
+4. Run `draft-sync.simulation.test.ts` with more schedules and
+   `npm run test:e2e:drafts`.
+
+#### Rolling back
+
+Rolling back to a release that reads only the earlier format loses nothing at
+once, but it hides work:
+
+- Drafts in the newer format cannot be reviewed, changed or approved. The Feed
+  suggests a reload, which does not help. They still expire seven days after
+  capture, so roll forward before the oldest one does.
+- Unsynced work in the newer format waits in its browser under the same limit.
+  Signing out there deletes it.
+- Drafts captured meanwhile have the earlier format and open normally later.
+- Saved evidence has no draft format and is not affected.
+
+If a change must be safe to roll back, release it in two steps: first a release
+that reads the new format and still writes the earlier one, then one that writes
+it. Rolling the second back to the first hides nothing. One constant does both
+jobs today, so the first step has to separate them.
+
+**The browser storage version cannot be rolled back.** A browser refuses to open
+storage with an earlier version than the one it has. After a rollback, a page asks
+for the draft code again, cannot reach unsynced work and cannot keep any new
+work. The same happens at once to an older tab that is still open when another
+tab upgrades the storage. Nothing is deleted, and a later release finds it again,
+within the seven days. Raise this version only when nothing else works, in a
+release that changes nothing else.
 
 ### Permanent evidence boundary
 
@@ -628,6 +713,8 @@ local midnight. If outstanding work is uncertain, keep the previous version
 available through that window. The new browser storage format clears the
 earlier session notes and photo store on first use. A database backup cannot
 restore them. The upgrade does not silently enroll earlier captures in sync.
+That release must contain commit `dd94ac6`, which starts the
+[draft format check](#draft-format-compatibility).
 
 1. Identify the exact release commit, review its migrations, and pass
    `npm run lint`, `npm run test`, and `npm run build` locally.
@@ -657,7 +744,9 @@ beta or describing the service as production-ready.
 
 1. From the Vercel project, identify the current deployment and the immediately
    previous healthy Production deployment. Record the URLs before changing
-   routing.
+   routing. If the current one raised `DRAFT_FORMAT` or the browser storage
+   version, read [Rolling back](#rolling-back) first: the older build cannot
+   open newer drafts, and they keep expiring.
 2. Use **Instant Rollback** (or `vercel rollback`) to restore the known-good
    deployment, then verify `/`, `/sign-in`, and an authenticated app read.
    A rollback points traffic to the older build and its older environment

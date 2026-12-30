@@ -89,8 +89,8 @@ Never accept or trust a client-provided user/workspace ID. Do not place domain r
 - A new way for draft data to leave the device, or a new draft field, is added to `draft-privacy.test.tsx` in the same change.
 - A change to how drafts are saved, split or resumed also runs `draft-sync.simulation.test.ts` with more schedules, such as `DRAFT_SIMULATION_RUNS=5000`. A failure prints the seed that repeats it. A change to the draft routes, sealing or draft code also runs `npm run test:e2e:drafts`.
 - A new reviewable draft field belongs in `DraftContent`, its parser, and `sameDraftContent`, or it will not survive a change of device.
-- Any change to the fields of `DraftContent` or of a local draft record raises `DRAFT_FORMAT` and keeps reading every earlier format. Never regenerate `draft-format-1.fixture.json`.
-- A new browser storage version adds its own upgrade step in `device-draft-store.ts`. It never removes or recreates a store that holds drafts, photos or keys.
+- A change to the fields of `DraftContent` or of a local draft record, or to what an existing field means, raises `DRAFT_FORMAT` and keeps reading every earlier format. No test notices a changed meaning. Follow Draft format compatibility in `architecture.md`, including what a rollback does. Never regenerate `draft-format-1.fixture.json`.
+- A new browser storage version adds its own upgrade step in `device-draft-store.ts`. It never removes or recreates a store that holds drafts, photos or keys, and it cannot be rolled back.
 
 ## React and UI
 

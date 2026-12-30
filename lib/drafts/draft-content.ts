@@ -9,9 +9,10 @@ import { isObject } from "@/lib/validation/is-object";
 /**
  * Which fields a stored draft can hold. A draft can outlive the release that
  * saved it by seven days, and another device may still run the release before.
- * Raise this whenever `DraftContent` or the record a browser keeps changes, so
- * an older page leaves the draft alone instead of saving it back without the
- * part it does not know. Keep reading every earlier number.
+ * Raise this whenever `DraftContent` or the record a browser keeps changes, in
+ * its fields or in what one of them means, so an older page leaves the draft
+ * alone instead of saving it back wrong. Keep reading every earlier number.
+ * `context/architecture.md` has the steps and what a rollback does.
  */
 export const DRAFT_FORMAT = 1;
 
