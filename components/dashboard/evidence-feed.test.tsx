@@ -295,6 +295,34 @@ describe("EvidenceFeed capture review", () => {
     ).toBeTruthy();
   }, 10_000);
 
+  it("keeps an unfinished note while the teacher visits another page", async () => {
+    const { unmount } = renderFeed();
+    const composer = () => screen.getByLabelText("What happened?");
+    fireEvent.change(composer(), { target: { value: "@Mary explained the ne" } });
+    unmount();
+
+    renderFeed();
+    expect(composer()).toHaveProperty("value", "@Mary explained the ne");
+    await capture("@Mary explained the next step.");
+    expect(page.store!.getSnapshot().drafts).toMatchObject([
+      { content: { rawNote: "@Mary explained the next step." } },
+    ]);
+  });
+
+  it("says so when a connected page cannot open a draft", async () => {
+    vi.spyOn(device.vault, "list").mockResolvedValue({
+      drafts: [],
+      ended: [],
+      photoIds: [],
+      locked: 1,
+    });
+    renderFeed();
+    await syncDrafts();
+    const notice = screen.getByText(/This page can’t open one of your drafts/);
+    expect(notice.getAttribute("role")).toBe("status");
+    expect(notice.textContent).toContain("Nothing was deleted.");
+  });
+
   it("opens the draft another page asked to review, and only once", async () => {
     const store = page.store!;
     store.capture({ rawNote: "read aloud", rosterStudentId: "student_mary" });
@@ -698,6 +726,43 @@ describe("EvidenceFeed capture review", () => {
     expect(within(nextRecord).getByRole("button", { name: "Approve and save" })).toBeTruthy();
     expect(mocks.saveValidatedEvidence).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(nextRecord);
+  });
+
+  it("reports each of two approvals once when they overlap", async () => {
+    const answers: (() => void)[] = [];
+    mocks.saveValidatedEvidence.mockImplementation(async () => {
+      await new Promise<void>((resolve) => answers.push(resolve));
+      return {
+        success: true,
+        evidenceId: "evidence_1",
+        isFirstWorkspaceEvidence: false,
+      };
+    });
+    renderFeed();
+    await syncDrafts();
+    await capture("@Mary used a reading strategy independently.");
+    await capture("@Mary explained equivalent fractions.");
+    const dialog = await openQueueFromToast();
+    const approveOpenRow = () =>
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: "Approve and save" })
+      );
+    approveOpenRow();
+    fireEvent.click(
+      queueRows(dialog).find((row) => row.ariaExpanded === "false")!
+    );
+    approveOpenRow();
+    await waitFor(() => expect(answers).toHaveLength(2));
+
+    for (const [index, answer] of answers.entries()) {
+      await act(async () => answer());
+      await waitFor(() => expect(server.rows.size).toBe(2));
+      await waitFor(() =>
+        expect(mocks.queryEvidenceFeed).toHaveBeenCalledTimes(index + 1)
+      );
+    }
+    await syncDrafts();
+    expect(mocks.queryEvidenceFeed).toHaveBeenCalledTimes(2);
   });
 
   it("reuses the draft ID when a save response is lost, even after a refresh", async () => {

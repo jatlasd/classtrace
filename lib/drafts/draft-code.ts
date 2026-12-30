@@ -17,6 +17,22 @@ export type DraftKey = {
   cryptoKey: CryptoKey;
 };
 
+/** The code this browser holds, with the key made from it. */
+export type HeldDraftCode = {
+  code: string;
+  key: DraftKey;
+  /** Made here and never shown to the teacher, so no other device can have it. */
+  isNew?: boolean;
+  /** Only quiets the reminder. The teacher still has not seen the code. */
+  isReminderDismissed?: boolean;
+};
+
+/** What the teacher has done about a new code. */
+export type DraftCodeProgress = Pick<
+  HeldDraftCode,
+  "isNew" | "isReminderDismissed"
+>;
+
 /** 80 random bits. A code is never chosen by a person, so it cannot be guessed. */
 export function createDraftCode(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));

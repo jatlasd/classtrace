@@ -5,7 +5,7 @@ import {
   type UnsyncedDraft,
 } from "@/lib/drafts/device-draft-store";
 import { installBrowserStorage } from "@/lib/drafts/browser-storage-test-helper";
-import { createDraftContent } from "@/lib/drafts/draft-content";
+import { createDraftContent, DRAFT_FORMAT } from "@/lib/drafts/draft-content";
 import { deriveDraftKey } from "@/lib/drafts/draft-code";
 import type { PhotoDraft } from "@/lib/evidence/normalize-evidence-photo";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
@@ -143,6 +143,16 @@ describe("device draft store", () => {
     bytes[0] ^= 1;
     expect(await next.claim()).toEqual([draft("draft_1")]);
     expect(next.recoveryIncomplete).toBe(false);
+  });
+
+  it("keeps a newer release's work for the page that can read it", async () => {
+    const newer = { ...draft("draft_1"), format: DRAFT_FORMAT + 1 };
+    await createDeviceDraftStore("workspace_1").put(newer);
+    browser.closePages();
+    const next = createDeviceDraftStore("workspace_1");
+    expect(await next.claim()).toEqual([]);
+    expect(next.recoveryIncomplete).toBe(true);
+    expect(browser.rows("unsynced")).toHaveLength(1);
   });
 
   it("removes work once the server has it", async () => {
@@ -335,5 +345,28 @@ describe("device draft store", () => {
       "keys",
       "unsynced",
     ]);
+  });
+
+  it("keeps unsynced work, photos and the code when the storage is upgraded", async () => {
+    const code = "7K3M9QXT2B4HWZ0R";
+    const held = { code, key: await deriveDraftKey(code, "workspace_1") };
+    const before = createDeviceDraftStore("workspace_1");
+    await before.saveCode(held, { replace: false });
+    await before.put(draft("draft_1"));
+    await before.savePhoto(PHOTO, photo());
+    browser.closePages();
+
+    const { open } = indexedDB;
+    vi.stubGlobal("indexedDB", {
+      ...indexedDB,
+      open: (name: string, version: number) => open(name, version + 1),
+    });
+    const after = createDeviceDraftStore("workspace_1");
+    expect(await after.claim()).toEqual([draft("draft_1")]);
+    expect(await after.loadPhoto("draft_1", "photo_1")).toMatchObject({
+      byteSize: 3,
+    });
+    expect((await after.loadCode())?.code).toBe(code);
+    expect(browser.databases.get("classtrace-photo-drafts")!.version).toBe(3);
   });
 });

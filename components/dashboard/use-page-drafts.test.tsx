@@ -31,7 +31,7 @@ function createStore() {
     keepsUnsyncedWork: true,
   };
   return {
-    atRisk: { drafts: 0, photos: 0 },
+    atRisk: { captures: 0, drafts: 0, photos: 0 },
     start: vi.fn().mockResolvedValue(undefined),
     refresh: vi.fn().mockResolvedValue(undefined),
     refreshIfOlderThan: vi.fn(),
@@ -123,10 +123,16 @@ describe("page drafts", () => {
     render(<Page />);
     expect(leavePage().defaultPrevented).toBe(false);
 
-    store.atRisk = { drafts: 1, photos: 0 };
+    store.atRisk = { captures: 0, drafts: 1, photos: 0 };
     expect(leavePage().defaultPrevented).toBe(false);
 
     act(() => store.update({ keepsUnsyncedWork: false }));
+    expect(leavePage().defaultPrevented).toBe(true);
+  });
+
+  it("warns about leaving while a note is not captured yet", () => {
+    render(<Page />);
+    store.atRisk = { captures: 1, drafts: 0, photos: 0 };
     expect(leavePage().defaultPrevented).toBe(true);
   });
 

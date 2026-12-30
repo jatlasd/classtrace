@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   createDraftContent,
+  DRAFT_FORMAT,
+  FILING_KEYS,
   parseDraftContent,
   sameDraftContent,
 } from "@/lib/drafts/draft-content";
@@ -63,6 +65,44 @@ describe("draft content", () => {
     ["a malformed reading", { ...content, reading: { note: "Solved it." } }],
   ])("refuses %s", (_, value) => {
     expect(parseDraftContent(value)).toBeNull();
+  });
+
+  it("has a new format number whenever its fields change", () => {
+    // An older page saves a draft back with only the fields it knows. To change
+    // this list, raise DRAFT_FORMAT and keep reading every earlier format.
+    expect({
+      format: DRAFT_FORMAT,
+      fields: Object.keys(content).sort(),
+      filing: [...FILING_KEYS].sort(),
+    }).toEqual({
+      format: 1,
+      fields: [
+        "capturedOn",
+        "corrections",
+        "evidenceDate",
+        "evidenceNote",
+        "photoId",
+        "rawNote",
+        "reading",
+        "rosterStudentId",
+        "versionOf",
+      ],
+      filing: [
+        "behavior",
+        "evidenceType",
+        "followUpNotes",
+        "performance",
+        "tags",
+        "topic",
+      ],
+    });
+  });
+
+  it("reads the format before numbers and its own, and refuses a newer one", () => {
+    expect(parseDraftContent({ ...content, format: DRAFT_FORMAT })).toEqual(content);
+    for (const format of [DRAFT_FORMAT + 1, "1", null]) {
+      expect(parseDraftContent({ ...content, format })).toBeNull();
+    }
   });
 
   it("drops fields it does not know", () => {

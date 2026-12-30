@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createDraftContent } from "@/lib/drafts/draft-content";
+import { createDraftContent, DRAFT_FORMAT } from "@/lib/drafts/draft-content";
 import { createDraftTransport } from "@/lib/drafts/draft-transport";
 import {
   createCodeStorage,
@@ -162,6 +162,29 @@ describe("another device", () => {
       status: "changed",
       draft: { content },
     });
+  });
+});
+
+describe("a draft saved by a newer release", () => {
+  it("is counted and left alone, without holding up other drafts", async () => {
+    const { phone } = await phoneWithDraft();
+    const newer = { ...content, format: DRAFT_FORMAT + 1, setting: "small group" };
+    await phone.save({
+      id: "draft_1",
+      revision: 1,
+      writeId: "write_newer",
+      ageMs: 0,
+      content: newer,
+    });
+    expect(await phone.list()).toMatchObject({ drafts: [], locked: 1 });
+
+    const kept = server.rows.get("draft_1")!.content;
+    // "unreachable" would make every draft on this page wait longer to be sent.
+    await expect(save(phone, "draft_1", 1)).rejects.toMatchObject({
+      kind: "refused",
+    });
+    expect(server.rows.get("draft_1")!.content).toBe(kept);
+    expect(await save(phone, "draft_2")).toMatchObject({ status: "saved" });
   });
 });
 

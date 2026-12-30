@@ -153,7 +153,7 @@ See `prisma/schema.prisma` and committed migrations for exact constraints.
 ## Evidence lifecycle
 
 ```text
-composer React state
+unfinished capture, in this page's memory only
   → Capture
   → DraftStore on the page, with encrypted IndexedDB copies of unsynced work
     ⇄ sealed on the device with the teacher's draft key
@@ -230,6 +230,18 @@ becomes a version byte, a nonce and the ciphertext, with its type and size
 inside. Each is bound to its workspace, draft and purpose, so the server cannot
 swap one for another.
 
+**Across releases.** A draft can outlive the release that saved it, and another
+device may still run the release before. Sealed drafts and local records carry a
+format number, `DRAFT_FORMAT`; one without a number has the first format. A
+release reads every earlier format. It leaves a newer one alone instead of
+opening it, because saving it back would drop the parts it does not know. The
+Feed then says that this page cannot open some drafts and asks for a reload, and
+other drafts keep syncing. The draft code and key derivation have no
+such number: they must give the same key for good, which a test checks against a
+draft sealed by the first release. The browser storage version is separate, and
+an upgrade only adds to what is there, because unsynced work and the draft code
+may exist nowhere else.
+
 **What the server knows.** Random draft and photo IDs, the key ID, a revision,
 capture and expiry times, how a draft ended, approximate sizes, and whether a
 photo exists. It does not know the student.
@@ -244,6 +256,9 @@ matches only on expiry and returns nothing.
 statement that ends the draft, and approval does so in the transaction that
 saves the evidence. The empty row stays until expiry so a device that was
 offline cannot bring the draft back. Ended drafts are never reopened.
+`DraftStore` tells the approval which version of which capture it is for and
+hands over the photo. It refuses while the photo is not on this device, because
+approving would erase the sealed copy.
 
 After student deletion the browser attempts to discard loaded drafts about that student alone. Offline work and concurrent changes can survive. The server has no student column for drafts, though request timing can suggest a link. A draft it cannot open stays unreadable to the server, asks for a
 student wherever it is opened, and expires.
@@ -278,8 +293,13 @@ another address. The client also sends the workspace its page was opened for. A 
 refused, so a page left open across accounts cannot mix their work; the header
 never selects a workspace.
 
-**On the device.** `DraftStore` keeps one state per page and separates three kinds of work:
+**On the device.** `DraftStore` keeps one state per page and separates four kinds of work:
 
+- An unfinished capture is what the teacher is writing, one for the Feed and one
+  for each student. It survives moving around ClassTrace but not a reload, and
+  leaving the page or signing out warns first. It is never stored, even
+  encrypted: the privacy page says that a note exists only on the page before
+  Capture.
 - An unsaved edit is what the teacher has changed in review but not saved. It
   is held beside the draft and in IndexedDB, survives navigation, a reload and
   another device ending the draft, and is never sent, even encrypted. Save
@@ -378,8 +398,8 @@ Saved evidence has no archived state. A record is shown wherever its student is 
 
 ### Client Components
 
-- Own composer, review, filter, confirmation, and pending state.
-- Reach drafts only through the page's `DraftStore`, and `sessionStorage` only through the student report handoff helper.
+- Own review, filter, confirmation, and pending state.
+- Reach drafts and unfinished captures only through the page's `DraftStore`, and `sessionStorage` only through the student report handoff helper.
 - Call Server Actions with domain input, never ownership identity.
 - Optimistically hide rows only after a successful action result and then refresh the server view.
 

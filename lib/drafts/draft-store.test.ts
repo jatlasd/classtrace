@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DraftStore, type DraftEvent } from "./draft-store";
+import { DraftStore, NOTHING_WRITTEN, type DraftEvent } from "./draft-store";
 import type { DraftReviewChanges } from "./draft-content";
 import { DRAFT_LIFETIME_MS } from "./draft-sync";
 import { createBrowserStorage, createDraftServer } from "./draft-sync-test-helper";
@@ -480,6 +480,58 @@ describe("an unsaved edit", () => {
   });
 });
 
+describe("a capture still being written", () => {
+  it("is kept apart for each student, and nowhere but this page", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    const { store } = phone;
+    const before = store.getSnapshot();
+    const redraw = vi.fn();
+    store.subscribe(redraw);
+    store.changeUnfinishedCapture(null, { text: "@Jeff re", markup: "@Jeff re" });
+    store.changeUnfinishedCapture("student_mary", { text: "solved", photo });
+    await settle(60_000);
+
+    expect(store.unfinishedCapture(null)).toEqual({
+      text: "@Jeff re",
+      markup: "@Jeff re",
+      photo: null,
+    });
+    expect(store.unfinishedCapture("student_mary")).toMatchObject({
+      text: "solved",
+      photo,
+    });
+    expect(redraw).toHaveBeenCalledTimes(2);
+    // The drafts did not change, so nothing that lists them has to redraw.
+    expect(store.getSnapshot()).toBe(before);
+    // The privacy page says this exists only on the page until Capture.
+    expect(phone.storage.unsynced.size).toBe(0);
+    expect(phone.storage.photos.size).toBe(0);
+    expect(server.saves).not.toHaveBeenCalled();
+    expect(server.savedPhotos).not.toHaveBeenCalled();
+  });
+
+  it("counts as work to lose once it says something", async () => {
+    const { store } = await openDevice(createDraftServer());
+    store.changeUnfinishedCapture(null, { text: "  ", markup: "  " });
+    expect(store.atRisk.captures).toBe(0);
+    store.changeUnfinishedCapture(null, { text: "@Mary", markup: "@Mary" });
+    store.changeUnfinishedCapture("student_mary", { photo });
+    expect(store.atRisk.captures).toBe(2);
+    store.changeUnfinishedCapture(null, NOTHING_WRITTEN);
+    expect(store.atRisk.captures).toBe(1);
+  });
+
+  it("is gone once the page closes, and cannot be started again", async () => {
+    const { store } = await openDevice(createDraftServer());
+    store.changeUnfinishedCapture(null, { text: "@Mary", markup: "@Mary" });
+    await store.close();
+    expect(store.unfinishedCapture(null)).toEqual(NOTHING_WRITTEN);
+    store.changeUnfinishedCapture(null, { text: "@Mary", markup: "@Mary" });
+    expect(store.unfinishedCapture(null)).toEqual(NOTHING_WRITTEN);
+  });
+});
+
 describe("a browser without the draft code", () => {
   async function phoneAndUnconnectedLaptop() {
     const server = createDraftServer();
@@ -741,6 +793,55 @@ describe("approving", () => {
     await expect(approveOn(laptop, id)).resolves.toMatchObject({ success: false });
     expect(server.state(id).status).toBe("changed");
     expect(laptop.draft(id).edit).not.toBeNull();
+  });
+
+  it("tells the server which version of which capture was approved", async () => {
+    const { server, phone, laptop, id } = await phoneAndLaptop();
+    saveChange(phone.store, id, { evidenceNote: "Written on the phone." });
+    await settle();
+    laptop.network.online = false;
+    saveChange(laptop.store, id, { evidenceNote: "Written on the laptop." });
+    laptop.store.editPhoto(id, photo);
+    laptop.store.saveEdit(id);
+    laptop.network.online = true;
+    await laptop.refresh();
+
+    const approved = async (draftId: string) => {
+      const submit = vi.fn(laptop.approve(draftId));
+      const { content } = laptop.draft(draftId);
+      const approval = laptop.store.approve(draftId, content, submit);
+      await settle();
+      expect(await approval).toEqual({ success: true });
+      return submit.mock.calls;
+    };
+    const version = laptop.drafts().find((draft) => draft.id !== id)!;
+    expect(await approved(id)).toEqual([
+      [{ sourceDraftId: id, versionId: undefined, draftRevision: 2 }],
+    ]);
+    expect(await approved(version.id)).toEqual([
+      [{ sourceDraftId: id, versionId: version.id, draftRevision: 1, photo }],
+    ]);
+    expect(server.state(version.id)).toEqual({ status: "ended", as: "approved" });
+  });
+
+  it("waits for a photo that has not arrived, which approving would erase", async () => {
+    const server = createDraftServer();
+    server.limits.photos = 0;
+    const phone = await openDevice(server);
+    const id = phone.store.capture({
+      rawNote: "@Mary solved fractions",
+      rosterStudentId: "student_mary",
+      photo,
+    });
+    await settle();
+    const laptop = await openDevice(server);
+    expect(laptop.draft(id).photoState).toBe("elsewhere");
+    await expect(approveOn(laptop, id)).resolves.toMatchObject({
+      success: false,
+      error: expect.stringContaining("photo is not here yet"),
+    });
+    expect(laptop.draft(id)).toMatchObject({ isApproving: false, endedAs: null });
+    expect(server.state(id).status).toBe("changed");
   });
 
   it("holds the draft still while it is running, and says why it failed", async () => {
@@ -1310,6 +1411,18 @@ describe("deleting a student", () => {
     await phone.refresh();
     expect(() => phone.draft(id)).toThrow();
     expect(phone.drafts()).toHaveLength(1);
+  });
+
+  it("drops what was being written about them", async () => {
+    const { store } = await openDevice(createDraftServer());
+    for (const student of ["student_mary", "student_jeff"]) {
+      store.changeUnfinishedCapture(student, { text: "solved", markup: "solved" });
+    }
+    store.discardMatching(
+      ({ rosterStudentId }) => rosterStudentId === "student_mary"
+    );
+    expect(store.unfinishedCapture("student_mary")).toEqual(NOTHING_WRITTEN);
+    expect(store.unfinishedCapture("student_jeff").text).toBe("solved");
   });
 });
 

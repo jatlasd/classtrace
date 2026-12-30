@@ -6,6 +6,20 @@ import { buildEvidenceNotePrefill } from "@/lib/note-processing/build-evidence-n
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 import { isObject } from "@/lib/validation/is-object";
 
+/**
+ * Which fields a stored draft can hold. A draft can outlive the release that
+ * saved it by seven days, and another device may still run the release before.
+ * Raise this whenever `DraftContent` or the record a browser keeps changes, so
+ * an older page leaves the draft alone instead of saving it back without the
+ * part it does not know. Keep reading every earlier number.
+ */
+export const DRAFT_FORMAT = 1;
+
+/** Drafts saved before the number was added have the first format. */
+export function canReadDraftFormat(format: unknown = 1): boolean {
+  return typeof format === "number" && format <= DRAFT_FORMAT;
+}
+
 /** Filing is held as the text a teacher would type to correct it. */
 export const FILING_KEYS = [
   "evidenceType",
@@ -127,7 +141,7 @@ function parseSource(value: unknown): FilingSource | null | undefined {
 
 /** Accepts only a complete draft within limits, or returns null. */
 export function parseDraftContent(value: unknown): DraftContent | null {
-  if (!isObject(value)) return null;
+  if (!isObject(value) || !canReadDraftFormat(value.format)) return null;
 
   const { capturedOn, rosterStudentId, evidenceDate, photoId, versionOf } = value;
   const rawNote = storableText(value.rawNote, INPUT_LIMITS.draftNote);

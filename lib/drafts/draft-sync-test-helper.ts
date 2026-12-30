@@ -3,6 +3,7 @@ import type {
   DeviceDraftStore,
   UnsyncedDraft,
 } from "@/lib/drafts/device-draft-store";
+import type { ApprovedVersion } from "@/lib/drafts/draft-store";
 import {
   DRAFT_LIFETIME_MS,
   type DraftEnding,
@@ -159,9 +160,9 @@ export function createDraftServer({ latencyMs = 20 } = {}) {
     };
 
     function approve(id: string) {
-      return (revision: number) =>
+      return ({ draftRevision }: Pick<ApprovedVersion, "draftRevision">) =>
         reach(() =>
-          end(id, revision, "approved")
+          end(id, draftRevision, "approved")
             ? { success: true as const }
             : {
                 success: false as const,

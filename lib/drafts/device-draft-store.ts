@@ -1,5 +1,10 @@
-import { parseDraftContent, type DraftContent } from "@/lib/drafts/draft-content";
-import type { DraftCodeProgress, HeldDraftCode } from "@/lib/drafts/draft-vault";
+import type { DraftCodeProgress, HeldDraftCode } from "@/lib/drafts/draft-code";
+import {
+  canReadDraftFormat,
+  DRAFT_FORMAT,
+  parseDraftContent,
+  type DraftContent,
+} from "@/lib/drafts/draft-content";
 import type {
   DraftPhotoType,
   PhotoDraft,
@@ -60,8 +65,8 @@ export type DeviceDraftStore = {
   close(): Promise<void>;
 };
 
-// The name predates cross-device drafts. Keeping it lets the upgrade below
-// remove the photos that earlier versions stored.
+// The name predates cross-device drafts. Keeping it lets the first step below
+// remove the photos that version 1 stored.
 const DATABASE_NAME = "classtrace-photo-drafts";
 const DATABASE_VERSION = 2;
 const KEYS = "keys";
@@ -114,14 +119,18 @@ function openDatabase(): Promise<IDBDatabase> {
       () => reject(new Error("Browser storage did not open.")),
       OPEN_TIMEOUT_MS
     );
-    request.onupgradeneeded = () => {
+    // Unsynced work and the draft code may exist nowhere else, so a later
+    // version adds its own step here and leaves theirs in place.
+    request.onupgradeneeded = ({ oldVersion }) => {
       const database = request.result;
-      for (const name of [...database.objectStoreNames]) {
-        database.deleteObjectStore(name);
-      }
-      for (const name of STORES) {
-        const store = database.createObjectStore(name, { keyPath: "key" });
-        if (name !== KEYS) store.createIndex(EXPIRY, EXPIRY);
+      if (oldVersion < 2) {
+        for (const name of [...database.objectStoreNames]) {
+          database.deleteObjectStore(name);
+        }
+        for (const name of STORES) {
+          const store = database.createObjectStore(name, { keyPath: "key" });
+          if (name !== KEYS) store.createIndex(EXPIRY, EXPIRY);
+        }
       }
     };
     request.onsuccess = () => {
@@ -229,7 +238,10 @@ function readEdit(edit: UnsyncedDraft["edit"]): UnsyncedDraft["edit"] {
 }
 
 function readUnsynced(bytes: ArrayBuffer): UnsyncedDraft | null {
-  const draft = JSON.parse(decoder.decode(bytes)) as UnsyncedDraft;
+  const { format, ...draft } = JSON.parse(
+    decoder.decode(bytes)
+  ) as UnsyncedDraft & { format?: number };
+  if (!canReadDraftFormat(format)) return null;
   const content = parseDraftContent(draft.content);
   const baseContent = parseDraftContent(draft.base.content);
   return (
@@ -323,7 +335,7 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
             const sealed = await seal(
               cryptoKey,
               key,
-              encoder.encode(JSON.stringify(draft))
+              encoder.encode(JSON.stringify({ format: DRAFT_FORMAT, ...draft }))
             );
             const { expiresAt } = draft;
             return {

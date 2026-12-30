@@ -64,6 +64,7 @@ const PRIVATE = {
   "a change made offline": "thunderstorm",
   "a change on another device": "butterscotch",
   "a change not saved yet": "hummingbird",
+  "a note not captured yet": "dandelion",
 };
 
 const WORKSPACE = "workspace_1";
@@ -75,6 +76,7 @@ const EMPTY_FEED = {
   hasOlder: false,
 };
 let server: ReturnType<typeof createWireServer>;
+let browser: ReturnType<typeof installBrowserStorage>;
 let otherChannels: ReturnType<typeof vi.fn>;
 let consoleOutput: ReturnType<typeof vi.spyOn>[];
 
@@ -209,7 +211,7 @@ beforeEach(async () => {
   URL.createObjectURL = () => "blob:preview";
   URL.revokeObjectURL = () => undefined;
   HTMLElement.prototype.scrollIntoView = () => undefined;
-  installBrowserStorage();
+  browser = installBrowserStorage();
   server = createWireServer();
   vi.stubGlobal("fetch", server.fetch);
 
@@ -280,7 +282,17 @@ it("tells the server nothing about a draft until the teacher approves it", async
   const [row] = server.rows.values();
   expect(row.photo?.byteLength).toBeGreaterThan(0);
 
-  // Review it.
+  // Start another note and leave it. The privacy page says it exists only on
+  // the page, so not even an encrypted copy may be kept on this device.
+  await waitFor(() => expect(browser.rows("unsynced")).toEqual([]));
+  const unfinished = `@Mary found a ${PRIVATE["a note not captured yet"]}`;
+  fireEvent.change(composer, { target: { value: unfinished } });
+  phone().saveBeforeHiding();
+  await act(() => phone().refresh());
+  await act(() => phone().flush(5_000));
+  expect(browser.rows("unsynced")).toEqual([]);
+
+  // Review the captured one.
   fireEvent.click(screen.getByRole("button", { name: "Review" }));
   await screen.findByRole("dialog", { name: "Drafts to review" });
   editNote(`Read the page with ${PRIVATE["the reviewed note"]}.`);
@@ -358,7 +370,10 @@ it("tells the server nothing about a draft until the teacher approves it", async
   expect(approved).toContain("a correction");
   expect(approved).toContain("the photo");
   expect(approved).not.toContain("the note as typed");
+  expect(approved).not.toContain("a note not captured yet");
 
+  expect(composer).toHaveProperty("value", unfinished);
   await act(() => clearLocalStudentWork());
+  expect(composer).toHaveProperty("value", "");
   expect(findIn(await everythingSent(), { code })).toEqual([]);
 }, 30_000);

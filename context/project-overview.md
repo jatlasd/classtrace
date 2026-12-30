@@ -76,7 +76,7 @@ The strongest early users are special education teachers, case managers, interve
 
 ## Evidence states
 
-1. Composer text — transient React state.
+1. Unfinished capture — held only in the open page's memory.
 2. Captured draft — readable only on the teacher's devices. The server holds an encrypted copy in a workspace-scoped `EvidenceDraft` row until seven days after capture.
 3. Structured draft — deterministic interpretation recomputed from the draft, with the teacher's corrections on top.
 4. Teacher-approved evidence — durable database record.

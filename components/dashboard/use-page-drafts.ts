@@ -1,7 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import type { DraftsSnapshot, DraftStore } from "@/lib/drafts/draft-store";
+import {
+  NOTHING_WRITTEN,
+  type DraftsSnapshot,
+  type DraftStore,
+  type UnfinishedCapture,
+} from "@/lib/drafts/draft-store";
 import {
   clearWhenAnotherTabSignsOut,
   getPageDraftStore,
@@ -18,22 +23,55 @@ const BEFORE_LOADING: DraftsSnapshot = {
   keepsUnsyncedWork: true,
 };
 
-export function usePageDrafts(workspaceId: string): DraftsSnapshot {
+function usePageStore<Value>(
+  workspaceId: string,
+  read: (store: DraftStore) => Value,
+  beforeLoading: Value
+): Value {
   const subscribe = useCallback(
     (listener: () => void) => getPageDraftStore(workspaceId).subscribe(listener),
     [workspaceId]
   );
   return useSyncExternalStore(
     subscribe,
-    () => getPageDraftStore(workspaceId).getSnapshot(),
-    () => BEFORE_LOADING
+    () => read(getPageDraftStore(workspaceId)),
+    () => beforeLoading
   );
+}
+
+export function usePageDrafts(workspaceId: string): DraftsSnapshot {
+  return usePageStore(
+    workspaceId,
+    (store) => store.getSnapshot(),
+    BEFORE_LOADING
+  );
+}
+
+/** What is being written for one student, or for whoever the note will name. */
+export function useUnfinishedCapture(
+  workspaceId: string,
+  studentId: string | null
+): [UnfinishedCapture, (changes: Partial<UnfinishedCapture>) => void] {
+  const capture = usePageStore(
+    workspaceId,
+    (store) => store.unfinishedCapture(studentId),
+    NOTHING_WRITTEN
+  );
+  return [
+    capture,
+    (changes) =>
+      getPageDraftStore(workspaceId).changeUnfinishedCapture(studentId, changes),
+  ];
 }
 
 function warnBeforeLosingWork(store: DraftStore, event: BeforeUnloadEvent): void {
   const { drafts, keepsUnsyncedWork } = store.getSnapshot();
-  const losesChanges = !keepsUnsyncedWork && store.atRisk.drafts > 0;
-  if (losesChanges || drafts.some((draft) => draft.photoAtRisk)) {
+  const { atRisk } = store;
+  if (
+    atRisk.captures > 0 ||
+    (!keepsUnsyncedWork && atRisk.drafts > 0) ||
+    drafts.some((draft) => draft.photoAtRisk)
+  ) {
     event.preventDefault();
   }
 }

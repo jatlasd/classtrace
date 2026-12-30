@@ -111,7 +111,8 @@ export function EvidenceFeed({
     useState(false);
   const previousDraftCountRef = useRef(0);
   const draftRemovalShouldRecoverFocusRef = useRef(false);
-  const approvingDraftIdRef = useRef<string | null>(null);
+  /** Approvals started here, whose results `handleSaveCompleted` reports. */
+  const approvingDraftIdsRef = useRef(new Set<string>());
   const requestedStudentIdsRef = useRef(new Set<string>());
   const [toast, setToast] = useState<FeedToast | null>(null);
   const [visitedDraftIds, setVisitedDraftIds] = useState<Set<string>>(
@@ -193,7 +194,8 @@ export function EvidenceFeed({
     }
 
     const { id, reason, here } = event;
-    if (approvingDraftIdRef.current === id) {
+    const isApprovedHere = approvingDraftIdsRef.current.has(id);
+    if (isApprovedHere) {
       markDraftRemovalIntent(true);
     } else if (!here || reason === "approved") {
       markDraftRemovalIntent(
@@ -209,7 +211,7 @@ export function EvidenceFeed({
         : current;
     });
 
-    if (reason !== "approved" || approvingDraftIdRef.current === id) return;
+    if (reason !== "approved" || isApprovedHere) return;
     // Approved elsewhere, or here with an answer that arrived late.
     savedEvidence.refreshAfterMutation();
     if (here) setToast({ kind: "notice", message: "Evidence saved." });
@@ -382,28 +384,23 @@ export function EvidenceFeed({
     draft: OpenDraft,
     reviewed: ReviewedEvidenceInput
   ): Promise<SaveValidatedEvidenceResult> {
-    approvingDraftIdRef.current = draft.id;
+    approvingDraftIdsRef.current.add(draft.id);
     try {
       return await getPageDraftStore(
         workspaceId
       ).approve<SaveValidatedEvidenceResult>(
         draft.id,
         draft.content,
-        (draftRevision) => {
-          const input: SaveValidatedEvidenceInput = {
-            ...reviewed,
-            sourceDraftId: draft.content.versionOf ?? draft.id,
-            versionId: draft.content.versionOf ? draft.id : undefined,
-            draftRevision,
-          };
+        ({ photo, ...version }) => {
+          const input: SaveValidatedEvidenceInput = { ...reviewed, ...version };
           const formData = new FormData();
           formData.set("evidence", JSON.stringify(input));
-          if (draft.photo) formData.set("photo", draft.photo.blob);
+          if (photo) formData.set("photo", photo.blob);
           return saveValidatedEvidence(formData);
         }
       );
     } finally {
-      approvingDraftIdRef.current = null;
+      approvingDraftIdsRef.current.delete(draft.id);
     }
   }
 
@@ -526,6 +523,7 @@ export function EvidenceFeed({
 
       <section aria-label="Capture desk" className="min-w-0 lg:sticky lg:top-[calc(4rem+1px+1.5rem)]">
         <QuickCaptureCard
+          workspaceId={workspaceId}
           rosterStudents={activeRosterStudents}
           focusRequestKey={composerFocusRequestKey}
           tagSuggestions={tagSuggestions}
@@ -537,6 +535,14 @@ export function EvidenceFeed({
           <p role="alert" className="mt-3 text-sm text-danger">
             Some local work may be missing. Keep this browser’s data and try
             opening your drafts again before signing out.
+          </p>
+        ) : null}
+
+        {connection === "connected" && lockedDrafts > 0 ? (
+          <p role="status" className="mt-4 rounded-lg bg-live-soft p-4 text-sm">
+            This page can’t open {lockedDrafts === 1 ? "one" : lockedDrafts} of
+            your drafts. Reload it to get the latest version of ClassTrace.
+            Nothing was deleted.
           </p>
         ) : null}
 

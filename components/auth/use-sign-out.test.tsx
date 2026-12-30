@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   /** The page's real store, for a test that needs one. */
   realStore: null as object | null,
   store: {
-    atRisk: { drafts: 0, photos: 0, lockedOut: 0 },
+    atRisk: { captures: 0, drafts: 0, photos: 0, lockedOut: 0 },
     getSnapshot: vi.fn(),
     isServerReachable: vi.fn(),
     flush: vi.fn(),
@@ -56,7 +56,7 @@ const pressSignOut = () =>
 const findQuestion = () =>
   screen.findByRole("alertdialog", { name: "Confirm sign out" });
 
-const NOTHING = { drafts: 0, photos: 0, lockedOut: 0 };
+const NOTHING = { captures: 0, drafts: 0, photos: 0, lockedOut: 0 };
 const READY = { connection: "connected", status: "ready" };
 
 beforeEach(() => {
@@ -107,7 +107,7 @@ describe("useSignOut", () => {
   });
 
   it("stays calm about saved drafts when the teacher has seen the code", async () => {
-    mocks.store.atRisk = { drafts: 0, photos: 0, lockedOut: 3 };
+    mocks.store.atRisk = { ...NOTHING, lockedOut: 3 };
     pressSignOut();
     const question = await findQuestion();
     expect(question.className).not.toContain("danger");
@@ -117,7 +117,7 @@ describe("useSignOut", () => {
   });
 
   it("warns before removing a code that nobody has seen", async () => {
-    mocks.store.atRisk = { drafts: 0, photos: 0, lockedOut: 1 };
+    mocks.store.atRisk = { ...NOTHING, lockedOut: 1 };
     mocks.store.getSnapshot.mockReturnValue({ ...READY, isCodeUnseen: true });
     pressSignOut();
     const question = await findQuestion();
@@ -154,7 +154,7 @@ describe("useSignOut", () => {
   });
 
   it("warns before deleting work that only this device has", async () => {
-    mocks.store.atRisk = { drafts: 2, photos: 1, lockedOut: 0 };
+    mocks.store.atRisk = { ...NOTHING, drafts: 2, photos: 1 };
     pressSignOut();
     const question = await findQuestion();
     expect(question.className).toContain("danger");
@@ -169,6 +169,20 @@ describe("useSignOut", () => {
   });
 
   it.each([
+    [{ captures: 1 }, "Only this device has 1 unfinished capture. Signing out deletes it."],
+    [
+      { captures: 1, drafts: 2, photos: 1 },
+      "Only this device has 1 unfinished capture, 2 drafts with unsaved changes, and 1 draft photo. Signing out deletes them.",
+    ],
+  ])("warns before deleting a note that was never captured: %o", async (work, warning) => {
+    mocks.store.atRisk = { ...NOTHING, ...work };
+    pressSignOut();
+    const question = await findQuestion();
+    expect(question.className).toContain("danger");
+    expect(question.textContent).toContain(warning);
+  });
+
+  it.each([
     ["the drafts have not loaded", { ...READY, status: "loading" }],
     ["some local work could not be read", { ...READY, recoveryIncomplete: true }],
   ])("warns when %s", async (_reason, snapshot) => {
@@ -180,7 +194,7 @@ describe("useSignOut", () => {
   });
 
   it("signs out anyway when the teacher chooses to", async () => {
-    mocks.store.atRisk = { drafts: 0, photos: 1, lockedOut: 0 };
+    mocks.store.atRisk = { ...NOTHING, photos: 1 };
     pressSignOut();
     fireEvent.click(await screen.findByRole("button", { name: "Sign out anyway" }));
     await waitFor(() => expect(mocks.signOut).toHaveBeenCalledOnce());
@@ -191,7 +205,7 @@ describe("useSignOut", () => {
     pressSignOut();
     const calm = await screen.findByRole("button", { name: "Sign out now" });
     // The page stays usable, so a draft can be edited during the question.
-    mocks.store.atRisk = { drafts: 1, photos: 0, lockedOut: 0 };
+    mocks.store.atRisk = { ...NOTHING, drafts: 1 };
     fireEvent.click(calm);
     const anyway = await screen.findByRole("button", { name: "Sign out anyway" });
     expect(screen.getByRole("alertdialog").textContent).toContain(
@@ -204,7 +218,7 @@ describe("useSignOut", () => {
   });
 
   it("does not ask again once the work it warned about is saved", async () => {
-    mocks.store.atRisk = { drafts: 1, photos: 0, lockedOut: 0 };
+    mocks.store.atRisk = { ...NOTHING, drafts: 1 };
     pressSignOut();
     const anyway = await screen.findByRole("button", { name: "Sign out anyway" });
     mocks.store.atRisk = NOTHING;

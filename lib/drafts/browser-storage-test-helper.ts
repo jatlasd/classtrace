@@ -90,14 +90,17 @@ export function installBrowserStorage() {
       const request = {
         result: connect(database),
         error: null,
-        onupgradeneeded: null as (() => void) | null,
+        onupgradeneeded: null as
+          | ((event: { oldVersion: number }) => void)
+          | null,
         onsuccess: null as (() => void) | null,
         onerror: null as (() => void) | null,
       };
       setTimeout(() => {
-        if (database.version < version) {
+        const oldVersion = database.version;
+        if (oldVersion < version) {
           database.version = version;
-          request.onupgradeneeded?.();
+          request.onupgradeneeded?.({ oldVersion });
         }
         request.onsuccess?.();
       });

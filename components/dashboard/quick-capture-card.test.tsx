@@ -25,7 +25,11 @@ const roster = [
   },
 ];
 
+let workspaceId: string;
+
 beforeEach(() => {
+  // Unfinished work belongs to the workspace, so each test starts with none.
+  workspaceId = crypto.randomUUID();
   mocks.normalizeEvidencePhoto.mockResolvedValue({
     success: true,
     photo: {
@@ -54,7 +58,12 @@ afterEach(() => {
 describe("QuickCaptureCard mentions editor", () => {
   it("keeps capture unavailable until the page is ready", () => {
     render(
-      <QuickCaptureCard disabled rosterStudents={roster} onCapture={vi.fn()} />
+      <QuickCaptureCard
+        workspaceId={workspaceId}
+        disabled
+        rosterStudents={roster}
+        onCapture={vi.fn()}
+      />
     );
 
     expect((screen.getByLabelText("What happened?") as HTMLTextAreaElement).disabled).toBe(
@@ -74,7 +83,13 @@ describe("QuickCaptureCard mentions editor", () => {
   });
 
   it("keeps the input and highlight layers on identical text metrics", () => {
-    render(<QuickCaptureCard rosterStudents={roster} onCapture={vi.fn()} />);
+    render(
+      <QuickCaptureCard
+        workspaceId={workspaceId}
+        rosterStudents={roster}
+        onCapture={vi.fn()}
+      />
+    );
     const input = screen.getByLabelText("What happened?") as HTMLTextAreaElement;
     const highlighter = input.previousElementSibling as HTMLDivElement;
 
@@ -105,6 +120,7 @@ describe("QuickCaptureCard mentions editor", () => {
     const onCapture = vi.fn();
     render(
       <QuickCaptureCard
+        workspaceId={workspaceId}
         rosterStudents={roster}
         student={roster[0]}
         onCapture={onCapture}
@@ -131,6 +147,7 @@ describe("QuickCaptureCard mentions editor", () => {
     (mention) => {
       render(
         <QuickCaptureCard
+          workspaceId={workspaceId}
           rosterStudents={roster}
           student={roster[0]}
           onCapture={vi.fn()}
@@ -150,7 +167,13 @@ describe("QuickCaptureCard mentions editor", () => {
 
   it("attaches a roster student to a sentence already in progress and resets for the next capture", async () => {
     const onCapture = vi.fn();
-    render(<QuickCaptureCard rosterStudents={roster} onCapture={onCapture} />);
+    render(
+      <QuickCaptureCard
+        workspaceId={workspaceId}
+        rosterStudents={roster}
+        onCapture={onCapture}
+      />
+    );
     const input = screen.getByLabelText("What happened?");
     fireEvent.change(input, { target: { value: "Read two pages #reading" } });
     fireEvent.change(screen.getByRole("combobox", { name: "Choose a student" }), {
@@ -171,7 +194,11 @@ describe("QuickCaptureCard mentions editor", () => {
 
   it("selects a mention without changing its text width", async () => {
     const { container } = render(
-      <QuickCaptureCard rosterStudents={roster} onCapture={vi.fn()} />
+      <QuickCaptureCard
+        workspaceId={workspaceId}
+        rosterStudents={roster}
+        onCapture={vi.fn()}
+      />
     );
     const input = screen.getByLabelText("What happened?") as HTMLTextAreaElement;
 
@@ -193,7 +220,12 @@ describe("QuickCaptureCard mentions editor", () => {
   it("captures the written tag with the shortcut while suggestions are open", async () => {
     const onCapture = vi.fn();
     render(
-      <QuickCaptureCard rosterStudents={roster} tagSuggestions={["reading"]} onCapture={onCapture} />
+      <QuickCaptureCard
+        workspaceId={workspaceId}
+        rosterStudents={roster}
+        tagSuggestions={["reading"]}
+        onCapture={onCapture}
+      />
     );
     const input = screen.getByLabelText("What happened?") as HTMLTextAreaElement;
     input.focus();
@@ -212,6 +244,7 @@ describe("QuickCaptureCard mentions editor", () => {
   it("suggests existing workspace tags with prefix matches first", async () => {
     render(
       <QuickCaptureCard
+        workspaceId={workspaceId}
         rosterStudents={roster}
         tagSuggestions={["independent", "reflection", "reading"]}
         onCapture={vi.fn()}
@@ -235,7 +268,13 @@ describe("QuickCaptureCard mentions editor", () => {
 
   it("captures one unresolved handle for later review", async () => {
     const onCapture = vi.fn();
-    render(<QuickCaptureCard rosterStudents={roster} onCapture={onCapture} />);
+    render(
+      <QuickCaptureCard
+        workspaceId={workspaceId}
+        rosterStudents={roster}
+        onCapture={onCapture}
+      />
+    );
 
     fireEvent.change(screen.getByLabelText("What happened?"), {
       target: { value: "@Stacy completed the task independently." },
@@ -255,7 +294,13 @@ describe("QuickCaptureCard mentions editor", () => {
 
   it("keeps a note that is too long in the composer instead of cutting it", () => {
     const onCapture = vi.fn();
-    render(<QuickCaptureCard rosterStudents={roster} onCapture={onCapture} />);
+    render(
+      <QuickCaptureCard
+        workspaceId={workspaceId}
+        rosterStudents={roster}
+        onCapture={onCapture}
+      />
+    );
     const input = screen.getByLabelText("What happened?");
     const longNote = `@Mary ${"a".repeat(INPUT_LIMITS.draftNote)}`;
     fireEvent.change(input, { target: { value: longNote } });
@@ -269,7 +314,13 @@ describe("QuickCaptureCard mentions editor", () => {
   });
 
   it("continues to block two distinct student handles", async () => {
-    render(<QuickCaptureCard rosterStudents={roster} onCapture={vi.fn()} />);
+    render(
+      <QuickCaptureCard
+        workspaceId={workspaceId}
+        rosterStudents={roster}
+        onCapture={vi.fn()}
+      />
+    );
 
     fireEvent.change(screen.getByLabelText("What happened?"), {
       target: { value: "@Mary helped @Stacy with reading." },
@@ -288,7 +339,13 @@ describe("QuickCaptureCard mentions editor", () => {
     const onCapture = vi.fn();
     const networkRequest = vi.fn();
     vi.stubGlobal("fetch", networkRequest);
-    render(<QuickCaptureCard rosterStudents={roster} onCapture={onCapture} />);
+    render(
+      <QuickCaptureCard
+        workspaceId={workspaceId}
+        rosterStudents={roster}
+        onCapture={onCapture}
+      />
+    );
 
     fireEvent.change(screen.getByLabelText(photoInputLabel, { selector: "input" }), {
       target: {

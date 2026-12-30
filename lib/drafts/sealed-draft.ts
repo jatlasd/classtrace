@@ -1,7 +1,11 @@
 import "client-only";
 
 import type { DraftKey } from "@/lib/drafts/draft-code";
-import { parseDraftContent, type DraftContent } from "@/lib/drafts/draft-content";
+import {
+  DRAFT_FORMAT,
+  parseDraftContent,
+  type DraftContent,
+} from "@/lib/drafts/draft-content";
 import {
   NONCE_BYTES,
   PADDING_BYTES,
@@ -98,7 +102,9 @@ export async function sealDraft(
   { workspaceId, draftId }: DraftReference,
   content: DraftContent
 ): Promise<SealedDraft> {
-  const text = encoder.encode(JSON.stringify(content));
+  const text = encoder.encode(
+    JSON.stringify({ format: DRAFT_FORMAT, ...content })
+  );
   const padded = new Uint8Array(
     Math.ceil(text.length / PADDING_BYTES) * PADDING_BYTES
   ).fill(SPACE);
@@ -107,7 +113,10 @@ export async function sealDraft(
   return `${SEALED_DRAFT_PREFIX}${toBase64Url(sealed)}` as SealedDraft;
 }
 
-/** Null when the key does not fit, or the draft was changed or is not one. */
+/**
+ * Null when the key does not fit, the draft was tampered with, or a newer
+ * release saved it in a form this one does not know.
+ */
 export async function openDraft(
   key: DraftKey,
   { workspaceId, draftId }: DraftReference,

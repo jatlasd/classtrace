@@ -3,20 +3,19 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({
-  capture: vi.fn(),
-  closed: false,
-  push: vi.fn(),
-}));
+const mocks = vi.hoisted(() => ({ push: vi.fn() }));
+const page = vi.hoisted(() => ({ store: null as DraftStore | null }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock("@/lib/drafts/page-draft-store", () => ({
-  getPageDraftStore: () => ({ capture: mocks.capture }),
-}));
-vi.mock("@/components/dashboard/use-page-drafts", () => ({
-  usePageDrafts: () => ({ closed: mocks.closed }),
+  getPageDraftStore: () => page.store,
 }));
 
+import { DraftStore } from "@/lib/drafts/draft-store";
+import {
+  createBrowserStorage,
+  createDraftServer,
+} from "@/lib/drafts/draft-sync-test-helper";
 import { useStudentCapture } from "./use-student-capture";
 
 const student = {
@@ -52,16 +51,21 @@ function write(text: string): void {
   fireEvent.change(note(), { target: { value: text } });
 }
 
+const drafts = () => page.store!.getSnapshot().drafts;
+
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.closed = false;
-  mocks.capture.mockReturnValue("draft_1");
+  page.store = new DraftStore(
+    createDraftServer().connect().openVault,
+    createBrowserStorage().openPage
+  );
   Element.prototype.scrollIntoView = vi.fn();
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.useRealTimers();
+  await page.store!.close();
 });
 
 describe("useStudentCapture", () => {
@@ -76,11 +80,15 @@ describe("useStudentCapture", () => {
     fireEvent.change(note(), { target: { value: "read two pages #reading" } });
     fireEvent.click(within(dialog()!).getByRole("button", { name: "Capture" }));
 
-    expect(mocks.capture).toHaveBeenCalledExactlyOnceWith({
-      rawNote: "read two pages #reading",
-      rosterStudentId: "student_mary",
-      photo: undefined,
-    });
+    expect(drafts()).toMatchObject([
+      {
+        photo: undefined,
+        content: {
+          rawNote: "read two pages #reading",
+          rosterStudentId: "student_mary",
+        },
+      },
+    ]);
     expect(dialog()).toBeNull();
     expect(document.activeElement).toBe(opener());
     expect(document.body.style.overflow).toBe("");
@@ -94,7 +102,9 @@ describe("useStudentCapture", () => {
     write("read two pages");
     fireEvent.click(within(dialog()!).getByRole("button", { name: "Capture" }));
     fireEvent.click(screen.getByRole("button", { name: "Review" }));
-    expect(mocks.push).toHaveBeenCalledExactlyOnceWith("/app/feed?draft=draft_1");
+    expect(mocks.push).toHaveBeenCalledExactlyOnceWith(
+      `/app/feed?draft=${drafts()[0].id}`
+    );
 
     act(() => vi.advanceTimersByTime(6_000));
     expect(screen.queryByText("Draft added for Mary.")).toBeNull();
@@ -111,9 +121,23 @@ describe("useStudentCapture", () => {
 
     expect(dialog()).toBeNull();
     expect(document.activeElement).toBe(opener());
-    expect(mocks.capture).not.toHaveBeenCalled();
+    expect(drafts()).toEqual([]);
     fireEvent.click(opener());
     expect(note()).toHaveProperty("value", "read two pa");
+  });
+
+  it("keeps what was typed while the teacher visits another page", () => {
+    const { unmount } = render(<StudentPage />);
+    write("read two pa");
+    unmount();
+
+    render(<StudentPage />);
+    fireEvent.click(opener());
+    expect(note()).toHaveProperty("value", "read two pa");
+    fireEvent.click(within(dialog()!).getByRole("button", { name: "Capture" }));
+    expect(drafts()).toHaveLength(1);
+    fireEvent.click(opener());
+    expect(note()).toHaveProperty("value", "");
   });
 
   it("keeps Tab inside the dialog", () => {
@@ -134,10 +158,11 @@ describe("useStudentCapture", () => {
     expect(dialog()).toBeNull();
   });
 
-  it("cannot capture after another tab signs out", () => {
-    mocks.closed = true;
+  it("cannot capture after another tab signs out, which clears what was typed", async () => {
     render(<StudentPage />);
-    fireEvent.click(opener());
+    write("read two pa");
+    await act(() => page.store!.close());
     expect(note()).toHaveProperty("disabled", true);
+    expect(note()).toHaveProperty("value", "");
   });
 });

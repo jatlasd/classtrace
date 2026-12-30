@@ -5,7 +5,7 @@ import {
   type SealedVersion,
 } from "@/lib/drafts/draft-sync";
 import type { DeviceDraftStore } from "@/lib/drafts/device-draft-store";
-import type { HeldDraftCode } from "@/lib/drafts/draft-vault";
+import type { HeldDraftCode } from "@/lib/drafts/draft-code";
 import { isSealedDraft, isSealedPhoto } from "@/lib/drafts/sealed-form";
 import { routes } from "@/lib/routes";
 

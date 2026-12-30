@@ -3,7 +3,9 @@ import {
   createDraftCode,
   deriveDraftKey,
   readDraftCode,
+  type DraftCodeProgress,
   type DraftKey,
+  type HeldDraftCode,
 } from "@/lib/drafts/draft-code";
 import type { DraftContent } from "@/lib/drafts/draft-content";
 import type {
@@ -17,7 +19,10 @@ import type {
   SavePhotoResult,
   SealedVersion,
 } from "@/lib/drafts/draft-sync";
-import type { DraftTransport } from "@/lib/drafts/draft-transport";
+import {
+  DraftTransportError,
+  type DraftTransport,
+} from "@/lib/drafts/draft-transport";
 import {
   openDraft,
   openPhoto,
@@ -35,22 +40,6 @@ export type OpenedVersion = DraftVersion<DraftContent>;
  * - `needed`: another device made the code and it has not been entered here.
  */
 export type DraftConnection = "unknown" | "unset" | "connected" | "needed";
-
-/** The code this browser holds, with the key made from it. */
-export type HeldDraftCode = {
-  code: string;
-  key: DraftKey;
-  /** Made here and never shown to the teacher, so no other device can have it. */
-  isNew?: boolean;
-  /** Only quiets the reminder. The teacher still has not seen the code. */
-  isReminderDismissed?: boolean;
-};
-
-/** What the teacher has done about a new code. */
-export type DraftCodeProgress = Pick<
-  HeldDraftCode,
-  "isNew" | "isReminderDismissed"
->;
 
 export type ConnectResult = "connected" | "incomplete" | "wrong";
 
@@ -316,7 +305,8 @@ export class SealingDraftVault implements DraftVault {
     draft: SealedVersion;
   }): Promise<DraftMoved<OpenedVersion>> {
     const opened = await this.open(draft);
-    if (!opened) throw new Error("A saved draft could not be opened.");
+    // Trying again cannot help this draft, and must not slow down the others.
+    if (!opened) throw new DraftTransportError("refused");
     return { status: "changed", draft: opened };
   }
 }

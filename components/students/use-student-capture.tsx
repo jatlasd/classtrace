@@ -29,8 +29,8 @@ const TAB_STOPS =
 
 /**
  * Captures one student's observation without leaving their page. The dialog
- * stays mounted while closed, so closing it never loses what was typed. Render
- * `captureDialog` once on the page.
+ * stays mounted while closed, so opening it can focus the note in the same tap,
+ * which a phone needs to show its keyboard. Render `captureDialog` once.
  */
 export function useStudentCapture({
   workspaceId,
@@ -140,6 +140,7 @@ export function useStudentCapture({
       >
         <div className="relative mx-auto max-w-[40rem]">
           <QuickCaptureCard
+            workspaceId={workspaceId}
             student={student}
             rosterStudents={[student]}
             tagSuggestions={tagSuggestions}

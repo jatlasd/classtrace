@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { deriveDraftKey, type DraftKey } from "@/lib/drafts/draft-code";
-import { createDraftContent } from "@/lib/drafts/draft-content";
+import {
+  createDraftContent,
+  DRAFT_FORMAT,
+  type DraftContent,
+} from "@/lib/drafts/draft-content";
+import firstFormat from "@/lib/drafts/draft-format-1.fixture.json";
 import {
   openDraft,
   openPhoto,
@@ -95,6 +100,49 @@ describe("a sealed draft", () => {
       expect(await attempt).toBeNull();
     }
   });
+});
+
+/**
+ * Sealed by the release that first synced drafts. A draft lives for seven days
+ * and a draft code for good, so these must open in every later release. Never
+ * regenerate the file to make this pass: teachers' drafts would stop opening.
+ */
+describe("what an earlier release sealed", () => {
+  const { workspaceId, draftId } = firstFormat;
+
+  it("still opens with the same code, exactly as it was", async () => {
+    const heldKey = await deriveDraftKey(firstFormat.code, workspaceId);
+    expect(heldKey.id).toBe(firstFormat.keyId);
+    expect(isSealedDraft(firstFormat.sealedDraft)).toBe(true);
+    expect(
+      await openDraft(
+        heldKey,
+        { workspaceId, draftId },
+        firstFormat.sealedDraft as SealedDraft
+      )
+    ).toEqual(firstFormat.content);
+
+    const sealedPhoto = Uint8Array.from(
+      Buffer.from(firstFormat.sealedPhoto, "base64")
+    );
+    expect(isSealedPhoto(sealedPhoto)).toBe(true);
+    const { bytes, ...details } = firstFormat.photo;
+    const opened = await openPhoto(
+      heldKey,
+      { workspaceId, draftId, photoId: firstFormat.content.photoId },
+      sealedPhoto as SealedPhoto
+    );
+    expect(opened).toMatchObject(details);
+    expect(Buffer.from(await opened!.blob.arrayBuffer()).toString("base64")).toBe(
+      bytes
+    );
+  });
+});
+
+it("does not open a newer release's draft as if it had read all of it", async () => {
+  const newer = { ...content, format: DRAFT_FORMAT + 1, setting: "small group" };
+  const sealed = await sealDraft(key, draft, newer as DraftContent);
+  expect(await openDraft(key, draft, sealed)).toBeNull();
 });
 
 describe("a sealed photo", () => {

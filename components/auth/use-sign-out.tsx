@@ -24,7 +24,8 @@ type Loss = {
 
 /** Always finds something to say: other tabs can own work this page cannot see. */
 function describeLoss(store: DraftStore | null): Loss {
-  const { drafts, photos, lockedOut } = store?.atRisk ?? {
+  const { captures, drafts, photos, lockedOut } = store?.atRisk ?? {
+    captures: 0,
     drafts: 0,
     photos: 0,
     lockedOut: 0,
@@ -38,14 +39,17 @@ function describeLoss(store: DraftStore | null): Loss {
     lockedOut === 1 ? "your saved draft" : `your ${lockedOut} saved drafts`;
 
   const warnings: string[] = [];
-  if (drafts + photos > 0) {
+  const onlyHereCount = captures + drafts + photos;
+  if (onlyHereCount > 0) {
     const onlyHere = [
+      captures > 0 && countOf(captures, "unfinished capture"),
       drafts > 0 && `${countOf(drafts, "draft")} with unsaved changes`,
       photos > 0 && countOf(photos, "draft photo"),
-    ].filter(Boolean);
+    ].filter((part) => part !== false);
+    const list = new Intl.ListFormat("en").format(onlyHere);
     warnings.push(
-      `Only this device has ${onlyHere.join(" and ")}. Signing out deletes ${
-        drafts + photos === 1 ? "it" : "them"
+      `Only this device has ${list}. Signing out deletes ${
+        onlyHereCount === 1 ? "it" : "them"
       }.`
     );
   }
@@ -72,7 +76,7 @@ function describeLoss(store: DraftStore | null): Loss {
     "Signing out clears unsaved work from every ClassTrace tab in this browser."
   );
   return {
-    isSerious: drafts + photos > 0 || isUnchecked || isOnlyCode,
+    isSerious: onlyHereCount > 0 || isUnchecked || isOnlyCode,
     message: warnings.join(" "),
   };
 }

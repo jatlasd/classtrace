@@ -65,6 +65,23 @@ export type OpenDraft = {
   remoteChanges: number;
 };
 
+/**
+ * What the teacher has started to write and not captured. It stays in this
+ * page's memory: until Capture there is no draft to keep or send.
+ */
+export type UnfinishedCapture = {
+  text: string;
+  /** The same text as the composer edits it, with its @ and # choices marked. */
+  markup: string;
+  photo: PhotoDraft | null;
+};
+
+export const NOTHING_WRITTEN: UnfinishedCapture = {
+  text: "",
+  markup: "",
+  photo: null,
+};
+
 export type DraftsSnapshot = {
   /** `unavailable` means the saved list could not be loaded yet. */
   status: "loading" | "ready" | "unavailable";
@@ -93,6 +110,16 @@ export type DraftEvent =
   | { type: "restored"; id: string }
   | { type: "approval_failed"; id: string }
   | { type: "other_account" };
+
+/** Which draft the teacher is approving, as the server needs to be told. */
+export type ApprovedVersion = {
+  /** Shared by every version of one capture, so only one becomes evidence. */
+  sourceDraftId: string;
+  /** Names this version when it is not the original. */
+  versionId?: string;
+  draftRevision: number;
+  photo?: PhotoDraft;
+};
 
 type ApprovalFailure = { success: false; error: string };
 type ApprovalResult =
@@ -164,6 +191,8 @@ const NO_PHOTO: EntryPhoto = { id: "", state: "none" };
 
 const CHANGED_ELSEWHERE =
   "This draft was just changed on another device. Review it again before approving.";
+const PHOTO_MISSING =
+  "This draft’s photo is not here yet. Choose it again or continue without it.";
 const UNCONFIRMED =
   "We couldn’t confirm this was saved. Check your connection, then approve it again. It won’t be saved twice.";
 
@@ -181,6 +210,8 @@ export class DraftStore {
   #device: DeviceDraftStore;
   #vault: DraftVault;
   readonly #entries = new Map<string, Entry>();
+  /** By student, or null where the teacher names one while writing. */
+  readonly #unfinished = new Map<string | null, UnfinishedCapture>();
   /** Finished here, so an older listing cannot bring them back. */
   readonly #finished = new Set<string>();
   /** Photos the server has, so this browser's copy is not the only one. */
@@ -257,10 +288,18 @@ export class DraftStore {
   }
 
   /** Work that signing out now would lose. */
-  get atRisk(): { drafts: number; photos: number; lockedOut: number } {
+  get atRisk(): {
+    captures: number;
+    drafts: number;
+    photos: number;
+    lockedOut: number;
+  } {
     const entries = [...this.#entries.values()];
     const mayBeOnlyCode = this.#connection === "connected";
     return {
+      captures: [...this.#unfinished.values()].filter(
+        ({ text, photo }) => text.trim() || photo
+      ).length,
       lockedOut: mayBeOnlyCode
         ? entries.filter((entry) => !entry.discarding && !isUnsynced(entry)).length
         : 0,
@@ -272,6 +311,23 @@ export class DraftStore {
   }
 
   // The teacher's work
+
+  /** Kept here so that moving around ClassTrace does not lose it. */
+  unfinishedCapture(studentId: string | null): UnfinishedCapture {
+    return this.#unfinished.get(studentId) ?? NOTHING_WRITTEN;
+  }
+
+  changeUnfinishedCapture(
+    studentId: string | null,
+    changes: Partial<UnfinishedCapture>
+  ): void {
+    if (this.#isClosed) return;
+    const next = { ...this.unfinishedCapture(studentId), ...changes };
+    if (next.text || next.photo) this.#unfinished.set(studentId, next);
+    else this.#unfinished.delete(studentId);
+    // No draft changed, so the snapshot stands and only a composer redraws.
+    for (const listener of this.#listeners) listener();
+  }
 
   capture(capture: {
     rawNote: string;
@@ -342,7 +398,7 @@ export class DraftStore {
     }
     const copy = this.#copy(
       entry,
-      { ...content, versionOf: content.versionOf ?? id },
+      { ...content, versionOf: captureIdOf(entry) },
       { photo: photo?.draft }
     );
     this.#setEdit(entry, null);
@@ -396,7 +452,7 @@ export class DraftStore {
   async approve<Result extends ApprovalResult>(
     id: string,
     reviewed: DraftContent,
-    submit: (revision: number) => Promise<Result>
+    submit: (approved: ApprovedVersion) => Promise<Result>
   ): Promise<Result | ApprovalFailure> {
     const entry = this.#entries.get(id);
     if (!entry || entry.approving) {
@@ -404,6 +460,10 @@ export class DraftStore {
     }
     if (entry.edit) {
       return { success: false, error: "Save or cancel your changes first." };
+    }
+    // Approval erases the sealed photo, which may be the only one left.
+    if (entry.content.photoId && !entry.photo.draft) {
+      return { success: false, error: PHOTO_MISSING };
     }
 
     entry.approving = true;
@@ -431,7 +491,7 @@ export class DraftStore {
   async #submit<Result extends ApprovalResult>(
     entry: Entry,
     reviewed: DraftContent,
-    submit: (revision: number) => Promise<Result>
+    submit: (approved: ApprovedVersion) => Promise<Result>
   ): Promise<Result | ApprovalFailure> {
     await entry.request;
     for (let attempt = 0; attempt < APPROVAL_ATTEMPTS; attempt += 1) {
@@ -443,7 +503,12 @@ export class DraftStore {
         break;
       }
 
-      const result = await submit(entry.base.revision);
+      const result = await submit({
+        sourceDraftId: captureIdOf(entry),
+        versionId: entry.content.versionOf ? entry.id : undefined,
+        draftRevision: entry.base.revision,
+        photo: entry.photo.draft,
+      });
       if (result.success) {
         this.#finish(entry, "approved", true);
         return result;
@@ -467,6 +532,17 @@ export class DraftStore {
    * been deleted. The server cannot tell which ones they are.
    */
   discardMatching(matches: (content: DraftContent) => boolean): void {
+    for (const [rosterStudentId, { text }] of [...this.#unfinished]) {
+      const content = createDraftContent({
+        rawNote: text,
+        capturedAt: Date.now(),
+        rosterStudentId,
+        photoId: null,
+      });
+      if (matches(content)) {
+        this.changeUnfinishedCapture(rosterStudentId, NOTHING_WRITTEN);
+      }
+    }
     for (const entry of [...this.#entries.values()]) {
       if (entry.discarding) continue;
       if (matches(entry.content)) this.discard(entry.id);
@@ -586,6 +662,7 @@ export class DraftStore {
     clearTimeout(this.#syncTimer);
     clearTimeout(this.#expiryTimer);
     this.#entries.clear();
+    this.#unfinished.clear();
     this.#unkept.clear();
     this.#syncedPhotos.clear();
     this.#finished.clear();
@@ -728,7 +805,7 @@ export class DraftStore {
     ) {
       this.#emit({ type: "updated", id: entry.id });
     } else {
-      copy = this.#copy(entry, { ...mine, versionOf: mine.versionOf ?? entry.id });
+      copy = this.#copy(entry, { ...mine, versionOf: captureIdOf(entry) });
       if (entry.edit) this.#moveEdit(entry.edit, mine, copy);
       entry.edit = null;
       this.#emit({ type: "split", id: entry.id, copyId: copy.id });
@@ -1129,10 +1206,11 @@ export class DraftStore {
     this.#store(entry);
   }
 
-  #splitResumed(open: Entry, { id, content, photoSource }: UnsyncedDraft): Entry {
+  #splitResumed(open: Entry, work: UnsyncedDraft): Entry {
+    const { id, content, photoSource } = work;
     const copy = this.#copy(
       open,
-      { ...content, versionOf: content.versionOf ?? id },
+      { ...content, versionOf: captureIdOf(work) },
       { source: photoSource ?? id }
     );
     this.#emit({ type: "split", id, copyId: copy.id });
@@ -1468,6 +1546,11 @@ export class DraftStore {
     this.#scheduleExpiry();
     for (const listener of this.#listeners) listener();
   }
+}
+
+/** Every version of one capture shares the ID of the first. */
+function captureIdOf({ id, content }: Pick<Entry, "id" | "content">): string {
+  return content.versionOf ?? id;
 }
 
 /** Whether this page has anything the server has not confirmed. */

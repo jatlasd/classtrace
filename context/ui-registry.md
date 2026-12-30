@@ -155,6 +155,8 @@ File: `components/dashboard/quick-capture-card.tsx`
 - Capture and Ctrl/Command+Enter create one draft and refocus the
   composer. A single unmatched mention or an unassigned photo can proceed to
   review. Multiple students always block capture.
+- What is written stays through navigation, separately for the Feed and each
+  student, until it is captured, removed or the page is reloaded.
 - With a fixed `student`, the heading names them, the picker and `@` suggestions
   go, and any other `@` name blocks capture.
 
@@ -163,7 +165,8 @@ File: `components/dashboard/quick-capture-card.tsx`
 File: `components/students/use-student-capture.tsx`
 
 - Student timeline and report pages open the capture card in a dialog and render
-  it once per page. It stays mounted while closed, so typed text survives.
+  it once per page. It stays mounted while closed, so it can focus the note in
+  the same tap.
 - It opens at the top of the screen, focuses the note, traps focus, closes from
   Escape, the backdrop or its close button, and returns focus to its opener.
 - Capturing closes it and shows the shared toast with Review, which opens that
@@ -262,11 +265,13 @@ Files: `components/drafts/connect-browser.tsx`,
   and accepts the code in any case or spacing. Dashes appear as the teacher types
   or pastes. The field is plain text, not a password field, so a password manager
   does not store it.
+- A connected page that cannot open some drafts says how many in a sea glass
+  notice below the composer, asks for a reload, and says nothing was deleted.
 - With no drafts waiting, the form offers Make a new code directly and says that
   other connected browsers will ask for the new one. With drafts waiting,
   “No device has the code” toggles a disclosure with an outlined Cancel and close button. Its confirmation states
   that waiting drafts will be deleted and saved evidence is not affected.
-- After creating a code, Capture reminds the teacher to keep a private copy or connect another browser until they dismiss it or view the code in Settings. Dismissing it does not count as viewing the code. Sign-out always confirms, and removes nothing while ClassTrace can't be reached. Its panel is destructive (“Sign out anyway”) only when unsaved work would be lost, saved drafts need a code made here and never viewed, or drafts could not be checked. Otherwise it is neutral (“Sign out now”). “Stay signed in” always has the focus.
+- After creating a code, Capture reminds the teacher to keep a private copy or connect another browser until they dismiss it or view the code in Settings. Dismissing it does not count as viewing the code. Sign-out always confirms, and removes nothing while ClassTrace can't be reached. Its panel is destructive (“Sign out anyway”) only when unsaved work or an unfinished capture would be lost, saved drafts need a code made here and never viewed, or drafts could not be checked. Otherwise it is neutral (“Sign out now”). “Stay signed in” always has the focus.
 - Settings shows the code only on request, in a Well, with Hide draft code
   beside it. There is no copy button.
 

@@ -4,7 +4,9 @@ import { type ChangeEvent, useEffect, useId, useMemo, useRef, useState } from "r
 import { MentionsInput, Mention } from "react-mentions";
 import type { MentionsInputStyle } from "react-mentions";
 import { Button } from "@/components/ui/button";
+import { useUnfinishedCapture } from "@/components/dashboard/use-page-drafts";
 import { LocalPhotoPreview } from "@/components/evidence/local-photo-preview";
+import { NOTHING_WRITTEN } from "@/lib/drafts/draft-store";
 import { buildCapturePlaceholder } from "@/lib/students/build-capture-placeholder";
 import { parseRawNote } from "@/lib/note-processing/parse-raw-note";
 import {
@@ -115,6 +117,7 @@ export type Capture = {
 };
 
 type QuickCaptureCardProps = {
+  workspaceId: string;
   rosterStudents: CaptureRosterStudent[];
   /** The only student this capture can be about, so nobody has to be named. */
   student?: CaptureRosterStudent;
@@ -163,6 +166,7 @@ function resolutionMessage(
 }
 
 export function QuickCaptureCard({
+  workspaceId,
   rosterStudents,
   student,
   focusRequestKey = 0,
@@ -174,12 +178,12 @@ export function QuickCaptureCard({
   const choosePhotoRef = useRef<HTMLInputElement | null>(null);
   const takePhotoRef = useRef<HTMLInputElement | null>(null);
   const guidanceId = useId();
-  const [markupValue, setMarkupValue] = useState("");
-  const [plainText, setPlainText] = useState("");
-  const [photo, setPhoto] = useState<PhotoDraft | null>(null);
+  const [{ text: plainText, markup: markupValue, photo }, changeCapture] =
+    useUnfinishedCapture(workspaceId, student?.id ?? null);
   const [photoError, setPhotoError] = useState("");
   const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
   const photoErrorId = useId();
+  const isMountedRef = useRef(false);
 
   const studentSuggestions = useMemo(
     () =>
@@ -254,6 +258,13 @@ export function QuickCaptureCard({
       (photo !== null && studentResolution.status === "no_student_mentioned"));
 
   useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (focusRequestKey > 0) {
       inputRef.current?.focus();
       inputRef.current?.scrollIntoView({ block: "nearest" });
@@ -265,8 +276,10 @@ export function QuickCaptureCard({
     if (!student || parsedNote.mentions.length) return;
 
     const handle = student.mentionHandle;
-    setMarkupValue(`@[${handle}](${handle}) ${markupValue}`);
-    setPlainText(`@${handle} ${plainText}`);
+    changeCapture({
+      markup: `@[${handle}](${handle}) ${markupValue}`,
+      text: `@${handle} ${plainText}`,
+    });
     inputRef.current?.focus();
   }
 
@@ -275,8 +288,7 @@ export function QuickCaptureCard({
     newMarkupValue: string,
     newPlainTextValue: string
   ) {
-    setMarkupValue(newMarkupValue);
-    setPlainText(newPlainTextValue);
+    changeCapture({ markup: newMarkupValue, text: newPlainTextValue });
   }
 
   async function handlePhotoFile(file: File | undefined): Promise<void> {
@@ -284,12 +296,14 @@ export function QuickCaptureCard({
     setPhotoError("");
     setIsProcessingPhoto(true);
     const result = await normalizeEvidencePhoto(file);
+    // Whatever is being written by now may not be what this was chosen for.
+    if (!isMountedRef.current) return;
     setIsProcessingPhoto(false);
     if (!result.success) {
       setPhotoError(result.error);
       return;
     }
-    setPhoto(result.photo);
+    changeCapture({ photo: result.photo });
   }
 
   function handleCapture() {
@@ -299,9 +313,7 @@ export function QuickCaptureCard({
       students: studentResolution,
       photo: photo ?? undefined,
     });
-    setMarkupValue("");
-    setPlainText("");
-    setPhoto(null);
+    changeCapture(NOTHING_WRITTEN);
     setPhotoError("");
     inputRef.current?.focus();
   }
@@ -492,7 +504,7 @@ export function QuickCaptureCard({
               size="sm"
               variant="ghost"
               disabled={disabled || isProcessingPhoto}
-              onClick={() => setPhoto(null)}
+              onClick={() => changeCapture({ photo: null })}
             >
               <X aria-hidden="true" className="size-4" />
               Remove photo

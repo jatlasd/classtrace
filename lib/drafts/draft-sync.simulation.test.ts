@@ -199,12 +199,16 @@ async function simulate(seed: number) {
         if (!draft) return "";
         const { id, content } = draft;
         const capture = content.versionOf ?? id;
-        void store.approve(id, content, async (revision) => {
+        void store.approve(id, content, async (approved) => {
           if (evidence.has(capture)) {
             return { success: false, otherVersionSaved: true, error: "Saved." };
           }
-          attempts.push({ id, revision, labels: labelsOf(draft) });
-          const result = await link.approve(id)(revision);
+          attempts.push({
+            id,
+            revision: approved.draftRevision,
+            labels: labelsOf(draft),
+          });
+          const result = await link.approve(id)(approved);
           if (result.success) evidence.add(capture);
           return result;
         });
