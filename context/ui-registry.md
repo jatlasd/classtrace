@@ -158,7 +158,8 @@ File: `components/dashboard/quick-capture-card.tsx`
   review.
 - With several students, the line beside Capture names everyone who gets the
   note. Names that are not side by side, or more than ten, block capture. A photo
-  waits for "Use for all" or removal.
+  waits for "Use for all" or removal, and asks again when a student it was not
+  confirmed for is named.
 - What is written stays through navigation, separately for the Feed and each
   student, until it is captured, removed or the page is reloaded.
 - With a fixed `student`, the heading names them, the picker and `@` suggestions

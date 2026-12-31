@@ -180,6 +180,76 @@ describe("a photo with several students", () => {
     expect(captureButton().disabled).toBe(true);
   });
 
+  it.each([
+    ["added", "@Mary @Jeff @Nina built towers", 3],
+    ["swapped in", "@Mary @Nina built towers", 2],
+    ["swapped in with a name off the roster", "@Mary @Tessa built towers", 2],
+    ["all different", "@Nina @Caleb @Owen built towers", 3],
+  ])("asks again when a student is %s after the answer", async (_, changed, count) => {
+    const input = openComposer();
+    write(input, "@Mary @Jeff built towers");
+    await choosePhoto();
+    fireEvent.click(forAll(2));
+    expect(captureButton().disabled).toBe(false);
+
+    write(input, changed);
+    expect(forAll(count).getAttribute("aria-pressed")).toBe("false");
+    expect(
+      screen.getByText(`Use the photo for all ${count} students, or remove it.`)
+    ).toBeTruthy();
+    expect(captureButton().disabled).toBe(true);
+    fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+    expect(onCapture).not.toHaveBeenCalled();
+
+    fireEvent.click(forAll(count));
+    fireEvent.click(captureButton());
+    expect(photosOf()).toEqual(Array(count).fill(3));
+  });
+
+  it("asks again when a student is added from the list after the answer", async () => {
+    write(openComposer(), "@Mary @Jeff built towers");
+    await choosePhoto();
+    fireEvent.click(forAll(2));
+    fireEvent.change(screen.getByRole("combobox", { name: "Add another student" }), {
+      target: { value: "student_nina" },
+    });
+    expect(forAll(3).getAttribute("aria-pressed")).toBe("false");
+    expect(captureButton().disabled).toBe(true);
+  });
+
+  it.each([
+    ["@Nina built a tower", "Nina"],
+    ["@Tessa built a tower", "@Tessa"],
+  ])("asks again when the group becomes one other student: %j", async (changed, name) => {
+    const input = openComposer();
+    write(input, "@Mary @Jeff built towers");
+    await choosePhoto();
+    fireEvent.click(forAll(2));
+
+    write(input, changed);
+    expect(screen.getByText(`Use the photo for ${name}, or remove it.`)).toBeTruthy();
+    expect(captureButton().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: `Use for ${name}` }));
+    fireEvent.click(captureButton());
+    expect(photosOf()).toEqual([3]);
+  });
+
+  it("does not ask again while everyone named was in the answer", async () => {
+    const input = openComposer();
+    write(input, "@Mary @Jeff @Nina built towers");
+    await choosePhoto();
+    fireEvent.click(forAll(3));
+
+    for (const note of [
+      "@Mary @Jeff @Nina built tall towers",
+      "@nina and @mary built tall towers",
+      "@Mary built tall towers",
+    ]) {
+      write(input, note);
+      expect(captureButton().disabled).toBe(false);
+    }
+  });
+
   it("captures the note alone once the photo is removed", async () => {
     write(openComposer(), "@Mary @Jeff built towers");
     await choosePhoto();

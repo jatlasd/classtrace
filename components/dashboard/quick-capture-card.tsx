@@ -138,10 +138,12 @@ type Guidance = { tone: "ready" | "error"; text: string };
 
 const listNames = new Intl.ListFormat("en-US", { type: "conjunction" });
 
+const nameOf = (ref: StudentMentionRef) =>
+  ref.status === "resolved" ? ref.student.displayName : `@${ref.mention}`;
+
 function groupMessage(
   students: StudentMentionRef[],
-  areNamesTogether: boolean,
-  needsPhotoAnswer: boolean
+  areNamesTogether: boolean
 ): Guidance {
   if (students.length > INPUT_LIMITS.studentsPerCapture) {
     return {
@@ -155,19 +157,11 @@ function groupMessage(
       text: "To give them the same note, put the names side by side. Otherwise, capture them separately.",
     };
   }
-  if (needsPhotoAnswer) {
-    return {
-      tone: "ready",
-      text: `Use the photo for all ${students.length} students, or remove it.`,
-    };
-  }
 
-  const names = students.map((ref) =>
-    ref.status === "resolved" ? ref.student.displayName : `@${ref.mention}`
-  );
-  const unknown = students.flatMap((ref) =>
-    ref.status === "unresolved" ? `@${ref.mention}` : []
-  );
+  const names = students.map(nameOf);
+  const unknown = students
+    .filter(({ status }) => status === "unresolved")
+    .map(nameOf);
   return {
     tone: "ready",
     text: `Same note for ${listNames.format(names)}.${
@@ -233,8 +227,11 @@ export function QuickCaptureCard({
     useUnfinishedCapture(workspaceId, student?.id ?? null);
   const [photoError, setPhotoError] = useState("");
   const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
-  /** A photo can show one student's work, so the teacher says it is for all. */
-  const [isPhotoForAll, setIsPhotoForAll] = useState(false);
+  /**
+   * The handles of the students the teacher has said this photo is for. It can
+   * show one student's work, so anyone named since has to be asked about.
+   */
+  const [photoConfirmedFor, setPhotoConfirmedFor] = useState<string[]>([]);
   const photoErrorId = useId();
   const isMountedRef = useRef(false);
 
@@ -299,24 +296,38 @@ export function QuickCaptureCard({
     () => (isGroup ? shareNote(trimmedPlainText, rosterStudents) : []),
     [isGroup, rosterStudents, trimmedPlainText]
   );
-  const needsPhotoAnswer = isGroup && photo !== null && !isPhotoForAll;
-  const guidance = isGroup
-    ? groupMessage(
-        resolveStudentMentions(mentions, rosterStudents),
-        groupNotes.length > 0,
-        needsPhotoAnswer
-      )
-    : resolutionMessage(
-        studentResolution,
-        trimmedPlainText.length > 0 &&
-          !(photo && studentResolution.status === "no_student_mentioned"),
-        student
-      );
+  const handles = mentions.map((mention) => mention.toLowerCase());
+  const namedStudents = resolveStudentMentions(mentions, rosterStudents);
+  const isPhotoConfirmed = handles.every((handle) =>
+    photoConfirmedFor.includes(handle)
+  );
+  const needsPhotoAnswer =
+    !student &&
+    photo !== null &&
+    !isPhotoConfirmed &&
+    (isGroup || photoConfirmedFor.length > 0);
+  const photoRecipients = isGroup
+    ? `all ${mentions.length} students`
+    : namedStudents.map(nameOf).join();
+  const isGroupReady =
+    groupNotes.length > 0 &&
+    groupNotes.length <= INPUT_LIMITS.studentsPerCapture;
+  const guidance: Guidance | null =
+    needsPhotoAnswer && (!isGroup || isGroupReady)
+      ? {
+          tone: "ready",
+          text: `Use the photo for ${photoRecipients}, or remove it.`,
+        }
+      : isGroup
+        ? groupMessage(namedStudents, groupNotes.length > 0)
+        : resolutionMessage(
+            studentResolution,
+            trimmedPlainText.length > 0 &&
+              !(photo && studentResolution.status === "no_student_mentioned"),
+            student
+          );
   const unnamedStudents = rosterStudents.filter(
-    ({ mentionHandle }) =>
-      !mentions.some(
-        (mention) => mention.toLowerCase() === mentionHandle.toLowerCase()
-      )
+    ({ mentionHandle }) => !handles.includes(mentionHandle.toLowerCase())
   );
   const hasCaptureContent = trimmedPlainText.length > 0 || photo !== null;
   const isTooLong = trimmedPlainText.length > INPUT_LIMITS.draftNote;
@@ -325,10 +336,9 @@ export function QuickCaptureCard({
     hasCaptureContent &&
     !isTooLong &&
     !isProcessingPhoto &&
+    !needsPhotoAnswer &&
     (isGroup
-      ? groupNotes.length > 0 &&
-        groupNotes.length <= INPUT_LIMITS.studentsPerCapture &&
-        !needsPhotoAnswer
+      ? isGroupReady
       : studentResolution.status === "resolved_one_student" ||
         studentResolution.status === "unresolved_student" ||
         (photo !== null && studentResolution.status === "no_student_mentioned"));
@@ -376,7 +386,7 @@ export function QuickCaptureCard({
       return;
     }
     changeCapture({ photo: result.photo });
-    setIsPhotoForAll(false);
+    setPhotoConfirmedFor([]);
   }
 
   function handleCapture() {
@@ -386,7 +396,7 @@ export function QuickCaptureCard({
       : [{ rawNote: trimmedPlainText, students: studentResolution }];
     onCapture(notes.map((note) => ({ ...note, photo: photo ?? undefined })));
     changeCapture(NOTHING_WRITTEN);
-    setIsPhotoForAll(false);
+    setPhotoConfirmedFor([]);
     setPhotoError("");
     inputRef.current?.focus();
   }
@@ -580,20 +590,20 @@ export function QuickCaptureCard({
             </p>
           </div>
           <div className="col-span-2 flex flex-wrap gap-1.5">
-            {isGroup ? (
+            {isGroup || needsPhotoAnswer ? (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                aria-pressed={isPhotoForAll}
+                aria-pressed={isPhotoConfirmed}
                 className="aria-pressed:bg-fg aria-pressed:text-[color:var(--base)]"
                 disabled={disabled || isProcessingPhoto}
-                onClick={() => setIsPhotoForAll((isForAll) => !isForAll)}
+                onClick={() => setPhotoConfirmedFor(isPhotoConfirmed ? [] : handles)}
               >
-                {isPhotoForAll ? (
+                {isPhotoConfirmed ? (
                   <Check aria-hidden="true" className="size-4" />
                 ) : null}
-                Use for all {mentions.length} students
+                Use for {photoRecipients}
               </Button>
             ) : null}
             <Button
