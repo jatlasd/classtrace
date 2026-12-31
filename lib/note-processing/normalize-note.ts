@@ -56,7 +56,7 @@ export function normalizeNoteText(text: string): string {
     .replace(/\b([a-z]+)'s\b/g, "$1")
     .replace(/'/g, "")
     .replace(/(?<!\d)-|-(?!\d)/g, " ")
-    .replace(/[^\S\n]+/g, " ")
+    .replace(/\s+/g, " ")
     .trim();
 }
 
