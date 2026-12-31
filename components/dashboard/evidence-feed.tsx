@@ -26,7 +26,7 @@ import type {
 import { EvidenceFeedHeader } from "@/components/dashboard/evidence-feed-header";
 import {
   QuickCaptureCard,
-  type Capture,
+  type CapturedNote,
 } from "@/components/dashboard/quick-capture-card";
 import { SavedEvidenceSection } from "@/components/dashboard/saved-evidence-section";
 import { usePageDrafts } from "@/components/dashboard/use-page-drafts";
@@ -335,24 +335,28 @@ export function EvidenceFeed({
     if (id) setVisitedDraftIds((current) => new Set(current).add(id));
   }
 
-  function handleCapture({ rawNote, students, photo }: Capture): void {
-    const student =
-      students.status === "resolved_one_student" ? students.student : null;
-    const draftId = getPageDraftStore(workspaceId).capture({
-      rawNote,
-      rosterStudentId: student?.id ?? null,
-      photo,
-    });
+  function handleCapture(notes: CapturedNote[]): void {
+    const [draftId] = getPageDraftStore(workspaceId).captureAll(
+      notes.map(({ rawNote, student, photo }) => ({
+        rawNote,
+        rosterStudentId: student?.id ?? null,
+        photo,
+      }))
+    );
+    const [{ student, unknownName }] = notes;
     setIsDraftQueueOpen(false);
     openDraft(null);
     setToast({
       kind: "draft",
       draftId,
-      message: student
-        ? `Draft added for ${student.displayName}.`
-        : students.status === "unresolved_student"
-          ? `Draft added for @${students.unresolvedMentions[0]}.`
-          : "Photo draft added.",
+      message:
+        notes.length > 1
+          ? `${notes.length} drafts added.`
+          : student
+            ? `Draft added for ${student.displayName}.`
+            : unknownName
+              ? `Draft added for @${unknownName}.`
+              : "Photo draft added.",
     });
   }
 

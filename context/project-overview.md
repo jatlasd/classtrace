@@ -40,7 +40,13 @@ The strongest early users are special education teachers, case managers, interve
 - Classes organize roster setup and student management.
 - Every active student belongs to one active class.
 - Capture remains global rather than class-scoped.
-- A capture may name one active roster student or one unmatched mention handle.
+- A capture may name up to ten students. Each becomes a separate draft that
+  holds only that student's lines and any written for everyone. A line that
+  starts with names is for those students. Lines above the first name, and tags
+  below the last student's line, are for everyone. The composer shows what each student
+  will get before Capture, and asks when a name or a line could mean more than
+  one thing. With several students, a photo goes only to those the teacher picks.
+- A draft may name one active roster student or one unmatched mention handle.
 - During review, an unmatched mention must be matched to an active roster
   student or resolved by creating a student in an active class.
 - Permanent evidence must resolve to exactly one active roster student.

@@ -44,7 +44,7 @@ export type FilingSource = { note: string; tags: string };
  * corrections are held here.
  */
 export type DraftContent = {
-  /** The capture exactly as typed. It never changes after capture. */
+  /** What was typed about this student. It never changes after capture. */
   rawNote: string;
   /** Calendar day of the capture where it was made. It never changes either. */
   capturedOn: string;

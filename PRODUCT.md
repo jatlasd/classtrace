@@ -50,8 +50,12 @@ compliant, district-approved, or a system of record.
 
 Confirmed capability:
 
-- Class-first roster management and one-student capture from a global feed.
-- A capture may name one active roster student or one unmatched mention; review
+- Class-first roster management and capture from a global feed.
+- One capture may name up to ten students. Each gets a separate draft with only
+  the lines written for them or for everyone, shown to the teacher before Capture. A photo goes
+  to the students the teacher picks. ClassTrace asks about any line it cannot
+  place instead of guessing.
+- A draft may name one active roster student or one unmatched mention; review
   must resolve it to exactly one active roster student before save.
 - Deterministic rules suggest evidence type, topic, performance, behavior, tags,
   and summary. Parser output is never final by itself. Follow-up suggestions
@@ -80,8 +84,9 @@ Confirmed capability:
 
 Confirmed constraints:
 
-- No generative AI, classwide or multi-student capture, multiple photos, audio,
-  video, PDFs, arbitrary files, or a general attachment repository.
+- No generative AI, classwide capture, approving several drafts at once,
+  multiple photos, audio, video, PDFs, arbitrary files, or a general attachment
+  repository.
 - No gradebook, SIS, LMS, IEP writer, parent communication, district/admin
   organization model, analytics, billing, or surveillance.
 - ClassTrace's servers cannot read an unapproved observation. Approval is the

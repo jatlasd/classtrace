@@ -6,7 +6,7 @@ This is strategic direction, not an active implementation queue. Any item still 
 
 - Clerk-authenticated personal teacher workspace
 - Class-first roster organization
-- Global one-student text capture
+- Global text capture for one student or a small group, with a separate draft for each
 - Deterministic draft interpretation
 - Teacher-approved Evidence notes and structured fields
 - One teacher-validated photo per evidence record
@@ -26,7 +26,7 @@ This is strategic direction, not an active implementation queue. Any item still 
 ## Explicitly deferred
 
 - Generative AI or AI-written documentation
-- Multi-student or classwide capture
+- Classwide capture, approving several drafts at once, or linking drafts made by one capture
 - Multiple photos, audio, video, PDFs, arbitrary files, or general attachments
 - SIS/LMS/Classroom/Clever/ClassLink integrations
 - Gradebook or IEP-writing features

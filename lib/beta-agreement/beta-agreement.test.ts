@@ -123,7 +123,7 @@ describe("beta agreement persistence", () => {
         teacherProfileId: "teacher_1",
         agreementVersion: "2026-12-27",
         termsVersion: "2026-12-26",
-        privacyVersion: "2026-12-27",
+        privacyVersion: "2026-12-31",
         acceptedAt,
         appRelease: "release_1",
       },

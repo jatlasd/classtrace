@@ -295,6 +295,72 @@ describe("EvidenceFeed capture review", () => {
     ).toBeTruthy();
   }, 10_000);
 
+  describe("a capture about several students", () => {
+    const group = [
+      ...roster,
+      { ...roster[0], id: "student_jeff", displayName: "Jeff", mentionHandle: "jeff" },
+      { ...roster[0], id: "student_nina", displayName: "Nina", mentionHandle: "nina" },
+    ];
+    const savedInput = (call: number) =>
+      JSON.parse(mocks.saveValidatedEvidence.mock.calls[call][0].get("evidence"));
+
+    it("queues one draft for each and opens the first for review", async () => {
+      render(feedElement(feedResult().feed, group));
+      await capture("@Mary @Jeff used tiles\n@Nina explained it\n@Tessa watched");
+      expect(screen.getByText("4 drafts added.")).toBeTruthy();
+
+      const dialog = await openQueueFromToast();
+      const rows = queueRows(dialog);
+      expect(rows.map(({ ariaExpanded }) => ariaExpanded)).toEqual([
+        "true",
+        "false",
+        "false",
+        "false",
+      ]);
+      ["Mary", "Jeff", "Nina", "@Tessa"].forEach((name, index) =>
+        expect(rows[index].textContent).toContain(name)
+      );
+      expect(rows[2].textContent).toContain("explained it");
+      expect(rows[2].textContent).not.toContain("used tiles");
+    });
+
+    it("approves each on its own, as separate evidence", async () => {
+      render(feedElement(feedResult().feed, group));
+      await capture("@Mary @Jeff used tiles\n@Nina explained it");
+      await syncDrafts();
+      const ids = page.store!.getSnapshot().drafts.map(({ id }) => id);
+      const dialog = await openQueueFromToast();
+
+      fireEvent.click(within(dialog).getByRole("button", { name: "Approve and save" }));
+      await waitFor(() => expect(queueRows(dialog)).toHaveLength(2));
+      expect(mocks.saveValidatedEvidence).toHaveBeenCalledOnce();
+      expect(savedInput(0)).toMatchObject({
+        rosterStudentId: "student_mary",
+        evidenceNote: "used tiles",
+        sourceDraftId: ids[0],
+      });
+      expect(savedInput(0)).not.toHaveProperty("versionId");
+      expect(JSON.stringify(savedInput(0))).not.toMatch(/jeff|nina|explained/i);
+      expect(page.store!.getSnapshot().drafts.map(({ id }) => id)).toEqual(ids.slice(1));
+
+      const next = await within(dialog).findByRole("region", { name: "Review Jeff" });
+      const approveNext = within(next).getByRole("button", { name: "Approve and save" });
+      // A second tap meant for Mary must not approve Jeff's, which reads the same.
+      fireEvent.click(approveNext);
+      expect(mocks.saveValidatedEvidence).toHaveBeenCalledOnce();
+      await waitFor(() => {
+        fireEvent.click(approveNext);
+        expect(mocks.saveValidatedEvidence).toHaveBeenCalledTimes(2);
+      });
+      await waitFor(() => expect(queueRows(dialog)).toHaveLength(1));
+      expect(savedInput(1)).toMatchObject({
+        rosterStudentId: "student_jeff",
+        evidenceNote: "used tiles",
+        sourceDraftId: ids[1],
+      });
+    });
+  });
+
   it("keeps an unfinished note while the teacher visits another page", async () => {
     const { unmount } = renderFeed();
     const composer = () => screen.getByLabelText("What happened?");

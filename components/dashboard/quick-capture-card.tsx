@@ -1,19 +1,35 @@
 "use client";
 
-import { type ChangeEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  type ChangeEvent,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { MentionsInput, Mention } from "react-mentions";
 import type { MentionsInputStyle } from "react-mentions";
 import { Button } from "@/components/ui/button";
+import {
+  CapturePreview,
+  CaptureQuestionPrompt,
+  PhotoRecipients,
+} from "@/components/dashboard/capture-shares";
 import { useUnfinishedCapture } from "@/components/dashboard/use-page-drafts";
 import { LocalPhotoPreview } from "@/components/evidence/local-photo-preview";
 import { NOTHING_WRITTEN } from "@/lib/drafts/draft-store";
 import { buildCapturePlaceholder } from "@/lib/students/build-capture-placeholder";
-import { parseRawNote } from "@/lib/note-processing/parse-raw-note";
+import type { CaptureRosterStudent } from "@/lib/students/resolve-capture-students";
 import {
-  resolveCaptureStudents,
-  type CaptureRosterStudent,
-  type CaptureStudentResolution,
-} from "@/lib/students/resolve-capture-students";
+  addStudent,
+  readComposerText,
+  splitCapture,
+  type CaptureQuestion,
+  type CaptureShare,
+  type EditedNote,
+} from "@/lib/students/split-capture";
 import {
   ArrowRight,
   AtSign,
@@ -21,6 +37,7 @@ import {
   Check,
   Camera,
   ImagePlus,
+  UserPlus,
   X,
 } from "lucide-react";
 import {
@@ -110,9 +127,13 @@ const mentionHighlightStyle = {
   borderRadius: 4,
 };
 
-export type Capture = {
+/** What becomes one draft. */
+export type CapturedNote = {
   rawNote: string;
-  students: CaptureStudentResolution;
+  /** Null until review, for an unknown name or a photo without one. */
+  student: CaptureRosterStudent | null;
+  /** The name as typed, when it is not on the roster. */
+  unknownName?: string;
   photo?: PhotoDraft;
 };
 
@@ -124,46 +145,46 @@ type QuickCaptureCardProps = {
   focusRequestKey?: number;
   tagSuggestions?: string[];
   disabled?: boolean;
-  onCapture: (capture: Capture) => void;
+  /** One note for each student, in the order they were named. */
+  onCapture: (notes: CapturedNote[]) => void;
 };
 
-function resolutionMessage(
-  resolution: CaptureStudentResolution,
-  hasText: boolean,
-  fixedStudent?: CaptureRosterStudent
-): { tone: "ready" | "error"; text: string } | null {
-  if (!hasText) {
-    return null;
-  }
+type Guidance = { text: string; isError?: boolean };
 
-  if (resolution.status === "resolved_one_student") {
-    return {
-      tone: "ready",
-      text: `Ready to capture for ${resolution.student.displayName}.`,
-    };
+function describeQuestion(question: CaptureQuestion): Guidance {
+  switch (question.kind) {
+    case "too_many":
+      return {
+        text: `Capture up to ${INPUT_LIMITS.studentsPerCapture} students at a time. This names ${question.count}.`,
+        isError: true,
+      };
+    case "unfinished_name":
+      return { text: "Choose a name after @." };
+    case "name_inside":
+      return { text: "Each name needs to start a line." };
+    case "whose_line":
+      return { text: "Choose who that line is for." };
   }
-
-  if (resolution.status === "no_student_mentioned") {
-    return {
-      tone: "ready",
-      text: "Choose a student or type @.",
-    };
-  }
-
-  if (resolution.status === "multiple_students") {
-    return {
-      tone: "error",
-      text: fixedStudent
-        ? `This capture is only for ${fixedStudent.displayName}. Remove the other @ name.`
-        : "Choose one student for this capture.",
-    };
-  }
-
-  return {
-    tone: "ready",
-    text: `Ready to capture. You'll resolve @${resolution.unresolvedMentions[0]} before saving.`,
-  };
 }
+
+function describeShares(shares: CaptureShare[]): Guidance {
+  const [first] = shares;
+  if (shares.length === 1 && first.student) {
+    return { text: `Ready to capture for ${first.student.displayName}.` };
+  }
+  const unknown = shares.filter(({ student }) => !student);
+  const ready =
+    shares.length === 1
+      ? "Ready to capture."
+      : `${shares.length} drafts, one for each student.`;
+  if (unknown.length === 0) return { text: ready };
+  const names =
+    unknown.length === 1 ? `@${unknown[0].name}` : `${unknown.length} names`;
+  return { text: `${ready} You'll resolve ${names} before saving.` };
+}
+
+const describeStudent = (student: CaptureRosterStudent | null) =>
+  student ? `${student.displayName} · ${student.classGroupName}` : "";
 
 export function QuickCaptureCard({
   workspaceId,
@@ -178,12 +199,16 @@ export function QuickCaptureCard({
   const choosePhotoRef = useRef<HTMLInputElement | null>(null);
   const takePhotoRef = useRef<HTMLInputElement | null>(null);
   const guidanceId = useId();
-  const [{ text: plainText, markup: markupValue, photo }, changeCapture] =
-    useUnfinishedCapture(workspaceId, student?.id ?? null);
+  const [
+    { text: plainText, markup: markupValue, photo, photoFor },
+    changeCapture,
+  ] = useUnfinishedCapture(workspaceId, student?.id ?? null);
   const [photoError, setPhotoError] = useState("");
   const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
   const photoErrorId = useId();
   const isMountedRef = useRef(false);
+  /** Where to go on writing, once a change made here reaches the field. */
+  const nextCaretRef = useRef<number | null>(null);
 
   const studentSuggestions = useMemo(
     () =>
@@ -226,26 +251,28 @@ export function QuickCaptureCard({
     };
   }, [tagSuggestions]);
   const trimmedPlainText = plainText.trim();
-  const parsedNote = useMemo(
-    () => parseRawNote(trimmedPlainText),
-    [trimmedPlainText]
+  const { shares, question } = useMemo(
+    () => splitCapture(plainText, rosterStudents),
+    [plainText, rosterStudents]
   );
-  const studentResolution = useMemo(
-    () =>
-      resolveCaptureStudents(
-        student
-          ? [student.mentionHandle, ...parsedNote.mentions]
-          : parsedNote.mentions,
-        rosterStudents
-      ),
-    [parsedNote.mentions, rosterStudents, student]
+  const namesSomeoneElse =
+    student !== undefined &&
+    shares.some(({ handle }) => handle !== student.mentionHandle.toLowerCase());
+  const isGroup = !student && shares.length > 1;
+  const unnamedStudents = rosterStudents.filter(
+    ({ id }) => !shares.some((share) => share.student?.id === id)
   );
-  const guidance = resolutionMessage(
-    studentResolution,
-    trimmedPlainText.length > 0 &&
-      !(photo && studentResolution.status === "no_student_mentioned"),
-    student
-  );
+  // A name can leave the note after the photo was given to it. Whoever is left
+  // was not chosen, even if that is only one student.
+  const recipients = photo
+    ? shares.map(({ handle }) => handle).filter((handle) => photoFor.includes(handle))
+    : [];
+  const asksWhosePhoto =
+    !student &&
+    photo !== null &&
+    (isGroup ||
+      (shares.length === 1 && photoFor.length > 0 && recipients.length === 0));
+  const needsRecipient = asksWhosePhoto && recipients.length === 0;
   const hasCaptureContent = trimmedPlainText.length > 0 || photo !== null;
   const isTooLong = trimmedPlainText.length > INPUT_LIMITS.draftNote;
   const canCapture =
@@ -253,9 +280,45 @@ export function QuickCaptureCard({
     hasCaptureContent &&
     !isTooLong &&
     !isProcessingPhoto &&
-    (studentResolution.status === "resolved_one_student" ||
-      studentResolution.status === "unresolved_student" ||
-      (photo !== null && studentResolution.status === "no_student_mentioned"));
+    (student
+      ? !namesSomeoneElse
+      : !question && !needsRecipient && (shares.length > 0 || photo !== null));
+
+  function describeCapture(): Guidance {
+    if (disabled) return { text: "Opening capture…" };
+    if (isProcessingPhoto) return { text: "Processing photo…" };
+    if (isTooLong) {
+      return {
+        text: `Shorten this to ${INPUT_LIMITS.draftNote.toLocaleString()} characters to capture it.`,
+        isError: true,
+      };
+    }
+    if (student) {
+      if (namesSomeoneElse) {
+        return {
+          text: `This capture is only for ${student.displayName}. Remove the other @ name.`,
+          isError: true,
+        };
+      }
+      return {
+        text: trimmedPlainText
+          ? `Ready to capture for ${student.displayName}.`
+          : "Capture creates a draft.",
+      };
+    }
+    if (question) return describeQuestion(question);
+    if (needsRecipient) return { text: "Choose who the photo is for." };
+    if (shares.length > 0) return describeShares(shares);
+    if (photo) return { text: "Choose a student now or during review." };
+    if (trimmedPlainText) return { text: "Choose a student or type @." };
+    return {
+      text:
+        rosterStudents.length > 1
+          ? "For several students, start a line with each name."
+          : "Capture creates a draft.",
+    };
+  }
+  const guidance = describeCapture();
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -271,16 +334,24 @@ export function QuickCaptureCard({
     }
   }, [focusRequestKey]);
 
-  function insertStudent(studentId: string) {
-    const student = rosterStudents.find(({ id }) => id === studentId);
-    if (!student || parsedNote.mentions.length) return;
+  useLayoutEffect(() => {
+    const caret = nextCaretRef.current;
+    if (caret === null) return;
+    nextCaretRef.current = null;
+    inputRef.current?.setSelectionRange(caret, caret);
+  }, [markupValue]);
 
-    const handle = student.mentionHandle;
-    changeCapture({
-      markup: `@[${handle}](${handle}) ${markupValue}`,
-      text: `@${handle} ${plainText}`,
-    });
+  /** Changes the note where the teacher can see it, and keeps them writing. */
+  function editNote({ note, line }: EditedNote) {
+    const text = readComposerText(note);
+    nextCaretRef.current = text.split("\n").slice(0, line + 1).join("\n").length;
+    changeCapture({ markup: note, text });
     inputRef.current?.focus();
+  }
+
+  function insertStudent(studentId: string) {
+    const added = rosterStudents.find(({ id }) => id === studentId);
+    if (added) editNote(addStudent(markupValue, added.mentionHandle));
   }
 
   function handleChange(
@@ -303,16 +374,31 @@ export function QuickCaptureCard({
       setPhotoError(result.error);
       return;
     }
-    changeCapture({ photo: result.photo });
+    changeCapture({ photo: result.photo, photoFor: [] });
   }
 
   function handleCapture() {
     if (!canCapture) return;
-    onCapture({
-      rawNote: trimmedPlainText,
-      students: studentResolution,
-      photo: photo ?? undefined,
-    });
+    const capturedPhoto = photo ?? undefined;
+    if (student || shares.length === 0) {
+      onCapture([
+        {
+          rawNote: trimmedPlainText,
+          student: student ?? null,
+          photo: capturedPhoto,
+        },
+      ]);
+    } else {
+      onCapture(
+        shares.map(({ rawNote, student, name, handle }) => ({
+          rawNote,
+          student,
+          unknownName: student ? undefined : name,
+          photo:
+            !isGroup || recipients.includes(handle) ? capturedPhoto : undefined,
+        }))
+      );
+    }
     changeCapture(NOTHING_WRITTEN);
     setPhotoError("");
     inputRef.current?.focus();
@@ -399,38 +485,55 @@ export function QuickCaptureCard({
         </div>
 
         <div className="mt-2 flex min-h-14 items-center justify-between gap-1 border-t border-line">
-          {studentResolution.status === "no_student_mentioned" ? (
-            <label className="relative -ml-2 flex h-11 min-w-0 items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-fg-2 hover:bg-well focus-within:ring-2 focus-within:ring-live">
-              <AtSign aria-hidden="true" className="size-4" />
-              Student
-              <ChevronDown aria-hidden="true" className="size-3.5" />
-              <select
-                aria-label="Choose a student"
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                disabled={disabled}
-                value=""
-                onChange={(event) => insertStudent(event.target.value)}
-              >
-                <option value="" disabled>
-                  Choose a student
-                </option>
-                {rosterStudents.map((student) => (
-                  <option key={student.id} value={student.id}>
-                    {student.displayName} · @{student.mentionHandle} ·{" "}
-                    {student.classGroupName}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : studentResolution.status === "resolved_one_student" ? (
-            <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-fg">
-              <Check aria-hidden="true" className="size-4 shrink-0" />
-              <span className="truncate">
-                {studentResolution.student.displayName} ·{" "}
-                {studentResolution.student.classGroupName}
+          <div className="flex min-w-0 items-center gap-1">
+            {isGroup || shares[0]?.student || student ? (
+              <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-fg">
+                <Check aria-hidden="true" className="size-4 shrink-0" />
+                <span className="truncate">
+                  {isGroup
+                    ? `${shares.length} students`
+                    : describeStudent(student ?? shares[0].student)}
+                </span>
               </span>
-            </span>
-          ) : null}
+            ) : null}
+            {!student && unnamedStudents.length > 0 ? (
+              <label
+                className={`relative flex h-11 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-fg-2 hover:bg-well focus-within:ring-2 focus-within:ring-live ${shares.length === 0 ? "-ml-2" : ""}`}
+              >
+                {shares.length === 0 ? (
+                  <>
+                    <AtSign aria-hidden="true" className="size-4" />
+                    Student
+                  </>
+                ) : (
+                  <>
+                    <UserPlus aria-hidden="true" className="size-4" />
+                    Add
+                  </>
+                )}
+                <ChevronDown aria-hidden="true" className="size-3.5" />
+                <select
+                  aria-label={
+                    shares.length === 0 ? "Choose a student" : "Add another student"
+                  }
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                  disabled={disabled}
+                  value=""
+                  onChange={(event) => insertStudent(event.target.value)}
+                >
+                  <option value="" disabled>
+                    Choose a student
+                  </option>
+                  {unnamedStudents.map((unnamed) => (
+                    <option key={unnamed.id} value={unnamed.id}>
+                      {unnamed.displayName} · @{unnamed.mentionHandle} ·{" "}
+                      {unnamed.classGroupName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+          </div>
 
           {!photo ? (
             <div className="ml-auto -mr-2 flex items-center">
@@ -504,12 +607,22 @@ export function QuickCaptureCard({
               size="sm"
               variant="ghost"
               disabled={disabled || isProcessingPhoto}
-              onClick={() => changeCapture({ photo: null })}
+              onClick={() => changeCapture({ photo: null, photoFor: [] })}
             >
               <X aria-hidden="true" className="size-4" />
               Remove photo
             </Button>
           </div>
+          {asksWhosePhoto ? (
+            <div className="col-span-2">
+              <PhotoRecipients
+                shares={shares}
+                chosen={recipients}
+                disabled={disabled || isProcessingPhoto}
+                onChange={(photoFor) => changeCapture({ photoFor })}
+              />
+            </div>
+          ) : null}
         </div>
       ) : null}
       {photoError ? (
@@ -522,26 +635,25 @@ export function QuickCaptureCard({
         </p>
       ) : null}
 
+      {!student && question && !disabled ? (
+        <CaptureQuestionPrompt
+          question={question}
+          shares={shares}
+          onAnswer={(edit) => editNote(edit(markupValue))}
+        />
+      ) : null}
+
       <div className="mt-4 flex items-center justify-between gap-3">
         <p
           id={guidanceId}
           aria-live="polite"
           className={`min-w-0 flex-1 text-[13px] leading-snug [overflow-wrap:anywhere] ${
-            isTooLong || guidance?.tone === "error"
+            guidance.isError
               ? "rounded-md bg-danger-soft px-2 py-1.5 text-danger"
               : "text-night-fg"
           }`}
         >
-          {disabled
-            ? "Opening capture…"
-            : isProcessingPhoto
-              ? "Processing photo…"
-              : isTooLong
-                ? `Shorten this to ${INPUT_LIMITS.draftNote.toLocaleString()} characters to capture it.`
-                : (guidance?.text ??
-                  (photo && !student
-                    ? "Choose a student now or during review."
-                    : "Capture creates a draft."))}
+          {guidance.text}
         </p>
         <Button
           type="button"
@@ -555,6 +667,10 @@ export function QuickCaptureCard({
           <ArrowRight aria-hidden="true" className="size-4" strokeWidth={2.5} />
         </Button>
       </div>
+
+      {isGroup && (!question || question.kind === "unfinished_name") ? (
+        <CapturePreview shares={shares} photoFor={recipients} />
+      ) : null}
     </section>
   );
 }

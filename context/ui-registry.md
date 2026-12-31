@@ -148,13 +148,23 @@ File: `components/dashboard/quick-capture-card.tsx`
   18px system sans, 28px leading and a three-line minimum. The mention
   highlighter and textarea share metrics.
 - Choose a student inserts a roster mention without replacing existing text.
-  Typed mentions still work. The matched name and class replace the picker.
+  Typed mentions still work. The matched name and class, or the number of
+  students, then sits beside Add, which puts another student next to names with
+  nothing written, or on a new line.
   Typing `#` suggests existing tags with prefix matches first and allows new tags.
 - Camera and library buttons operate hidden file inputs. A local photo preview
   includes privacy guidance, replacement and removal.
-- Capture and Ctrl/Command+Enter create one draft and refocus the
-  composer. A single unmatched mention or an unassigned photo can proceed to
-  review. Multiple students always block capture.
+- Capture and Ctrl/Command+Enter create one draft for each student and refocus
+  the composer. An unmatched mention or an unassigned photo can proceed to
+  review.
+- With several students, "What each student gets" below Capture lists the exact
+  Evidence note each draft will start with, and marks unknown names, empty notes
+  and who gets the photo. It never moves Capture while the teacher types.
+- A name inside a line, or an unnamed line below a name, opens a question under
+  the field and holds Capture. Each answer edits the visible note and returns to
+  that line. More than ten students or a lone `@` also hold Capture.
+- With several students a photo asks who it is for. Nobody is preselected, and
+  Capture waits for a choice. It asks again if the chosen students leave the note.
 - What is written stays through navigation, separately for the Feed and each
   student, until it is captured, removed or the page is reloaded.
 - With a fixed `student`, the heading names them, the picker and `@` suggestions

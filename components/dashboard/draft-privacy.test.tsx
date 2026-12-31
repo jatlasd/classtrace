@@ -162,6 +162,12 @@ function App() {
           mentionHandle: "mary",
           classGroupName: "Reading",
         },
+        {
+          id: "student_jeff",
+          displayName: "Jeff",
+          mentionHandle: "jeff",
+          classGroupName: "Reading",
+        },
       ]}
       classGroups={[{ id: "class_reading", name: "Reading" }]}
       initialFeed={EMPTY_FEED}
@@ -376,4 +382,81 @@ it("tells the server nothing about a draft until the teacher approves it", async
   await act(() => clearLocalStudentWork());
   expect(composer).toHaveProperty("value", "");
   expect(findIn(await everythingSent(), { code })).toEqual([]);
+}, 30_000);
+
+it("keeps several students in one capture apart, and from the server", async () => {
+  const aboutJeff = {
+    "Jeff's note": "tambourine",
+    "Jeff's photo": PRIVATE["the photo"],
+    "Jeff himself": "student_jeff",
+  };
+  const aboutMary = {
+    "Mary's note": PRIVATE["the note as typed"],
+    "Mary herself": PRIVATE["the student"],
+  };
+  const shared = { "the shared line": "accordion" };
+  const everything = { ...aboutJeff, ...aboutMary, ...shared };
+
+  render(<App />);
+  await waitFor(() => expect(phone().getSnapshot().status).toBe("ready"));
+  const desk = within(screen.getByRole("region", { name: "Capture desk" }));
+  fireEvent.change(screen.getByLabelText("What happened?"), {
+    target: {
+      value: [
+        `Music with an ${shared["the shared line"]}`,
+        `@Mary was ${aboutMary["Mary's note"]}`,
+        `@Jeff held the ${aboutJeff["Jeff's note"]}`,
+      ].join("\n"),
+    },
+  });
+  fireEvent.change(document.querySelector('input[type="file"]')!, {
+    target: { files: [new File(["x"], `${PRIVATE["the photo"]}.jpg`)] },
+  });
+  fireEvent.click(await desk.findByRole("button", { name: "Jeff" }));
+  fireEvent.click(desk.getByRole("button", { name: "Capture" }));
+  await act(() => phone().flush(5_000));
+
+  // The server has two unrelated drafts, and can read neither.
+  const drafts = phone().getSnapshot().drafts;
+  expect(drafts.map(({ sync }) => sync)).toEqual(["saved", "saved"]);
+  expect(server.rows.size).toBe(2);
+  expect([...server.rows.values()].filter(({ photo }) => photo)).toHaveLength(1);
+  const code = phone().code!;
+  expect(findIn(await everythingSent(), { ...everything, code })).toEqual([]);
+  const ids = drafts.map(({ id }) => id);
+  for (const request of server.requests) {
+    const body = Buffer.from(await request.clone().arrayBuffer()).toString("latin1");
+    const named = ids.filter((id) => body.includes(id) || request.url.includes(id));
+    expect(named.length).toBeLessThan(2);
+  }
+
+  // Neither draft holds anything about the other, even where it can be read.
+  const [mary, jeff] = drafts.map(({ content }) => JSON.stringify(content));
+  expect(findIn(mary, everything)).toEqual([
+    ...Object.keys(aboutMary),
+    ...Object.keys(shared),
+  ]);
+  expect(findIn(jeff, everything)).toEqual([
+    "Jeff's note",
+    "Jeff himself",
+    ...Object.keys(shared),
+  ]);
+  expect(mary.toLowerCase()).not.toContain("jeff");
+  expect(jeff.toLowerCase()).not.toContain("mary");
+  expect(drafts[0].photoState).toBe("none");
+  expect(drafts[1].photoState).toBe("ready");
+
+  // Approving one says nothing about the other.
+  fireEvent.click(screen.getByRole("button", { name: "Review" }));
+  await screen.findByRole("dialog", { name: "Drafts to review" });
+  fireEvent.click(
+    (await reviewDialog().findAllByRole("button", { name: "Approve and save" }))[0]
+  );
+  await waitFor(() => expect(mocks.action).toHaveBeenCalled());
+  expect(findIn(await everythingSent(), everything)).toEqual([
+    ...Object.keys(aboutMary),
+    ...Object.keys(shared),
+  ]);
+  await waitFor(() => expect(phone().getSnapshot().drafts).toHaveLength(1));
+  expect(phone().getSnapshot().drafts[0].id).toBe(ids[1]);
 }, 30_000);
