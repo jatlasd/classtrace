@@ -42,4 +42,12 @@ describe("buildEvidenceNotePrefill", () => {
       )
     ).toBe("paused; then re-read the sentence. #reading-fluency");
   });
+
+  it("keeps the teacher's lines and tidies only the space around them", () => {
+    expect(
+      buildEvidenceNotePrefill(
+        "@Mary  used   tiles \n\n  @Mary explained it , twice\r\n#math"
+      )
+    ).toBe("used tiles\nexplained it, twice\n#math");
+  });
 });

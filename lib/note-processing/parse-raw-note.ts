@@ -10,7 +10,9 @@ export function parseRawNote(rawNote: string): ParsedNote {
   const cleanText = rawNote
     .replace(/@[a-zA-Z0-9_-]+/g, "")
     .replace(/#[a-zA-Z0-9_-]+/g, "")
-    .replace(/\s+/g, " ")
+    // A line break ends a clause, so it has to reach the matchers.
+    .replace(/[^\S\n]+/g, " ")
+    .replace(/\s*\n\s*/g, "\n")
     .trim();
 
   return {

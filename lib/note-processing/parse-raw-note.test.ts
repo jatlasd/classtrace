@@ -38,4 +38,10 @@ describe("parseRawNote", () => {
       cleanText: ", paused; then re-read the sentence.",
     });
   });
+
+  it("keeps line breaks, which end a clause, but not blank lines", () => {
+    expect(
+      parseRawNote("@Mary used  tiles \n \n #math\n explained it\n#exit").cleanText
+    ).toBe("used tiles\nexplained it");
+  });
 });

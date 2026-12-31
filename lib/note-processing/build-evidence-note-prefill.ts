@@ -17,7 +17,8 @@ function previousWord(value: string, offset: number): string {
 /**
  * Builds the teacher-visible Evidence-note starting point without changing the
  * separately parsed tag metadata. Hashtags are de-marked only after a narrow
- * bridge word; otherwise the teacher's authored hashtag stays visible.
+ * bridge word; otherwise the teacher's authored hashtag stays visible. A line
+ * break is the teacher's too, since a new line can be another observation.
  */
 export function buildEvidenceNotePrefill(rawNote: string): string {
   const withoutMentions = rawNote.replace(/@[a-zA-Z0-9_-]+/g, "");
@@ -31,7 +32,8 @@ export function buildEvidenceNotePrefill(rawNote: string): string {
 
   return withSafeTagWording
     .replace(/^\s*[,;:]\s*/, "")
-    .replace(/\s+([,.;!?])/g, "$1")
-    .replace(/\s+/g, " ")
+    .replace(/[^\S\n]+([,.;!?])/g, "$1")
+    .replace(/[^\S\n]+/g, " ")
+    .replace(/\s*\n\s*/g, "\n")
     .trim();
 }

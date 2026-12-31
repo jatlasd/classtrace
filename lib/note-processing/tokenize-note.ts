@@ -21,6 +21,9 @@ const CLAUSE_CONNECTORS = new Set([
   "then",
 ]);
 
+/** "Did not" at the end of a line can only be finished by the next one. */
+const UNFINISHED_ENDINGS = new Set(["not", "never", "without"]);
+
 /** Skipped while matching so "took a break" and "put his head down" match. */
 const SKIPPED_WORDS = new Set([
   "a",
@@ -183,6 +186,8 @@ export function tokenizeSegments(
   };
 
   for (const text of normalized.match(TOKEN_PATTERN) ?? []) {
+    const previous = current.at(-1)?.text;
+    if (text === "\n" && previous && UNFINISHED_ENDINGS.has(previous)) continue;
     if (CLAUSE_BREAK_PATTERN.test(text) || CLAUSE_CONNECTORS.has(text)) {
       flush();
       continue;
