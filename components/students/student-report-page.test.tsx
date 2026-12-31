@@ -51,7 +51,13 @@ const initialReport: StudentReportRecordsResult = {
 };
 
 function page(report: Partial<StudentReportRecordsResult> = {}) {
-  return <StudentReportPage workspaceId={workspaceId} initialReport={{ ...initialReport, ...report }} />;
+  return (
+    <StudentReportPage
+      workspaceId={workspaceId}
+      initialReport={{ ...initialReport, ...report }}
+      capture={{ isReady: true, tagSuggestions: [] }}
+    />
+  );
 }
 
 function response(filters: StudentTimelineFilters, report = initialReport) {
@@ -73,6 +79,7 @@ async function renderReport(report: Partial<StudentReportRecordsResult> = {}) {
 
 describe("StudentReportPage", () => {
   it("renders teacher-approved evidence without repeating structured context", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
     const longEvidence = `Used ${"strategy".repeat(40)} after one prompt.`;
 
     await renderReport({
@@ -103,9 +110,8 @@ describe("StudentReportPage", () => {
     ).toBeTruthy();
     expect(screen.getByText("All dates")).toBeTruthy();
     expect(screen.getByText("Covers 1 entry")).toBeTruthy();
-    expect(
-      screen.getByRole("link", { name: "Capture something" }).getAttribute("href")
-    ).toBe("/app/feed?student=student_mary");
+    fireEvent.click(screen.getByRole("button", { name: "Capture something" }));
+    expect(screen.getByRole("dialog", { name: "Capture for Mary" })).toBeTruthy();
   });
 
   it("applies the handoff once in StrictMode, deletes it immediately, and blocks printing until the response", async () => {

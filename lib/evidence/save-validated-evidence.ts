@@ -4,6 +4,16 @@ import { Prisma } from "@/lib/generated/prisma/client";
 import { normalizeTag } from "@/lib/format-tag";
 import { prisma } from "@/lib/db/prisma";
 import { withSerializableTransactionRetry } from "@/lib/db/serializable-transaction";
+import {
+  isDraftIdentifier,
+  isDraftRevision,
+  type DraftMoved,
+  type SealedVersion,
+} from "@/lib/drafts/draft-sync";
+import {
+  closeApprovedDraft,
+  DraftNotCurrentError,
+} from "@/lib/drafts/evidence-drafts";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
 import {
   dateKeyAtOffset,
@@ -53,6 +63,7 @@ type EvidenceRecordCreateData = {
   tags: string[];
   followUpNeeded: boolean;
   followUpNotes?: string;
+  sourceDraftId: string;
   validatedAt: Date;
   photo?: {
     create: ValidatedEvidencePhoto & { workspaceId: string };
@@ -60,7 +71,10 @@ type EvidenceRecordCreateData = {
 };
 
 type EvidenceRecordCreateArgs = {
+  versionId?: string;
   data: EvidenceRecordCreateData;
+  /** The draft version the teacher reviewed. It ends with the same save. */
+  draftRevision: number;
   select: {
     id: true;
   };
@@ -83,16 +97,42 @@ type EvidenceRecordCreateResult = {
   isFirstWorkspaceEvidence: boolean;
 };
 
+type SourceDraftKey = Pick<
+  EvidenceRecordCreateData,
+  "workspaceId" | "sourceDraftId"
+>;
+
+type SavedDraftEvidence = EvidenceRecordCreateResult & {
+  otherVersion?: boolean;
+  rosterStudentId: string;
+  evidenceDate: Date;
+  evidenceNote: string | null;
+  evidenceType: string | null;
+  topic: string | null;
+  performance: string | null;
+  behavior: string | null;
+  tags: string[];
+  followUpNotes: string | null;
+  photo: { imageData: Uint8Array } | null;
+};
+
 export type SaveValidatedEvidenceDatabase = {
   rosterStudent: {
     findFirst(args: RosterStudentFindFirstArgs): Promise<RosterStudentRecord | null>;
   };
   evidenceRecord: {
+    findBySourceDraft(key: SourceDraftKey, versionId?: string): Promise<SavedDraftEvidence | null>;
     create(args: EvidenceRecordCreateArgs): Promise<EvidenceRecordCreateResult>;
   };
 };
 
 export type SaveValidatedEvidenceInput = {
+  /** Browser-generated draft ID. Retries of one approved draft must reuse it. */
+  sourceDraftId: string;
+  /** A split version closes its own row but shares the capture ID. */
+  versionId?: string;
+  /** The saved version the teacher reviewed, or 0 if it was never synced. */
+  draftRevision: number;
   rosterStudentId: string;
   evidenceDate: string;
   evidenceDateOffsetMinutes: number;
@@ -107,6 +147,12 @@ export type SaveValidatedEvidenceInput = {
   photoBytes?: Uint8Array;
 };
 
+/** What the teacher approved, before its draft ID and photo are attached. */
+export type ReviewedEvidenceInput = Omit<
+  SaveValidatedEvidenceInput,
+  "sourceDraftId" | "versionId" | "draftRevision" | "photoBytes"
+>;
+
 export type SaveValidatedEvidenceSuccess = {
   success: true;
   evidenceId: string;
@@ -115,7 +161,14 @@ export type SaveValidatedEvidenceSuccess = {
 
 export type SaveValidatedEvidenceResult =
   | SaveValidatedEvidenceSuccess
-  | { success: false; error: string };
+  | {
+      success: false;
+      error: string;
+      /** The draft changed or ended somewhere else, so nothing was saved. */
+      draft?: DraftMoved<SealedVersion>;
+      /** The capture's other version is already evidence. This one is still open. */
+      otherVersionSaved?: true;
+    };
 
 type SaveValidatedEvidenceForWorkspaceArgs = {
   workspaceId: string;
@@ -131,6 +184,43 @@ const evidenceDatabase: SaveValidatedEvidenceDatabase = {
     findFirst: (args) => prisma.rosterStudent.findFirst(args),
   },
   evidenceRecord: {
+    findBySourceDraft: async (key, versionId) => {
+      const evidence = await prisma.evidenceRecord.findUnique({
+        where: { workspaceId_sourceDraftId: key },
+        select: {
+          id: true,
+          rosterStudentId: true,
+          evidenceDate: true,
+          evidenceNote: true,
+          evidenceType: true,
+          topic: true,
+          performance: true,
+          behavior: true,
+          tags: true,
+          followUpNotes: true,
+          photo: { select: { imageData: true } },
+        },
+      });
+      if (!evidence) return null;
+
+      // The unique evidence ID belongs to the capture. Only the approved
+      // version has an APPROVED tombstone. A sibling must remain available.
+      const version = await prisma.evidenceDraft.findUnique({
+        where: { workspaceId_id: {
+          workspaceId: key.workspaceId,
+          id: versionId ?? key.sourceDraftId,
+        } },
+        select: { endedAs: true },
+      });
+      const evidenceCount = await prisma.evidenceRecord.count({
+        where: { workspaceId: key.workspaceId },
+      });
+      return {
+        ...evidence,
+        otherVersion: version ? version.endedAs !== "APPROVED" : Boolean(versionId),
+        isFirstWorkspaceEvidence: evidenceCount === 1,
+      };
+    },
     create: (args) =>
       withSerializableTransactionRetry(() =>
         prisma.$transaction(
@@ -152,6 +242,13 @@ const evidenceDatabase: SaveValidatedEvidenceDatabase = {
             if (!student) {
               throw new ActiveEvidenceOwnerChangedError();
             }
+
+            await closeApprovedDraft(
+              transaction,
+              { workspaceId: args.data.workspaceId, id: args.versionId ?? args.data.sourceDraftId },
+              args.draftRevision,
+              args.data.validatedAt
+            );
 
             const existingEvidenceCount = await transaction.evidenceRecord.count({
               where: { workspaceId: args.data.workspaceId },
@@ -266,10 +363,75 @@ function normalizeEvidenceDate(
   return new Date(startOfDateKey(value, offsetMinutes).getTime() + LOCAL_NOON_MS);
 }
 
+function sameBytes(left?: Uint8Array, right?: Uint8Array): boolean {
+  if (!left || !right) return left === right;
+  return Buffer.from(left).equals(right);
+}
+
+/**
+ * Compares everything the teacher approved. The summary and class are left out
+ * because they are derived: a renamed or moved student must not make an
+ * identical retry look like an edit.
+ */
+function matchesSavedEvidence(
+  saved: SavedDraftEvidence,
+  submitted: Omit<EvidenceRecordCreateData, "classGroupId">
+): boolean {
+  return (
+    saved.rosterStudentId === submitted.rosterStudentId &&
+    saved.evidenceDate.getTime() === submitted.evidenceDate.getTime() &&
+    saved.evidenceNote === (submitted.evidenceNote ?? null) &&
+    saved.evidenceType === (submitted.evidenceType ?? null) &&
+    saved.topic === (submitted.topic ?? null) &&
+    saved.performance === (submitted.performance ?? null) &&
+    saved.behavior === (submitted.behavior ?? null) &&
+    saved.followUpNotes === (submitted.followUpNotes ?? null) &&
+    saved.tags.length === submitted.tags.length &&
+    saved.tags.every((tag, index) => tag === submitted.tags[index]) &&
+    sameBytes(saved.photo?.imageData, submitted.photo?.create.imageData)
+  );
+}
+
+function resultForSavedDraft(
+  saved: SavedDraftEvidence,
+  submitted: Omit<EvidenceRecordCreateData, "classGroupId">
+): SaveValidatedEvidenceResult {
+  if (saved.otherVersion) {
+    return {
+      success: false,
+      otherVersionSaved: true,
+      error: "Another version is already saved. Check the saved evidence before deleting this draft.",
+    };
+  }
+  if (!matchesSavedEvidence(saved, submitted)) {
+    return {
+      success: false,
+      draft: { status: "ended", as: "approved" },
+      error: "A different version of this draft is already saved.",
+    };
+  }
+
+  return {
+    success: true,
+    evidenceId: saved.id,
+    isFirstWorkspaceEvidence: saved.isFirstWorkspaceEvidence,
+  };
+}
+
 export async function saveValidatedEvidenceForWorkspace(
   args: SaveValidatedEvidenceForWorkspaceArgs,
   database: SaveValidatedEvidenceDatabase = evidenceDatabase
 ): Promise<SaveValidatedEvidenceResult> {
+  const sourceDraftId = normalizeRequiredText(args.input.sourceDraftId);
+  const { versionId } = args.input;
+  if (
+    !isDraftIdentifier(sourceDraftId) ||
+    (versionId !== undefined && !isDraftIdentifier(versionId)) ||
+    !isDraftRevision(args.input.draftRevision)
+  ) {
+    return { success: false, error: "Review the evidence and try again." };
+  }
+
   const rosterStudentId = normalizeRequiredText(args.input.rosterStudentId);
 
   if (!rosterStudentId) {
@@ -417,6 +579,35 @@ export async function saveValidatedEvidenceForWorkspace(
     photo = photoResult.photo;
   }
 
+  const submitted = {
+    workspaceId: args.workspaceId,
+    rosterStudentId,
+    evidenceDate,
+    evidenceNote,
+    summary,
+    evidenceType: savedClassification?.label,
+    topic,
+    performance,
+    behavior:
+      behavior.values.length > 0 ? behavior.values.join(", ") : undefined,
+    tags: tags.values
+      .map((tag) => normalizeTag(tag).toLowerCase())
+      .filter(Boolean),
+    followUpNeeded: Boolean(followUpNotes),
+    followUpNotes,
+    sourceDraftId,
+    validatedAt: now,
+    photo: photo
+      ? { create: { ...photo, workspaceId: args.workspaceId } }
+      : undefined,
+  };
+  const draftKey = { workspaceId: args.workspaceId, sourceDraftId };
+
+  // Checked before the student so a retry still succeeds if the student was
+  // archived after the first attempt was saved.
+  const saved = await database.evidenceRecord.findBySourceDraft(draftKey, versionId);
+  if (saved) return resultForSavedDraft(saved, submitted);
+
   const student = await database.rosterStudent.findFirst({
     where: {
       id: rosterStudentId,
@@ -460,33 +651,9 @@ export async function saveValidatedEvidenceForWorkspace(
 
   try {
     const evidence = await database.evidenceRecord.create({
-      data: {
-        workspaceId: args.workspaceId,
-        rosterStudentId: student.id,
-        classGroupId: student.classGroupId,
-        evidenceDate,
-        evidenceNote,
-        summary,
-        evidenceType: savedClassification?.label,
-        topic,
-        performance,
-        behavior:
-          behavior.values.length > 0 ? behavior.values.join(", ") : undefined,
-        tags: tags.values
-          .map((tag) => normalizeTag(tag).toLowerCase())
-          .filter(Boolean),
-        followUpNeeded: Boolean(followUpNotes),
-        followUpNotes,
-        validatedAt: now,
-        photo: photo
-          ? {
-              create: {
-                ...photo,
-                workspaceId: args.workspaceId,
-              },
-            }
-          : undefined,
-      },
+      data: { ...submitted, classGroupId: student.classGroupId },
+      ...(versionId ? { versionId } : {}),
+      draftRevision: args.input.draftRevision,
       select: { id: true },
     });
 
@@ -500,6 +667,24 @@ export async function saveValidatedEvidenceForWorkspace(
       return {
         success: false,
         error: "Assign this student to an active class before saving evidence.",
+      };
+    }
+
+    // The record can exist despite the error: another request saved this draft
+    // first, or the commit succeeded and its reply was lost.
+    const savedAnyway = await database.evidenceRecord
+      .findBySourceDraft(draftKey, versionId)
+      .catch(() => null);
+    if (savedAnyway) return resultForSavedDraft(savedAnyway, submitted);
+
+    if (error instanceof DraftNotCurrentError) {
+      return {
+        success: false,
+        draft: error.moved,
+        error:
+          error.moved.status === "changed"
+            ? "This draft was changed on another device. Review it again before approving."
+            : "This draft is no longer open.",
       };
     }
 

@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   }),
   getCurrentAppWorkspace: vi.fn(),
   getStudentTimelineRecordsForWorkspace: vi.fn(),
+  getStudentCaptureSettings: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
@@ -18,6 +19,9 @@ vi.mock("@/lib/auth/get-current-workspace", () => ({
 vi.mock("@/lib/evidence/student-timeline-records", () => ({
   getStudentTimelineRecordsForWorkspace:
     mocks.getStudentTimelineRecordsForWorkspace,
+}));
+vi.mock("@/lib/students/student-capture-settings", () => ({
+  getStudentCaptureSettings: mocks.getStudentCaptureSettings,
 }));
 vi.mock("@/components/students/student-timeline-page", () => ({
   StudentTimelinePage: () => <h1>Mary&apos;s timeline</h1>,
@@ -42,6 +46,8 @@ const timeline = {
   options: { tags: ["reading"] },
 };
 
+const capture = { isReady: true, tagSuggestions: ["reading"] };
+
 afterEach(cleanup);
 
 describe("student profile route", () => {
@@ -51,6 +57,7 @@ describe("student profile route", () => {
       workspaceId: "workspace_1",
     });
     mocks.getStudentTimelineRecordsForWorkspace.mockResolvedValue(timeline);
+    mocks.getStudentCaptureSettings.mockResolvedValue(capture);
   });
 
   it("ignores incoming filters and loads unfiltered page one with a scoped key", async () => {
@@ -65,7 +72,8 @@ describe("student profile route", () => {
       "workspace_1", "student_mary", { page: 1, query: "", tags: [] }
     );
     expect(page.key).toBe("workspace_1:student_mary");
-    expect(page.props).toEqual({ workspaceId: "workspace_1", initialTimeline: timeline });
+    expect(mocks.getStudentCaptureSettings).toHaveBeenCalledExactlyOnceWith("workspace_1");
+    expect(page.props).toEqual({ workspaceId: "workspace_1", initialTimeline: timeline, capture });
     expect(screen.getByRole("heading", { name: "Mary's timeline" })).toBeTruthy();
     expect(container.textContent).not.toMatch(/sensitive|behavior/);
     expect(mocks.redirect).not.toHaveBeenCalled();

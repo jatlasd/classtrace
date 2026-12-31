@@ -38,8 +38,7 @@ vi.mock("@/components/dashboard/evidence-feed", () => ({
     rosterStudents: unknown[];
     classGroups: unknown[];
     initialFeed: EvidenceFeedPage;
-    initialCaptureStudent?: { id: string };
-    initialCaptureStudentError?: string;
+    requestedDraftId?: string;
     tagSuggestions: string[];
   }) => (
     <div
@@ -50,8 +49,7 @@ vi.mock("@/components/dashboard/evidence-feed", () => ({
       data-evidence-count={props.initialFeed.records.length}
       data-page={props.initialFeed.page}
       data-total-matches={props.initialFeed.totalMatches}
-      data-capture-student-id={props.initialCaptureStudent?.id}
-      data-capture-student-error={props.initialCaptureStudentError}
+      data-requested-draft-id={props.requestedDraftId}
       data-tag-suggestions={props.tagSuggestions.join(",")}
     />
   ),
@@ -127,7 +125,7 @@ describe("authenticated app routing", () => {
     "opens an unfiltered first page with roster data for legacy Feed URL %s",
     async (search) => {
       const searchParams = {
-        student: undefined,
+        draft: undefined,
         ...Object.fromEntries(new URLSearchParams(search)),
       };
       const page = await FeedPage({ searchParams: Promise.resolve(searchParams) });
@@ -156,39 +154,29 @@ describe("authenticated app routing", () => {
     }
   );
 
-  it("validates student-scoped capture against the active roster alongside ignored feed filters", async () => {
-    const searchParams = { student: "student_1", q: "sensitive", page: "4" };
+  it("passes on a requested draft and ignores every other query value", async () => {
+    const searchParams = { draft: "draft_1", student: "sensitive", q: "sensitive" };
     const page = await FeedPage({ searchParams: Promise.resolve(searchParams) });
     render(page);
 
     const feed = screen.getByTestId("evidence-feed");
-    expect(feed.getAttribute("data-capture-student-id")).toBe("student_1");
-    expect(feed.getAttribute("data-capture-student-error")).toBeNull();
-    expect(mocks.getActiveRosterForWorkspace).toHaveBeenCalledWith(
-      "workspace_1"
-    );
+    expect(feed.getAttribute("data-requested-draft-id")).toBe("draft_1");
     expect(mocks.getEvidenceFeedPageForWorkspace).toHaveBeenCalledWith(
       "workspace_1",
       { page: 1, query: "" }
     );
     expect(JSON.stringify(page.props)).not.toContain("sensitive");
-    expect(feed.outerHTML).not.toContain("sensitive");
-    expect(mocks.redirect).not.toHaveBeenCalled();
   });
 
-  it("discards an unavailable student-scoped capture with a safe message", async () => {
-    render(
-      await FeedPage({
-        searchParams: Promise.resolve({ student: "student_outside_workspace" }),
-      })
-    );
-
-    const feed = screen.getByTestId("evidence-feed");
-    expect(feed.getAttribute("data-capture-student-id")).toBeNull();
-    expect(feed.getAttribute("data-capture-student-error")).toBe(
-      "That student is not available for capture. Mention an active student instead."
-    );
-  });
+  it.each(["", "not a draft", "x".repeat(200), ["draft_1", "draft_2"]].map((draft) => [draft]))(
+    "ignores a malformed draft request: %j",
+    async (draft) => {
+      render(await FeedPage({ searchParams: Promise.resolve({ draft }) }));
+      expect(
+        screen.getByTestId("evidence-feed").getAttribute("data-requested-draft-id")
+      ).toBeNull();
+    }
+  );
 
   it("keys the Feed's client state to the authenticated workspace", async () => {
     const firstWorkspace = await FeedPage({});

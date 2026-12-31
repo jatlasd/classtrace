@@ -89,10 +89,7 @@ export function RosterStudentRow({
               manageRef.current?.focus();
             }}
           />
-          <RosterStudentRowActions
-            studentId={student.id}
-            studentDisplayName={student.displayName}
-          />
+          <RosterStudentRowActions student={student} />
         </div>
       ) : null}
     </li>

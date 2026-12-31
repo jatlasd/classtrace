@@ -1,6 +1,8 @@
 import Link from "next/link";
 import {
   APP_NAVIGATION_ITEMS,
+  appNavigationItemLabel,
+  formatDraftCount,
   isAppNavigationItemActive,
 } from "@/components/dashboard/app-navigation";
 
@@ -14,7 +16,7 @@ export function AppPrimaryNavigation({
   pathname,
 }: AppPrimaryNavigationProps) {
   return (
-    <nav aria-label="Primary" className="hidden lg:block">
+    <nav aria-label="Primary">
       <ul className="flex items-center gap-1">
         {APP_NAVIGATION_ITEMS.map((item) => {
           const active = isAppNavigationItemActive(pathname, item.match);
@@ -23,11 +25,7 @@ export function AppPrimaryNavigation({
             <li key={item.label}>
               <Link
                 href={item.href}
-                aria-label={
-                  item.match === "capture" && draftCount > 0
-                    ? `Capture, ${draftCount} ${draftCount === 1 ? "draft" : "drafts"} to review`
-                    : undefined
-                }
+                aria-label={appNavigationItemLabel(item, draftCount)}
                 aria-current={active ? "page" : undefined}
                 className={`flex h-9 items-center whitespace-nowrap rounded-full px-3.5 text-[15px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base ${
                   active
@@ -41,7 +39,7 @@ export function AppPrimaryNavigation({
                     aria-hidden="true"
                     className="ml-2 inline-flex min-w-5 items-center justify-center rounded-full bg-fg px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums text-night-fg"
                   >
-                    {draftCount > 99 ? "99+" : draftCount}
+                    {formatDraftCount(draftCount)}
                   </span>
                 ) : null}
               </Link>

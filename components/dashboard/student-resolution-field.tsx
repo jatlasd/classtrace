@@ -5,6 +5,7 @@ import { UserPlus } from "lucide-react";
 import { ROSTER_INPUT_CLASS_NAME } from "@/components/roster/form-styles";
 import { Button } from "@/components/ui/button";
 import type { CaptureRosterStudent } from "@/lib/students/resolve-capture-students";
+import { suggestRosterMatches } from "@/lib/students/suggest-roster-matches";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 export type StudentResolutionClassOption = {
@@ -99,6 +100,12 @@ export function StudentResolutionField({
 
     return matches.slice(0, MAX_ROSTER_RESULTS);
   }, [rosterStudents, searchQuery]);
+  const likelyStudents = useMemo(
+    () => (mention ? suggestRosterMatches(mention, rosterStudents) : []),
+    [mention, rosterStudents]
+  );
+  const [isSearchShown, setIsSearchShown] = useState(false);
+  const showsLikelyOnly = likelyStudents.length > 0 && !isSearchShown;
   const canCreate =
     displayName.trim().length > 0 && selectedClassGroupId.length > 0;
   const activeResult = visibleRosterStudents[activeResultIndex];
@@ -257,98 +264,143 @@ export function StudentResolutionField({
           </div>
         </form>
       ) : (
-        <div className="space-y-2">
-          <div>
-            <label
-              htmlFor={rosterSearchId}
-              className="label mb-1 block text-fg-2"
-            >
-              {mention ? "Match roster student" : "Choose roster student"}
-            </label>
-            <input
-              id={rosterSearchId}
-              type="search"
-              role="combobox"
-              autoComplete="off"
-              value={searchQuery}
-              placeholder="Search by name or @handle"
-              disabled={disabled}
-              aria-autocomplete="list"
-              aria-expanded={isSearchOpen}
-              aria-controls={rosterResultsId}
-              aria-activedescendant={
-                activeResult
-                  ? `${idPrefix}-roster-result-${activeResult.id}`
-                  : undefined
-              }
-              aria-describedby={errorId}
-              onFocus={() => setIsSearchOpen(true)}
-              onBlur={() => {
-                setIsSearchOpen(false);
-                setActiveResultIndex(-1);
-              }}
-              onChange={(event) => {
-                setSearchQuery(event.target.value);
-                setIsSearchOpen(true);
-                setActiveResultIndex(-1);
-              }}
-              onKeyDown={handleRosterSearchKeyDown}
-              className={ROSTER_INPUT_CLASS_NAME}
-            />
-            {isSearchOpen ? (
-              <div
-                id={rosterResultsId}
-                role="listbox"
-                aria-label="Roster matches"
-                className="mt-1 overflow-hidden rounded-sm border border-line-2 bg-plate shadow-lift"
-              >
-                {visibleRosterStudents.length > 0 ? (
-                  visibleRosterStudents.map((student, index) => (
-                    <button
-                      key={student.id}
-                      id={`${idPrefix}-roster-result-${student.id}`}
-                      type="button"
-                      role="option"
-                      tabIndex={-1}
-                      aria-selected={index === activeResultIndex}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onMouseEnter={() => setActiveResultIndex(index)}
-                      onClick={() => handleRosterStudentChoice(student)}
-                      className={`flex min-h-11 w-full items-center gap-2 border-b border-line px-3 py-2 text-left text-sm text-fg outline-none last:border-b-0 ${
-                        index === activeResultIndex
-                          ? "bg-live-soft"
-                          : "bg-plate hover:bg-well"
-                      }`}
-                    >
-                      <span className="font-medium">{student.displayName}</span>
-                      <span className="truncate font-mono text-xs text-fg-3">
-                        @{student.mentionHandle}
-                      </span>
-                    </button>
-                  ))
-                ) : (
-                  <p className="px-3 py-2 text-sm italic text-fg-2">
-                    No matching roster student.
-                  </p>
-                )}
+        <div className="space-y-3">
+          {likelyStudents.length > 0 ? (
+            <div role="group" aria-label="Did you mean">
+              <p className="label mb-1.5 text-fg-2">Did you mean</p>
+              <div className="flex flex-wrap gap-2">
+                {likelyStudents.map((student) => (
+                  <Button
+                    key={student.id}
+                    type="button"
+                    variant="outline"
+                    className="max-w-full bg-plate hover:bg-well"
+                    disabled={disabled}
+                    onClick={() => handleRosterStudentChoice(student)}
+                  >
+                    <span className="truncate">
+                      {student.displayName}{" "}
+                      {student.classGroupName ? (
+                        <span className="font-normal text-fg-2">
+                          · {student.classGroupName}
+                        </span>
+                      ) : null}
+                    </span>
+                  </Button>
+                ))}
+                {showsLikelyOnly ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="hover:bg-transparent"
+                    disabled={disabled}
+                    onClick={() => {
+                      setIsSearchShown(true);
+                      window.requestAnimationFrame(() =>
+                        document.getElementById(rosterSearchId)?.focus()
+                      );
+                    }}
+                  >
+                    Someone else
+                  </Button>
+                ) : null}
               </div>
-            ) : null}
-          </div>
-          {allowCreate ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={disabled}
-            onClick={() => {
-              setIsSearchOpen(false);
-              setIsCreatingNew(true);
-              onError("");
-            }}
-          >
-            <UserPlus aria-hidden="true" className="size-4" />
-            Add @{handle} as a new student
-          </Button>
+            </div>
+          ) : null}
+          {showsLikelyOnly ? null : (
+            <div>
+              <label
+                htmlFor={rosterSearchId}
+                className="label mb-1 block text-fg-2"
+              >
+                {mention ? "Find on your roster" : "Choose roster student"}
+              </label>
+              <input
+                id={rosterSearchId}
+                type="search"
+                role="combobox"
+                autoComplete="off"
+                value={searchQuery}
+                placeholder="Search by name or @handle"
+                disabled={disabled}
+                aria-autocomplete="list"
+                aria-expanded={isSearchOpen}
+                aria-controls={rosterResultsId}
+                aria-activedescendant={
+                  activeResult
+                    ? `${idPrefix}-roster-result-${activeResult.id}`
+                    : undefined
+                }
+                aria-describedby={errorId}
+                onFocus={() => setIsSearchOpen(true)}
+                onBlur={() => {
+                  setIsSearchOpen(false);
+                  setActiveResultIndex(-1);
+                }}
+                onChange={(event) => {
+                  setSearchQuery(event.target.value);
+                  setIsSearchOpen(true);
+                  setActiveResultIndex(-1);
+                }}
+                onKeyDown={handleRosterSearchKeyDown}
+                className={ROSTER_INPUT_CLASS_NAME}
+              />
+              {isSearchOpen ? (
+                <div
+                  id={rosterResultsId}
+                  role="listbox"
+                  aria-label="Roster matches"
+                  className="mt-1 overflow-hidden rounded-sm border border-line-2 bg-plate shadow-lift"
+                >
+                  {visibleRosterStudents.length > 0 ? (
+                    visibleRosterStudents.map((student, index) => (
+                      <button
+                        key={student.id}
+                        id={`${idPrefix}-roster-result-${student.id}`}
+                        type="button"
+                        role="option"
+                        tabIndex={-1}
+                        aria-selected={index === activeResultIndex}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onMouseEnter={() => setActiveResultIndex(index)}
+                        onClick={() => handleRosterStudentChoice(student)}
+                        className={`flex min-h-11 w-full items-center gap-2 border-b border-line px-3 py-2 text-left text-sm text-fg outline-none last:border-b-0 ${
+                          index === activeResultIndex
+                            ? "bg-live-soft"
+                            : "bg-plate hover:bg-well"
+                        }`}
+                      >
+                        <span className="font-medium">{student.displayName}</span>
+                        <span className="truncate font-mono text-xs text-fg-3">
+                          @{student.mentionHandle}
+                        </span>
+                      </button>
+                    ))
+                  ) : (
+                    <p className="px-3 py-2 text-sm italic text-fg-2">
+                      No matching roster student.
+                    </p>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          )}
+          {allowCreate && !showsLikelyOnly ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="-ml-3 h-auto min-h-11 whitespace-normal text-left [overflow-wrap:anywhere] hover:bg-transparent lg:min-h-8"
+              disabled={disabled}
+              onClick={() => {
+                setIsSearchOpen(false);
+                setIsCreatingNew(true);
+                onError("");
+              }}
+            >
+              <UserPlus aria-hidden="true" className="size-4" />
+              Add @{handle} as a new student
+            </Button>
           ) : null}
         </div>
       )}

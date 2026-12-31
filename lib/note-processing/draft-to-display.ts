@@ -6,7 +6,16 @@ import {
 import { getSavedEvidenceClassificationByParserKey } from "@/lib/evidence/evidence-classifications";
 import { ACADEMIC_DOMAINS, isFieldApplicable } from "./field-applicability";
 import { buildEvidenceNotePrefill } from "./build-evidence-note-prefill";
-import type { MatchResult, NoteDraft } from "./types";
+import { PERFORMANCE_LEXICON } from "./match-performance";
+import { BEHAVIOR_LEXICON } from "./match-behavior";
+import type { MatchResult, MatchSource, NoteDraft } from "./types";
+
+/** Why a value was filled in. `tentative` marks a guess without a clear cue. */
+export type FilingReason = { sources: MatchSource[]; tentative: boolean };
+
+export type FilingReasons = Partial<
+  Record<"evidenceType" | "topic" | "performance" | "behavior", FilingReason>
+>;
 
 export type DraftDisplay = {
   studentMentions: StudentMentionRef[];
@@ -15,7 +24,11 @@ export type DraftDisplay = {
   topic?: string;
   behavior?: string[];
   performance?: string;
+  /** The teacher's own follow-ups. Always empty until the teacher writes one. */
   followUps: string[];
+  /** ClassTrace's prompts. Shown as hints and never saved with evidence. */
+  suggestedFollowUps: string[];
+  reasons: FilingReasons;
   needsReview: boolean;
   cleanText: string;
 };
@@ -23,6 +36,16 @@ export type DraftDisplay = {
 function formatValue(value: string): string {
   if (value === "unclear" || value === "not_applicable") return "";
   return value.replace(/_/g, " ");
+}
+
+export const PERFORMANCE_CHOICES = PERFORMANCE_LEXICON.keys.map(formatValue);
+export const BEHAVIOR_CHOICES = BEHAVIOR_LEXICON.keys.map(formatValue);
+
+function toReason(matches: MatchResult[]): FilingReason {
+  return {
+    sources: matches.flatMap((match) => match.sources),
+    tentative: matches.every((match) => match.confidence === "low"),
+  };
 }
 
 function isVisibleMatch(match: MatchResult): boolean {
@@ -50,15 +73,15 @@ function isConfidentMatch(match: MatchResult): boolean {
   return isVisibleMatch(match) && match.confidence !== "low";
 }
 
-function resolveTopic(draft: NoteDraft): string | undefined {
+function resolveTopicMatch(draft: NoteDraft): MatchResult | undefined {
   const applicable = new Set(draft.applicableFields);
 
   if (isFieldApplicable("skill", applicable) && isConfidentMatch(draft.skill)) {
-    return formatValue(draft.skill.value);
+    return draft.skill;
   }
 
   if (isConfidentMatch(draft.domain) && ACADEMIC_DOMAINS.has(draft.domain.value)) {
-    return formatValue(draft.domain.value);
+    return draft.domain;
   }
 
   return undefined;
@@ -78,7 +101,19 @@ export function draftToDisplay(
   );
   const tags = draft.parsed.tags;
   const evidenceType = evidenceTypeLabel(draft);
-  const topic = resolveTopic(draft);
+  const topicMatch = resolveTopicMatch(draft);
+  const topic = topicMatch && formatValue(topicMatch.value);
+  const typeReason = toReason([draft.noteType]);
+  // Academic work with no stronger cue is filed as a check-in on that subject.
+  // That rule is dependable, so it is not presented to the teacher as a guess.
+  const typeFollowsSubject = draft.noteType.sources === draft.domain.sources;
+  const reasons: FilingReasons = {
+    evidenceType: {
+      ...typeReason,
+      tentative: typeReason.tentative && !typeFollowsSubject,
+    },
+    topic: topicMatch && toReason([topicMatch]),
+  };
 
   let performance: string | undefined;
   if (
@@ -86,15 +121,15 @@ export function draftToDisplay(
     isVisibleMatch(draft.performance)
   ) {
     performance = formatValue(draft.performance.value);
+    reasons.performance = toReason([draft.performance]);
   }
 
   let behavior: string[] | undefined;
   if (isFieldApplicable("behavior", applicable)) {
-    const values = draft.behavior
-      .filter(isVisibleMatch)
-      .map((match) => formatValue(match.value));
-    if (values.length > 0) {
-      behavior = values;
+    const matches = draft.behavior.filter(isVisibleMatch);
+    if (matches.length > 0) {
+      behavior = matches.map((match) => formatValue(match.value));
+      reasons.behavior = toReason(matches);
     }
   }
 
@@ -105,7 +140,9 @@ export function draftToDisplay(
     topic,
     behavior,
     performance,
-    followUps: draft.suggestedFollowUps,
+    followUps: [],
+    suggestedFollowUps: draft.suggestedFollowUps,
+    reasons,
     needsReview: draft.needsTeacherValidation || hasUnresolved,
     cleanText: buildEvidenceNotePrefill(draft.parsed.rawNote),
   };

@@ -1,5 +1,4 @@
 import { formatTagLabel, normalizeTag } from "@/lib/format-tag";
-import type { CaptureRosterStudent } from "@/lib/students/resolve-capture-students";
 import type { DraftDisplay } from "@/lib/note-processing/draft-to-display";
 
 export type InterpretationFields = {
@@ -11,12 +10,6 @@ export type InterpretationFields = {
   tags: string[];
   followUpNotes: string[];
 };
-
-type InterpretationStudentValidation =
-  | { status: "valid_one_student"; student: CaptureRosterStudent }
-  | { status: "no_student" }
-  | { status: "unresolved_student"; studentNames: string[] }
-  | { status: "multiple_students"; studentNames: string[] };
 
 export function displayToInterpretationFields(
   display: DraftDisplay
@@ -32,37 +25,6 @@ export function displayToInterpretationFields(
     tags: [...display.tags],
     followUpNotes: [...display.followUps],
   };
-}
-
-export function validateSingleStudentForInterpretation(
-  display: DraftDisplay
-): InterpretationStudentValidation {
-  if (display.studentMentions.length === 0) {
-    return { status: "no_student" };
-  }
-
-  const unresolved = display.studentMentions
-    .filter((ref) => ref.status === "unresolved")
-    .map((ref) => ref.mention);
-
-  if (unresolved.length > 0) {
-    return { status: "unresolved_student", studentNames: unresolved };
-  }
-
-  const resolvedStudents = new Map(
-    display.studentMentions
-      .filter((ref) => ref.status === "resolved")
-      .map((ref) => [ref.student.id, ref.student])
-  );
-  const students = [...resolvedStudents.values()];
-  if (students.length !== 1) {
-    return {
-      status: "multiple_students",
-      studentNames: students.map((student) => student.displayName),
-    };
-  }
-
-  return { status: "valid_one_student", student: students[0] };
 }
 
 export function buildValidatedEvidenceSummary(
@@ -94,64 +56,95 @@ export function buildValidatedEvidenceSummary(
   return parts.join(" · ");
 }
 
-/** One-line "filed as" description shown while a draft is under review. */
+/**
+ * One-line "filed as" description shown while a draft is under review. Tags
+ * are lowercase because that is how they are saved.
+ */
 export function formatFiling(fields: InterpretationFields): string {
   return [
     fields.evidenceType,
     fields.topic,
     fields.performance,
     ...(fields.behavior ?? []),
-    ...fields.tags.map(formatTagLabel),
+    ...fields.tags.map((tag) => formatTagLabel(tag).toLowerCase()),
   ]
     .filter(Boolean)
     .join(" · ");
 }
 
+/** Whether a draft's photo can be reviewed on this device. */
+export type DraftPhotoState = "none" | "loading" | "ready" | "elsewhere";
+
 export type ApprovalBlocker =
-  "student" | "evidence_type" | "content" | "date" | "photo";
+  | "student"
+  | "student_change"
+  | "photo_loading"
+  | "photo"
+  | "content"
+  | "evidence_type"
+  | "date";
+
+/** How a draft list names what the teacher still has to settle. */
+const BLOCKER_ATTENTION: Record<ApprovalBlocker, string> = {
+  student: "Needs a student",
+  student_change: "Changing student",
+  photo_loading: "Loading photo",
+  photo: "Photo not here",
+  content: "Needs a note",
+  evidence_type: "Needs a type",
+  date: "Needs a date",
+};
 
 export function reviewDraft({
   studentResolved,
-  photoMissing,
-  hasPhoto,
+  studentChanging = false,
+  photo,
   evidenceNote,
   fields,
   dateValid = true,
 }: {
   studentResolved: boolean;
-  photoMissing: boolean;
-  hasPhoto: boolean;
+  /** The teacher has started choosing someone else and has not finished. */
+  studentChanging?: boolean;
+  photo: DraftPhotoState;
   evidenceNote: string;
-  fields: InterpretationFields | null;
+  fields: InterpretationFields;
   dateValid?: boolean;
 }) {
   const note = evidenceNote.trim();
+  const hasPhoto = photo !== "none";
   const photoOnly = hasPhoto && !note;
   let blocker: ApprovalBlocker | null = null;
   if (!studentResolved) {
     blocker = "student";
-  } else if (photoMissing) {
+  } else if (studentChanging) {
+    blocker = "student_change";
+  } else if (photo === "loading") {
+    blocker = "photo_loading";
+  } else if (photo === "elsewhere") {
     blocker = "photo";
   } else if (!note && !hasPhoto) {
     blocker = "content";
   } else if (
     !photoOnly &&
-    (!fields?.evidenceType.trim() || fields.evidenceType === "Unclear")
+    (!fields.evidenceType.trim() || fields.evidenceType === "Unclear")
   ) {
     blocker = "evidence_type";
   } else if (!dateValid) {
     blocker = "date";
   }
 
-  const filing = fields ? formatFiling(fields) : "";
+  const filing = formatFiling(fields);
   return {
     blocker,
     filing,
+    photoOnly,
     preview: {
       note: note ||
         (hasPhoto ? "Photo evidence without a note." : "Evidence note needed."),
       filing: filing || (photoOnly ? "Photo evidence" : ""),
-      needsCorrection: blocker !== null,
+      /** What is still unsettled, or empty when it can be approved. */
+      attention: blocker ? BLOCKER_ATTENTION[blocker] : "",
     },
   };
 }
@@ -163,13 +156,19 @@ export function parseCommaSeparated(value: string): string[] {
     .filter(Boolean);
 }
 
+/** Tags are saved in lowercase, so review shows them that way too. */
 export function parseTags(value: string): string[] {
-  return parseCommaSeparated(value).map((tag) => normalizeTag(tag));
+  const tags = value
+    .split(/,|\s(?=#)/)
+    .map((tag) => normalizeTag(tag).toLowerCase())
+    .filter(Boolean);
+  return [...new Set(tags)];
 }
 
+/** Each line is one follow-up. A comma stays inside the teacher's sentence. */
 export function parseFollowUpNotes(value: string): string[] {
   return value
-    .split(/\n|,/)
+    .split("\n")
     .map((item) => item.trim())
     .filter(Boolean);
 }

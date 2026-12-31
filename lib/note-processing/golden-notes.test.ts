@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildNoteDraft } from "./build-note-draft";
 import { draftToDisplay } from "./draft-to-display";
+import { displayToInterpretationFields } from "@/lib/evidence/capture-validation";
 import { GOLDEN_NOTES } from "./golden-notes.fixture";
 
 const ROSTER = [
@@ -67,9 +68,11 @@ describe.each(Object.entries(GOLDEN_NOTES))("golden notes: %s", (_group, rows) =
     if (expected.evidenceQuality !== undefined) {
       expect(draft.evidenceQuality.value).toBe(expected.evidenceQuality);
     }
-    if (expected.followUps !== undefined) {
-      expect(display.followUps).toEqual(expected.followUps);
+    if (expected.suggestedFollowUps !== undefined) {
+      expect(display.suggestedFollowUps).toEqual(expected.suggestedFollowUps);
     }
+    expect(display.followUps).toEqual([]);
+    expect(displayToInterpretationFields(display).followUpNotes).toEqual([]);
     if (expected.needsReview !== undefined) {
       expect(display.needsReview).toBe(expected.needsReview);
     }

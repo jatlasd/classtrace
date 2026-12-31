@@ -47,6 +47,19 @@ export function isAppNavigationItemActive(
   return pathname === routes.roster || isStudentProfilePath(pathname);
 }
 
+/** Names the drafts waiting behind Capture, or leaves the visible label. */
+export function appNavigationItemLabel(
+  { match }: AppNavigationItem,
+  draftCount: number
+): string | undefined {
+  if (match !== "capture" || draftCount === 0) return undefined;
+  return `Capture, ${draftCount} ${draftCount === 1 ? "draft" : "drafts"} to review`;
+}
+
+export function formatDraftCount(draftCount: number): string {
+  return draftCount > 99 ? "99+" : String(draftCount);
+}
+
 export function getAppRouteLabel(pathname: string): string {
   if (pathname === routes.feed) return "Capture";
   if (pathname === routes.explore) return "Explore";

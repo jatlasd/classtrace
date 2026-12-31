@@ -1,722 +1,598 @@
 "use client";
 
-import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Check, Pencil } from "lucide-react";
 import {
   StudentResolutionField,
   type CreateStudentFromReviewInput,
   type CreateStudentFromReviewResult,
   type StudentResolutionClassOption,
 } from "@/components/dashboard/student-resolution-field";
+import { ReviewFiling } from "@/components/dashboard/review-filing";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { formatTagLabel } from "@/lib/format-tag";
 import {
-  buildValidatedEvidenceSummary,
-  displayToInterpretationFields,
-  reviewDraft,
-  type ApprovalBlocker,
-  joinFollowUpNotes,
-  joinOptionalList,
-  parseCommaSeparated,
-  parseFollowUpNotes,
-  parseTags,
-  validateSingleStudentForInterpretation,
-  type InterpretationFields,
-} from "@/lib/evidence/capture-validation";
+  localDateKey,
+  type DraftContent,
+  type DraftReviewChanges,
+  type FilingKey,
+} from "@/lib/drafts/draft-content";
 import {
-  getSavedEvidenceClassificationByLabel,
-  SAVED_EVIDENCE_CLASSIFICATION_LABELS,
-} from "@/lib/evidence/evidence-classifications";
+  correctFiling,
+  offerReread,
+  toReviewedEvidence,
+  type DraftDescription,
+} from "@/lib/drafts/draft-review";
+import type { ApprovalBlocker } from "@/lib/evidence/capture-validation";
 import type {
-  SaveValidatedEvidenceInput,
+  ReviewedEvidenceInput,
   SaveValidatedEvidenceResult,
   SaveValidatedEvidenceSuccess,
 } from "@/lib/evidence/save-validated-evidence";
-import type { DraftDisplay } from "@/lib/note-processing/draft-to-display";
+import { buildEvidenceNotePrefill } from "@/lib/note-processing/build-evidence-note-prefill";
 import type { CaptureRosterStudent } from "@/lib/students/resolve-capture-students";
-import { CalendarDays, Check, CheckCircle2, Pencil } from "lucide-react";
-import { EvidenceClassification } from "@/components/evidence/evidence-classification";
+import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 type InterpretationReviewPanelProps = {
-  display: DraftDisplay;
+  content: DraftContent;
+  review: DraftDescription;
+  timestamp: string;
+  earliestDate: string;
+  rosterStudents: CaptureRosterStudent[];
+  classGroups: StudentResolutionClassOption[];
+  isChangingStudent: boolean;
+  photoChangePending?: boolean;
+  /** Changes wait for one decision: save all of them, or none. */
+  hasUnsavedChanges: boolean;
+  onCancelChanges: () => void;
+  onSaveChanges: () => void;
+  isApproving: boolean;
+  /** Why the last approval saved nothing. */
+  approvalError: string;
+  /** The teacher just saved or cancelled, which removed the button they used. */
+  takesFocus?: boolean;
+  /** Controls that act on the whole draft, shown beside the student. */
+  actions?: React.ReactNode;
+  /** A decision about the whole draft that pauses its review. */
+  interruption?: React.ReactNode;
+  /** Something the teacher should know before approving. */
+  notice?: string;
+  photo?: React.ReactNode;
+  onChange: (changes: DraftReviewChanges) => void;
+  onChangingStudentChange: (isChanging: boolean) => void;
   onConfirm: (
-    saveInput: SaveValidatedEvidenceInput
+    reviewed: ReviewedEvidenceInput
   ) => Promise<SaveValidatedEvidenceResult>;
-  detailsOpen: boolean;
-  onDetailsOpenChange: (open: boolean) => void;
   onSaved?: (
     result: SaveValidatedEvidenceSuccess,
     student: CaptureRosterStudent
   ) => void;
-  rosterStudents: CaptureRosterStudent[];
-  classGroups: StudentResolutionClassOption[];
   onCreateStudent: (
     input: CreateStudentFromReviewInput
   ) => Promise<CreateStudentFromReviewResult>;
-  onSavePendingChange?: (isPending: boolean) => void;
-  onReviewProjectionChange?: (projection: DraftReviewProjection) => void;
-  hasPhoto?: boolean;
-  photoChangePending?: boolean;
-  photoResolutionRequired?: boolean;
-  capturedAt?: number;
-  workspaceCreatedAt: string;
+  onStudentPendingChange?: (isPending: boolean) => void;
 };
 
-export type DraftReviewProjection = {
-  note: string;
-  filing: string;
-  needsCorrection: boolean;
-  resolvedStudent?: CaptureRosterStudent;
+/** What approval says, and the step its button offers, while it is blocked. */
+const BLOCKED_APPROVAL: Record<
+  ApprovalBlocker,
+  { message: string; action: string }
+> = {
+  student: {
+    message: "Evidence belongs to one student.",
+    action: "Choose a student",
+  },
+  student_change: {
+    message: "Choose the new student, or keep the current one.",
+    action: "Choose a student",
+  },
+  photo_loading: {
+    message: "Loading the photo.",
+    action: "Go to the photo",
+  },
+  photo: {
+    message: "Choose the photo again or continue without it.",
+    action: "Go to the photo",
+  },
+  content: {
+    message: "Add an Evidence note or photo first.",
+    action: "Add a note",
+  },
+  evidence_type: {
+    message: "Choose an evidence type first.",
+    action: "Choose a type",
+  },
+  date: {
+    message:
+      "Choose a date from when your workspace began through today.",
+    action: "Fix the date",
+  },
 };
 
-type FormState = {
-  evidenceDate: string;
-  evidenceNote: string;
-  evidenceType: string;
-  topic: string;
-  performance: string;
-  behavior: string;
-  tags: string;
-  followUpNotes: string;
-};
+const LONG_NOTE_LENGTH = 280;
 
-function localDateInputValue(timestamp = Date.now()): string {
-  const date = new Date(timestamp);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function displayToFormState(
-  display: DraftDisplay,
-  photoOnly: boolean,
-  capturedAt?: number
-): FormState {
-  const fields = displayToInterpretationFields(display);
-  return {
-    evidenceDate: localDateInputValue(capturedAt),
-    evidenceNote: display.cleanText,
-    evidenceType: photoOnly ? "" : fields.evidenceType,
-    topic: photoOnly ? "" : (fields.topic ?? ""),
-    performance: photoOnly ? "" : (fields.performance ?? ""),
-    behavior: photoOnly ? "" : joinOptionalList(fields.behavior),
-    tags: photoOnly ? "" : fields.tags.map(formatTagLabel).join(", "),
-    followUpNotes: photoOnly ? "" : joinFollowUpNotes(fields.followUpNotes),
-  };
-}
-
-function approvalBlockerMessage(blocker: ApprovalBlocker): string {
-  switch (blocker) {
-    case "student":
-      return "Resolve one student before this record can be approved.";
-    case "evidence_type":
-      return "Choose a meaningful evidence type before approving this record.";
-    case "content":
-      return "Add an Evidence note or photo before approving this record.";
-    case "date":
-      return "Choose a valid evidence date before approving this record.";
-    case "photo":
-      return "Choose the photo again or continue without it before approving this record.";
-  }
-}
-
-function formatPreparedDate(value: string): string {
-  const [year, month, day] = value.split("-").map(Number);
-  const date = new Date(year, month - 1, day);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(date);
-}
-
-function formStateToFields(
-  form: FormState,
-  studentName: string
-): InterpretationFields {
-  const behavior = parseCommaSeparated(form.behavior);
-
-  return {
-    students: [studentName],
-    evidenceType: form.evidenceType,
-    topic: form.topic.trim() || undefined,
-    performance: form.performance.trim() || undefined,
-    behavior: behavior.length > 0 ? behavior : undefined,
-    tags: parseTags(form.tags),
-    followUpNotes: parseFollowUpNotes(form.followUpNotes),
-  };
-}
-
-const fieldInputClass = "field";
-
-function FieldRow({
-  label,
-  htmlFor,
-  children,
-}: {
-  label: string;
-  htmlFor: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="space-y-1">
-      <label htmlFor={htmlFor} className="label text-fg-2">
-        {label}
-      </label>
-      {children}
-    </div>
-  );
+function focusOnArrival(element: HTMLElement | null): void {
+  element?.focus();
 }
 
 export function InterpretationReviewPanel({
-  display,
-  onConfirm,
-  detailsOpen,
-  onDetailsOpenChange,
-  onSaved,
+  content,
+  review,
+  timestamp,
+  earliestDate,
   rosterStudents,
   classGroups,
-  onCreateStudent,
-  onSavePendingChange,
-  onReviewProjectionChange,
-  hasPhoto = false,
+  isChangingStudent,
   photoChangePending = false,
-  photoResolutionRequired = false,
-  capturedAt,
-  workspaceCreatedAt,
+  hasUnsavedChanges,
+  onCancelChanges,
+  onSaveChanges,
+  isApproving,
+  approvalError,
+  takesFocus = false,
+  actions,
+  interruption,
+  notice,
+  photo,
+  onChange,
+  onChangingStudentChange,
+  onConfirm,
+  onSaved,
+  onCreateStudent,
+  onStudentPendingChange,
 }: InterpretationReviewPanelProps) {
-  const panelRef = useRef<HTMLDivElement>(null);
-  const noteRef = useRef<HTMLTextAreaElement>(null);
-  const fieldIdPrefix = useId();
-  const evidenceNoteId = `${fieldIdPrefix}-evidence-note`;
-  const evidenceDateId = `${fieldIdPrefix}-evidence-date`;
-  const evidenceTypeId = `${fieldIdPrefix}-evidence-type`;
-  const topicId = `${fieldIdPrefix}-topic`;
-  const performanceId = `${fieldIdPrefix}-performance`;
-  const behaviorId = `${fieldIdPrefix}-behavior`;
-  const tagsId = `${fieldIdPrefix}-tags`;
-  const followUpsId = `${fieldIdPrefix}-follow-ups`;
-  const studentResolutionErrorId = `${fieldIdPrefix}-student-resolution-error`;
-  const initialPhotoOnly = hasPhoto && !display.cleanText.trim();
-  const [form, setForm] = useState<FormState>(() =>
-    displayToFormState(display, initialPhotoOnly, capturedAt)
-  );
-  const [validationError, setValidationError] = useState("");
-  const validationErrorRef = useRef<HTMLParagraphElement | null>(null);
-  const studentResolutionRef = useRef<HTMLDivElement | null>(null);
-  const [studentResolutionError, setStudentResolutionError] = useState("");
-  const [resolvedStudentOverride, setResolvedStudentOverride] =
-    useState<CaptureRosterStudent | null>(null);
+  const idPrefix = useId();
+  const noteInputId = `${idPrefix}-note`;
+  const studentErrorId = `${idPrefix}-student-error`;
+  const studentHeadingRef = useRef<HTMLHeadingElement>(null);
+  const studentResolverRef = useRef<HTMLDivElement>(null);
+  const photoRef = useRef<HTMLDivElement>(null);
+  const noteInputRef = useRef<HTMLTextAreaElement>(null);
+  const editNoteRef = useRef<HTMLButtonElement>(null);
+  const changeStudentRef = useRef<HTMLButtonElement>(null);
+  const filingHeadingRef = useRef<HTMLHeadingElement>(null);
+  const typeRef = useRef<HTMLSelectElement>(null);
+  const dateRef = useRef<HTMLInputElement>(null);
+
+  const [isEditingNote, setIsEditingNote] = useState(false);
   const [isResolvingStudent, setIsResolvingStudent] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const [studentError, setStudentError] = useState("");
   const [savedEvidenceId, setSavedEvidenceId] = useState("");
-  const parsedStudentValidation =
-    validateSingleStudentForInterpretation(display);
-  const student = resolvedStudentOverride ??
-    (parsedStudentValidation.status === "valid_one_student"
-      ? parsedStudentValidation.student
-      : null);
-  const unresolvedMention =
-    parsedStudentValidation.status === "unresolved_student" &&
-    parsedStudentValidation.studentNames.length === 1
-      ? parsedStudentValidation.studentNames[0]
-      : "";
-  const needsStudentResolution =
-    parsedStudentValidation.status === "unresolved_student" ||
-    parsedStudentValidation.status === "no_student";
-  const isBusy = isSaving || isResolvingStudent;
-  const minimumEvidenceDate = localDateInputValue(
-    new Date(workspaceCreatedAt).getTime()
+  const [filingAnnouncement, setFilingAnnouncement] = useState("");
+
+  const { blocker, draftStudent, student, evidenceNote, photoOnly } = review;
+  const unmatchedMention =
+    draftStudent.status === "unmatched" ? draftStudent.mention : "";
+  const originalNote = useMemo(
+    () => buildEvidenceNotePrefill(content.rawNote),
+    [content.rawNote]
   );
-  const maximumEvidenceDate = localDateInputValue();
-  const evidenceNote = form.evidenceNote.trim();
-  const fields = formStateToFields(form, student?.displayName ?? "");
-  const { blocker: approvalBlocker, filing, preview } = reviewDraft({
-    studentResolved: Boolean(student),
-    photoMissing: photoResolutionRequired,
-    hasPhoto,
-    evidenceNote,
-    fields,
-    dateValid:
-      form.evidenceDate >= minimumEvidenceDate &&
-      form.evidenceDate <= maximumEvidenceDate,
-  });
-  const matchingStudent =
-    approvalBlocker === "student" && needsStudentResolution;
-  const showDetails = detailsOpen || approvalBlocker !== null;
-  const { note, filing: previewFiling, needsCorrection } = preview;
-  const publishReview = useEffectEvent((projection: DraftReviewProjection) => {
-    onReviewProjectionChange?.(projection);
-  });
+  const reread = useMemo(() => offerReread(content), [content]);
+  const isLocked = isApproving || isResolvingStudent || Boolean(savedEvidenceId);
 
   useEffect(() => {
-    publishReview({
-      note,
-      filing: previewFiling,
-      needsCorrection,
-      resolvedStudent: resolvedStudentOverride ?? undefined,
+    if (takesFocus) studentHeadingRef.current?.focus({ preventScroll: true });
+  }, [takesFocus]);
+
+  function focusSoon(target: React.RefObject<HTMLElement | null>): void {
+    window.requestAnimationFrame(() => target.current?.focus());
+  }
+
+  function handleCorrection(key: FilingKey, value: string): void {
+    onChange(correctFiling(content, key, value));
+  }
+
+  function handleReread(reading: DraftContent["reading"]): void {
+    onChange({ reading });
+    setFilingAnnouncement("Filing updated from your note.");
+    focusSoon(filingHeadingRef);
+  }
+
+  function openNoteEditor(): void {
+    setIsEditingNote(true);
+    window.requestAnimationFrame(() => {
+      const input = noteInputRef.current;
+      input?.focus();
+      input?.setSelectionRange(input.value.length, input.value.length);
     });
-  }, [note, previewFiling, needsCorrection, resolvedStudentOverride]);
-
-  useEffect(() => {
-    if (approvalBlocker && !detailsOpen) {
-      onDetailsOpenChange(true);
-    }
-  }, [approvalBlocker, detailsOpen, onDetailsOpenChange]);
-
-  function updateField<K extends keyof FormState>(key: K, value: FormState[K]) {
-    setForm((current) => ({ ...current, [key]: value }));
   }
 
-  function showValidationError(message: string): void {
-    setValidationError(message);
-    window.requestAnimationFrame(() => validationErrorRef.current?.focus());
+  function closeNoteEditor(): void {
+    setIsEditingNote(false);
+    focusSoon(editNoteRef);
   }
 
-  function showStudentResolutionError(message: string): void {
-    setStudentResolutionError(message);
-    if (message) {
-      window.requestAnimationFrame(() => studentResolutionRef.current?.focus());
-    }
+  function showStudentError(message: string): void {
+    setStudentError(message);
+    if (message) focusSoon(studentResolverRef);
   }
 
-  function handleStudentResolved(student: CaptureRosterStudent): void {
-    setResolvedStudentOverride(student);
-    onDetailsOpenChange(false);
-    panelRef.current?.focus();
-    setStudentResolutionError("");
-    setValidationError("");
+  function handleStudentResolved(next: CaptureRosterStudent): void {
+    onChange({ rosterStudentId: next.id });
+    onChangingStudentChange(false);
+    setStudentError("");
+    focusSoon(studentHeadingRef);
   }
 
-  function handleStudentResolutionReset(): void {
-    setResolvedStudentOverride(null);
-  }
-
-  function handleStudentResolutionPendingChange(isPending: boolean): void {
-    setIsResolvingStudent(isPending);
-    onSavePendingChange?.(isPending);
-  }
-
-  async function handleConfirm() {
-    if (
-      isBusy ||
-      photoChangePending ||
-      approvalBlocker ||
-      savedEvidenceId ||
-      !student
-    ) {
-      return;
-    }
-
-    const hasStructuredFields = Boolean(
-      fields.evidenceType.trim() ||
-      fields.topic ||
-      fields.performance ||
-      fields.behavior?.length ||
-      fields.tags.length ||
-      fields.followUpNotes.length
+  function openStudentChange(): void {
+    setStudentError("");
+    onChangingStudentChange(true);
+    window.requestAnimationFrame(() =>
+      studentResolverRef.current?.querySelector<HTMLElement>("input")?.focus()
     );
-    const summary = hasStructuredFields
-      ? buildValidatedEvidenceSummary(fields)
-      : undefined;
+  }
 
-    setValidationError("");
-    setStudentResolutionError("");
-    setIsSaving(true);
-    onSavePendingChange?.(true);
+  function keepStudent(): void {
+    setStudentError("");
+    onChangingStudentChange(false);
+    focusSoon(changeStudentRef);
+  }
 
-    let result: SaveValidatedEvidenceResult;
-    const saveInput: SaveValidatedEvidenceInput = {
-      rosterStudentId: student.id,
-      evidenceDate: form.evidenceDate,
-      evidenceDateOffsetMinutes: new Date().getTimezoneOffset(),
-      evidenceNote: evidenceNote || undefined,
-      summary,
-      evidenceType: fields.evidenceType || undefined,
-      topic: fields.topic,
-      performance: fields.performance,
-      behavior: fields.behavior,
-      tags: fields.tags,
-      followUpNotes: fields.followUpNotes,
-    };
-
-    try {
-      result = await onConfirm(saveInput);
-    } catch {
-      result = { success: false, error: "Failed to save evidence." };
-    } finally {
-      setIsSaving(false);
-      onSavePendingChange?.(false);
+  function goToBlocker(target: ApprovalBlocker): void {
+    switch (target) {
+      case "student":
+      case "student_change":
+        studentResolverRef.current
+          ?.querySelector<HTMLElement>("button, input")
+          ?.focus();
+        return;
+      case "photo_loading":
+      case "photo":
+        photoRef.current?.focus();
+        return;
+      case "content":
+        openNoteEditor();
+        return;
+      case "evidence_type":
+        typeRef.current?.focus();
+        return;
+      case "date":
+        dateRef.current?.focus();
     }
+  }
 
-    if (result.success) {
-      setSavedEvidenceId(result.evidenceId);
-      onSaved?.(result, student);
+  async function handleApprove(): Promise<void> {
+    if (isLocked || photoChangePending) return;
+    const reviewed = toReviewedEvidence(
+      content,
+      review,
+      new Date().getTimezoneOffset()
+    );
+    if (blocker || !student || !reviewed) {
+      goToBlocker(blocker ?? "student");
       return;
     }
 
-    showValidationError(result.error);
+    const result = await onConfirm(reviewed);
+    if (!result.success) return;
+    setSavedEvidenceId(result.evidenceId);
+    onSaved?.(result, student);
   }
+
+  const showResolver = !student || isChangingStudent;
 
   return (
     <div
-      ref={panelRef}
-      tabIndex={-1}
-      aria-busy={isBusy || photoChangePending}
-      className="pt-1 outline-none focus-visible:ring-2 focus-visible:ring-live"
+      aria-busy={isApproving || isResolvingStudent || photoChangePending}
+      className="flex flex-1 flex-col"
     >
-      {showDetails ? (
-        <div className={matchingStudent ? "sr-only" : "mb-4"}>
-          <h4
-            className={`label ${approvalBlocker ? "text-danger" : "text-live"}`}
+      <div className="px-4 pt-4 [overflow-wrap:anywhere] sm:px-6 sm:pt-5">
+        <div className="flex items-start justify-between gap-3">
+          <h3
+            ref={studentHeadingRef}
+            tabIndex={-1}
+            className="min-w-0 pt-1 font-display text-[1.75rem] font-semibold leading-tight outline-none"
           >
-            {approvalBlocker ? "Needs correction" : "Edit note or details"}
-          </h4>
-          <p className="mt-1.5 text-sm leading-relaxed text-fg-2">
-            {approvalBlocker
-              ? approvalBlockerMessage(approvalBlocker)
-              : "Adjust what ClassTrace prepared. Only the record you approve becomes permanent."}
-          </p>
-        </div>
-      ) : (
-        <h4 className="sr-only">Prepared for approval</h4>
-      )}
-
-      {!showDetails ? (
-        <section aria-label="Prepared evidence record">
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
-            <span className="label text-fg-2">Evidence note</span>
-            <span className="flex items-center gap-1.5 text-sm tabular-nums text-fg-2">
-              <CalendarDays aria-hidden="true" className="size-4" />
-              <span className="sr-only">Evidence date: </span>
-              <time dateTime={form.evidenceDate}>
-                {formatPreparedDate(form.evidenceDate)}
-              </time>
-            </span>
+            {student
+              ? student.displayName
+              : unmatchedMention
+                ? `Who is @${unmatchedMention}?`
+                : draftStudent.status === "unavailable"
+                  ? "Choose the student again"
+                  : "Who is this about?"}
+          </h3>
+          <div className="-mr-2 flex shrink-0 items-center">
+            {student && !interruption ? (
+              <Button
+                ref={changeStudentRef}
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-expanded={isChangingStudent}
+                className="h-11 px-2 hover:bg-transparent aria-expanded:bg-transparent lg:h-10"
+                disabled={isLocked}
+                onClick={isChangingStudent ? keepStudent : openStudentChange}
+              >
+                {isChangingStudent ? "Keep student" : "Change student"}
+              </Button>
+            ) : null}
+            {actions}
           </div>
-          {evidenceNote ? (
-            <p className="max-w-3xl whitespace-pre-wrap break-words text-xl leading-normal text-fg [overflow-wrap:anywhere]">
-              {evidenceNote}
-            </p>
-          ) : (
-            <p className="text-sm italic text-fg-2">
-              Photo only. No Evidence note.
-            </p>
-          )}
-
-          {filing && (
-            <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-line bg-base px-4 py-3">
-              <span className="label w-full text-fg-2">Filed as</span>
-              {fields.evidenceType ? (
-                <EvidenceClassification label={fields.evidenceType} />
-              ) : null}
-              {[
-                fields.topic,
-                fields.performance,
-                ...(fields.behavior ?? []),
-                ...fields.tags.map(formatTagLabel),
-              ]
+        </div>
+        <p className="text-sm text-fg-2">
+          {student
+            ? [`@${student.mentionHandle}`, student.classGroupName]
                 .filter(Boolean)
-                .map((detail, index) => (
-                  <span
-                    key={index}
-                    className="break-words font-mono text-[0.8125rem] text-fg-2 [overflow-wrap:anywhere]"
-                  >
-                    {detail}
-                  </span>
-                ))}
-            </div>
-          )}
+                .join(" · ")
+            : unmatchedMention
+              ? "No one on your roster has that handle."
+              : draftStudent.status === "unavailable"
+                ? "The student you chose is not on your active roster."
+                : "Choose one student from your roster."}
+        </p>
+      </div>
 
-          {fields.followUpNotes.length > 0 ? (
-            <p className="mt-3 border-l-2 border-live-bright pl-3 text-sm leading-relaxed text-fg-2">
-              <span className="label mr-2 text-live">Follow up</span>
-              {fields.followUpNotes.join(" · ")}
-            </p>
-          ) : null}
-        </section>
+      {interruption ? (
+        <div className="px-4 py-5 sm:px-6">{interruption}</div>
       ) : null}
 
-      {showDetails ? (
-        <div
-          id={`${fieldIdPrefix}-details`}
-          className="grid gap-3 sm:grid-cols-2"
-        >
-          {needsStudentResolution ? (
+      <div hidden={Boolean(interruption)} className="flex flex-1 flex-col">
+        <div className="space-y-5 px-4 pb-6 pt-3 sm:px-6">
+          {notice ? (
+            <p className="rounded-lg bg-live-soft p-3 text-sm text-fg">{notice}</p>
+          ) : null}
+          {showResolver ? (
             <div
-              ref={studentResolutionRef}
+              ref={studentResolverRef}
               tabIndex={-1}
-              className="space-y-3 rounded-md border-l-2 border-live-bright bg-live-soft px-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-plate sm:col-span-2 sm:px-4"
+              className="space-y-3 rounded-lg bg-live-soft p-3 outline-none focus-visible:ring-2 focus-visible:ring-fg sm:p-4"
+              onKeyDown={(event) => {
+                if (event.key !== "Escape" || !isChangingStudent) return;
+                event.preventDefault();
+                keepStudent();
+              }}
             >
-              {resolvedStudentOverride ? (
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <CheckCircle2
-                      aria-hidden="true"
-                      className="size-4 shrink-0 text-fg"
-                    />
-                    <p className="min-w-0 text-sm text-fg">
-                      <span className="font-medium">Student:</span>{" "}
-                      {resolvedStudentOverride.displayName}
-                    </p>
-                  </div>
-                  {!savedEvidenceId ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      disabled={isBusy}
-                      onClick={handleStudentResolutionReset}
-                    >
-                      Change student
-                    </Button>
-                  ) : null}
-                </div>
-              ) : (
-                <>
-                  {unresolvedMention && (
-                    <p className="text-sm font-medium text-fg [overflow-wrap:anywhere]">
-                      Resolve @{unresolvedMention}
-                    </p>
-                  )}
-                  <StudentResolutionField
-                    mention={unresolvedMention}
-                    rosterStudents={rosterStudents}
-                    classGroups={classGroups}
-                    disabled={isBusy || Boolean(savedEvidenceId)}
-                    errorId={
-                      studentResolutionError
-                        ? studentResolutionErrorId
-                        : undefined
-                    }
-                    onResolve={handleStudentResolved}
-                    onCreateStudent={onCreateStudent}
-                    onPendingChange={handleStudentResolutionPendingChange}
-                    onError={showStudentResolutionError}
-                    allowCreate={Boolean(unresolvedMention)}
-                  />
-                  {studentResolutionError ? (
-                    <p
-                      id={studentResolutionErrorId}
-                      role="alert"
-                      className="text-sm text-danger"
-                    >
-                      {studentResolutionError}
-                    </p>
-                  ) : null}
-                </>
-              )}
+              <StudentResolutionField
+                key={isChangingStudent ? "change" : "match"}
+                mention={isChangingStudent ? "" : unmatchedMention}
+                rosterStudents={rosterStudents}
+                classGroups={classGroups}
+                disabled={isLocked}
+                errorId={studentError ? studentErrorId : undefined}
+                onResolve={handleStudentResolved}
+                onCreateStudent={onCreateStudent}
+                onPendingChange={(isPending) => {
+                  setIsResolvingStudent(isPending);
+                  onStudentPendingChange?.(isPending);
+                }}
+                onError={showStudentError}
+                allowCreate={!isChangingStudent && Boolean(unmatchedMention)}
+              />
+              {studentError ? (
+                <p
+                  id={studentErrorId}
+                  role="alert"
+                  className="text-sm text-danger"
+                >
+                  {studentError}
+                </p>
+              ) : null}
             </div>
           ) : null}
 
-          {matchingStudent ? (
-            evidenceNote && (
-              <p className="whitespace-pre-wrap text-fg [overflow-wrap:anywhere] sm:col-span-2">
-                {evidenceNote}
+          {photo ? (
+            <div
+              ref={photoRef}
+              tabIndex={-1}
+              className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-fg"
+            >
+              {photo}
+            </div>
+          ) : null}
+
+          <section aria-labelledby={`${idPrefix}-note-heading`}>
+            <div className="flex min-h-11 items-center justify-between gap-3 lg:min-h-9">
+              <h4
+                id={`${idPrefix}-note-heading`}
+                className="label text-fg-2"
+              >
+                Evidence note
+              </h4>
+              {!isEditingNote ? (
+                <Button
+                  ref={editNoteRef}
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="-mr-3 h-11 hover:bg-transparent lg:h-9"
+                  disabled={isLocked}
+                  onClick={openNoteEditor}
+                >
+                  <Pencil aria-hidden="true" />
+                  {evidenceNote ? "Edit note" : "Add a note"}
+                </Button>
+              ) : null}
+            </div>
+            {isEditingNote ? (
+              <div>
+                <Textarea
+                  ref={noteInputRef}
+                  id={noteInputId}
+                  aria-labelledby={`${idPrefix}-note-heading`}
+                  aria-describedby={`${idPrefix}-note-hint`}
+                  value={content.evidenceNote}
+                  rows={3}
+                  maxLength={INPUT_LIMITS.draftNote}
+                  disabled={isLocked}
+                  className="min-h-24! resize-none py-2.5! text-[17px]"
+                  onChange={(event) => onChange({ evidenceNote: event.target.value })}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Escape") return;
+                    // Like Done. Only Cancel drops a note, which can be long.
+                    event.preventDefault();
+                    closeNoteEditor();
+                  }}
+                />
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <p
+                    id={`${idPrefix}-note-hint`}
+                    className="text-[13px] text-fg-2"
+                  >
+                    Nothing here is saved until you choose Save changes.
+                  </p>
+                  <div className="ml-auto flex gap-1">
+                    {content.evidenceNote !== originalNote ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={isLocked}
+                        onClick={() => {
+                          onChange({ evidenceNote: originalNote });
+                          noteInputRef.current?.focus();
+                        }}
+                      >
+                        Restore original
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={isLocked}
+                      onClick={closeNoteEditor}
+                    >
+                      Done
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <p
+                className={`max-w-3xl whitespace-pre-wrap [overflow-wrap:anywhere] ${
+                  !evidenceNote
+                    ? "text-[15px] text-fg-2"
+                    : evidenceNote.length > LONG_NOTE_LENGTH
+                      ? "text-[17px] leading-relaxed text-fg"
+                      : "text-xl leading-normal text-fg"
+                }`}
+              >
+                {evidenceNote ||
+                  (photoOnly
+                    ? "This photo has no note. You can approve it as it is."
+                    : "Nothing written yet.")}
               </p>
-            )
+            )}
+          </section>
+
+          <section aria-labelledby={`${idPrefix}-filing-heading`}>
+            <h4
+              ref={filingHeadingRef}
+              id={`${idPrefix}-filing-heading`}
+              tabIndex={-1}
+              className="label border-b border-line-2 pb-2 text-fg-2 outline-none"
+            >
+              Filed as
+            </h4>
+            {reread ? (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg bg-live-soft px-3 py-2">
+                <p className="min-w-0 flex-1 basis-52 text-sm text-fg [overflow-wrap:anywhere]">
+                  Your new wording reads as{" "}
+                  <span className="font-semibold">{reread.changes}</span>.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isLocked}
+                  onClick={() => handleReread(reread.source)}
+                >
+                  Use new reading
+                </Button>
+              </div>
+            ) : null}
+            <ReviewFiling
+              values={review.values}
+              readValues={review.readValues}
+              reasons={review.reasons}
+              photoOnly={photoOnly}
+              disabled={isLocked}
+              date={{
+                value: content.evidenceDate,
+                initialValue: content.capturedOn,
+                min: earliestDate,
+                max: localDateKey(),
+                capturedAt: timestamp,
+              }}
+              typeRef={typeRef}
+              dateRef={dateRef}
+              onChange={handleCorrection}
+              onDateChange={(evidenceDate) => onChange({ evidenceDate })}
+            />
+            {review.suggestedFollowUps.length > 0 ? (
+              <p className="mt-2 text-[13px] leading-relaxed text-fg-2">
+                <span className="font-semibold">Suggestion, not saved:</span>{" "}
+                {review.suggestedFollowUps.join(" · ")}
+              </p>
+            ) : null}
+            <p role="status" className="sr-only">
+              {filingAnnouncement}
+            </p>
+          </section>
+        </div>
+
+        <div className="sticky bottom-0 mt-auto flex flex-col gap-2 border-t border-line bg-plate px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
+          {hasUnsavedChanges ? (
+            <>
+              <p role="status" className="text-sm text-fg-2">
+                Unsaved changes. They stay on this device until you save.
+              </p>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button type="button" variant="outline" disabled={isLocked || photoChangePending} onClick={onCancelChanges}>
+                  Cancel
+                </Button>
+                <Button type="button" variant="solid" disabled={isLocked || photoChangePending || isChangingStudent} onClick={onSaveChanges}>
+                  Save changes
+                </Button>
+              </div>
+            </>
           ) : (
             <>
-              <div className="space-y-1 sm:col-span-2">
-                <label htmlFor={evidenceNoteId} className="label text-fg-2">
-                  Evidence note
-                </label>
-                <Textarea
-                  ref={noteRef}
-                  id={evidenceNoteId}
-                  value={form.evidenceNote}
-                  onChange={(e) => updateField("evidenceNote", e.target.value)}
-                  rows={3}
-                  disabled={isBusy || Boolean(savedEvidenceId)}
-                  className="min-h-24! resize-none py-2.5! text-[17px]"
-                />
-                <p className="text-xs leading-relaxed text-fg-3">
-                  {hasPhoto
-                    ? "Optional for photo evidence. Any note is saved exactly as shown."
-                    : "This note will be saved exactly as shown."}
-                </p>
+              <div
+                aria-live="polite"
+                className={`min-w-0 text-sm text-fg-2 ${
+                  approvalError || photoChangePending || blocker ? "" : "max-sm:hidden"
+                }`}
+              >
+                {approvalError ? (
+                  <p
+                    ref={focusOnArrival}
+                    role="alert"
+                    tabIndex={-1}
+                    className="text-danger outline-none focus-visible:ring-2 focus-visible:ring-fg"
+                  >
+                    {approvalError}
+                  </p>
+                ) : photoChangePending ? (
+                  <p>Finishing photo processing…</p>
+                ) : blocker ? (
+                  <p>{BLOCKED_APPROVAL[blocker].message}</p>
+                ) : student ? (
+                  <p>Saves to {student.displayName}’s trace.</p>
+                ) : null}
               </div>
-
-              <FieldRow label="Evidence date" htmlFor={evidenceDateId}>
-                <input
-                  id={evidenceDateId}
-                  type="date"
-                  min={minimumEvidenceDate}
-                  max={maximumEvidenceDate}
-                  value={form.evidenceDate}
-                  onChange={(event) =>
-                    updateField("evidenceDate", event.target.value)
-                  }
-                  disabled={isBusy || Boolean(savedEvidenceId)}
-                  required
-                  className={fieldInputClass}
-                />
-              </FieldRow>
-
-              <div className="flex items-center gap-3 pt-2 sm:col-span-2">
-                <p className="label shrink-0 text-fg-3">Structured details</p>
-                <span aria-hidden="true" className="h-px flex-1 bg-line" />
-              </div>
-
-              <FieldRow label="Evidence type" htmlFor={evidenceTypeId}>
-                <select
-                  id={evidenceTypeId}
-                  value={form.evidenceType}
-                  onChange={(e) => updateField("evidenceType", e.target.value)}
-                  disabled={isBusy || Boolean(savedEvidenceId)}
-                  className={fieldInputClass}
-                >
-                  <option value="">Optional for photo-only evidence</option>
-                  {!getSavedEvidenceClassificationByLabel(
-                    form.evidenceType
-                  ) && (
-                    <option value={form.evidenceType}>
-                      {form.evidenceType}
-                    </option>
-                  )}
-                  {SAVED_EVIDENCE_CLASSIFICATION_LABELS.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </select>
-              </FieldRow>
-
-              <FieldRow label="Topic / skill" htmlFor={topicId}>
-                <input
-                  id={topicId}
-                  type="text"
-                  value={form.topic}
-                  onChange={(e) => updateField("topic", e.target.value)}
-                  disabled={isBusy || Boolean(savedEvidenceId)}
-                  className={fieldInputClass}
-                />
-              </FieldRow>
-
-              <FieldRow label="Performance" htmlFor={performanceId}>
-                <input
-                  id={performanceId}
-                  type="text"
-                  value={form.performance}
-                  onChange={(e) => updateField("performance", e.target.value)}
-                  disabled={isBusy || Boolean(savedEvidenceId)}
-                  className={fieldInputClass}
-                />
-              </FieldRow>
-
-              <FieldRow label="Behavior / work habit" htmlFor={behaviorId}>
-                <input
-                  id={behaviorId}
-                  type="text"
-                  value={form.behavior}
-                  onChange={(e) => updateField("behavior", e.target.value)}
-                  disabled={isBusy || Boolean(savedEvidenceId)}
-                  className={fieldInputClass}
-                />
-              </FieldRow>
-
-              <FieldRow label="Tags" htmlFor={tagsId}>
-                <input
-                  id={tagsId}
-                  type="text"
-                  value={form.tags}
-                  onChange={(e) => updateField("tags", e.target.value)}
-                  disabled={isBusy || Boolean(savedEvidenceId)}
-                  className={fieldInputClass}
-                />
-              </FieldRow>
-
-              <div className="space-y-1 sm:col-span-2">
-                <label htmlFor={followUpsId} className="label text-fg-2">
-                  Follow-up notes
-                </label>
-                <Textarea
-                  id={followUpsId}
-                  value={form.followUpNotes}
-                  onChange={(e) => updateField("followUpNotes", e.target.value)}
-                  rows={2}
-                  disabled={isBusy || Boolean(savedEvidenceId)}
-                  className="min-h-16! resize-none py-2.5! text-[16px]"
-                />
-              </div>
+              <Button
+                type="button"
+                variant={blocker ? "outline" : "solid"}
+                data-approve-draft=""
+                className="h-12 w-full rounded-full px-6 text-[15px] sm:w-auto lg:h-11"
+                disabled={isLocked || photoChangePending}
+                onClick={handleApprove}
+              >
+                {blocker ? (
+                  BLOCKED_APPROVAL[blocker].action
+                ) : (
+                  <>
+                    <Check aria-hidden="true" />
+                    {savedEvidenceId
+                      ? "Evidence saved"
+                      : isApproving
+                        ? "Saving evidence…"
+                        : "Approve and save"}
+                  </>
+                )}
+              </Button>
             </>
           )}
         </div>
-      ) : null}
-
-      <div aria-live="polite" className="mt-3 empty:mt-0">
-        {validationError ? (
-          <p
-            ref={validationErrorRef}
-            role="alert"
-            tabIndex={-1}
-            className="text-sm text-danger outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-plate"
-          >
-            {validationError}
-          </p>
-        ) : isSaving ? (
-          <p className="text-sm text-fg-2">Saving evidence…</p>
-        ) : photoChangePending ? (
-          <p className="text-sm text-fg-2">Finishing photo processing…</p>
-        ) : null}
-      </div>
-
-      <div
-        className={`mt-6 flex flex-col gap-2 empty:mt-0 sm:flex-row-reverse sm:flex-wrap sm:items-center sm:justify-between ${
-          showDetails && !approvalBlocker
-            ? "sticky bottom-0 border-t border-line bg-plate py-3"
-            : ""
-        }`}
-      >
-        {!approvalBlocker ? (
-          <Button
-            variant="solid"
-            className="w-full rounded-full sm:w-auto lg:h-11 lg:px-5"
-            disabled={isBusy || photoChangePending || Boolean(savedEvidenceId)}
-            onClick={handleConfirm}
-          >
-            <Check aria-hidden="true" />
-            {savedEvidenceId
-              ? "Evidence saved"
-              : isSaving
-                ? "Saving evidence…"
-                : "Approve and save"}
-          </Button>
-        ) : null}
-        {!showDetails ? (
-          <Button
-            variant="ghost"
-            disabled={isBusy}
-            aria-expanded={false}
-            aria-controls={`${fieldIdPrefix}-details`}
-            onClick={() => {
-              onDetailsOpenChange(true);
-              window.requestAnimationFrame(() => noteRef.current?.focus());
-            }}
-          >
-            <Pencil aria-hidden="true" />
-            Edit note or details
-          </Button>
-        ) : !approvalBlocker ? (
-          <Button
-            variant="ghost"
-            disabled={isBusy}
-            aria-expanded={true}
-            aria-controls={`${fieldIdPrefix}-details`}
-            onClick={() => {
-              onDetailsOpenChange(false);
-              panelRef.current?.focus();
-            }}
-          >
-            Show prepared record
-          </Button>
-        ) : null}
       </div>
     </div>
   );

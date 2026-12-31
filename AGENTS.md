@@ -40,8 +40,10 @@ Do not turn ClassTrace into a notebook, gradebook, SIS, IEP writer, parent commu
 ## Privacy contract
 
 - Never log raw notes or photo bytes.
-- Never store raw notes in the database, exports, timelines, reports, `localStorage`, analytics, or server-side draft storage.
-- The only approved post-capture draft persistence is a workspace-scoped, versioned `sessionStorage` manifest plus encrypted photo bytes in IndexedDB until successful validation, explicit deletion, or the next device-local midnight. The usable photo key remains session-scoped.
+- **Until a teacher approves an observation, ClassTrace's servers must not be able to read it.** The backend never receives a readable draft, or the draft code or key that opens one. This covers the note, corrections, chosen student, dates and photo, on every path: requests, logs, errors and telemetry. Approval is the only action that sends a readable observation.
+- The server may hold a draft only as the encrypted form made by `lib/drafts/sealed-draft.ts`, in the workspace-scoped `EvidenceDraft` table, for at most seven days from capture. Approval or deletion erases it.
+- Therefore never add server-side search, reminders, matching, previews or AI over drafts, a readable draft column, a way to recover a draft code, or a second way to send draft data. A feature that needs one needs a new product decision and a new beta agreement first, not a workaround.
+- Raw notes never appear in evidence records, exports, timelines, reports, `localStorage`, or analytics. On the device, unsynced drafts, photos and the draft key live only in encrypted IndexedDB. Sign-out clears them.
 - Do not send student notes or photos to external AI or telemetry services.
 - Do not claim compliance, legal de-identification, district approval, or production safety.
 - Use only the canonical fictional demo identities Jeremy, Stacy, Jeff, Mary,
@@ -89,6 +91,8 @@ npm run lint
 npm run test:coverage
 npm run build
 ```
+
+A second CI job runs `npm run test:db` against a disposable PostgreSQL.
 
 Run those full gates locally for broad or high-risk changes, release work, CI
 troubleshooting, or when the user explicitly requests them.

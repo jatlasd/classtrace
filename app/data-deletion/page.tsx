@@ -30,7 +30,7 @@ export default async function DataDeletionPage() {
       title="Request account deletion"
       description="You can ask ClassTrace to delete your teacher account and the personal workspace connected to it. Review the scope and export anything you need before sending the request."
       sections={sections}
-      lastUpdated="August 21, 2026"
+      lastUpdated="December 26, 2026"
     >
       <PublicNote>
         Account deletion is permanent. It removes the full workspace, not one
@@ -43,7 +43,7 @@ export default async function DataDeletionPage() {
         title="Before you request deletion"
       >
         <p>
-          Export any student evidence you are authorized and required to keep.
+          Export anything in your workspace that you want to keep.
           ClassTrace provides a one-student CSV export and printable student
           report. Reports include validated photos; CSV exports contain only a
           Yes/No photo indicator and no image bytes or links. Store exports only
@@ -88,6 +88,7 @@ export default async function DataDeletionPage() {
         <ul>
           <li>the ClassTrace teacher profile and personal workspace;</li>
           <li>classes and roster students in that workspace;</li>
+          <li>drafts you have not approved;</li>
           <li>saved evidence records and their photos; and</li>
           <li>the separate Clerk sign-in account.</li>
         </ul>
@@ -104,6 +105,11 @@ export default async function DataDeletionPage() {
           operation, aggregate class/student/evidence counts, outcome, and
           timestamps. It does not contain student names, evidence content, or
           raw notes or photo metadata.
+        </p>
+        <p>
+          A browser where you used ClassTrace may still hold your draft code
+          and encrypted copies of draft photos and unsaved changes. To remove
+          them, sign out on each device before you send the request.
         </p>
         <p>
           A support request may remain in Resend and the operator mailbox under

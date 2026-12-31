@@ -4,6 +4,7 @@ import { OFF_TASK_TALKING, PHYSICAL_HIT } from "./match-behavior";
 import { QUIZ_EVENT, TEST_EVENT } from "./match-context";
 import { READ_ALOUD_SUPPORT } from "./match-supports";
 import { compileLexicon, matchLexicon, type ScoreBoost } from "./matcher-utils";
+import { describeDataPoint } from "./quote-note";
 import type { MatchResult, NoteAnalysis } from "./types";
 
 export const NOTE_TYPE_LEXICON = compileLexicon({
@@ -195,24 +196,38 @@ export const NOTE_TYPE_LEXICON = compileLexicon({
 
 function dataBoosts({ dataPoints }: NoteAnalysis): ScoreBoost[] {
   const boosts: ScoreBoost[] = [];
-  const hasProgressData = dataPoints.some(
+  const progress = dataPoints.find(
     (point) =>
       point.kind === "rate" ||
       point.kind === "trend" ||
       (point.kind === "ratio" && point.trials)
   );
-  const hasScore = dataPoints.some(
+  const score = dataPoints.find(
     (point) =>
       point.kind === "percent" || (point.kind === "ratio" && !point.trials)
   );
 
-  if (hasProgressData) {
-    boosts.push({ key: "progress_monitoring", weight: 2, source: "data:progress" });
-  } else if (hasScore) {
-    boosts.push({ key: "assessment_observation", weight: 2, source: "data:score" });
+  const behaviorCount = dataPoints.find((point) => isBehaviorCount(point, 2));
+
+  if (progress) {
+    boosts.push({
+      key: "progress_monitoring",
+      weight: 2,
+      source: describeDataPoint(progress),
+    });
+  } else if (score) {
+    boosts.push({
+      key: "assessment_observation",
+      weight: 2,
+      source: describeDataPoint(score),
+    });
   }
-  if (dataPoints.some((point) => isBehaviorCount(point, 2))) {
-    boosts.push({ key: "behavior_observation", weight: 1.5, source: "data:count" });
+  if (behaviorCount) {
+    boosts.push({
+      key: "behavior_observation",
+      weight: 1.5,
+      source: describeDataPoint(behaviorCount),
+    });
   }
 
   return boosts;

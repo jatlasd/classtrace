@@ -143,23 +143,23 @@ saved trace in petrol. Teacher approval is the boundary between the two.
 
 ## Layout and responsive shell
 
-Authenticated teacher-workspace routes under `/app` share a sticky top header
-on every viewport. The shell is not sidebar-based. Sign-in, beta
+Authenticated teacher-workspace routes under `/app` share a sticky top header on
+desktop and a fixed bottom tab bar below `lg`. The shell is not sidebar-based. Sign-in, beta
 acknowledgement, and operator routes use their own focused layouts.
 
 - At `lg`, the brand lockup sits at the left followed directly by the four
   text-led destinations (15px semibold pills); the student quick-jump and Sign
   out sit at the right. The active destination uses foreground text on a Well
   pill. A hairline Line rule separates the header from the page.
-- Below `lg`, the top-right menu opens a rounded bottom sheet containing the
-  four primary destinations, the student quick-jump, trust/support links, and
-  Sign out. Capture remains the first, directly reachable destination.
+- Below `lg`, the tab bar shows the four destinations as an icon over a 12px
+  label. The active icon sits on a Well pill, and Capture carries a petrol count
+  of waiting drafts. There is no top header, so page content starts at the top.
 - Primary order is Capture, Explore, Students, Settings. Student timelines and
   reports keep Students active without becoming global destinations.
-- The shell header is 56px on mobile and 64px at desktop, plus its 1px rule.
-  It must not use `backdrop-filter`: the mobile sheet is a fixed descendant. The menu and other
-  modal surfaces account for safe areas without reserving permanent workspace
-  space.
+- The desktop header is 64px and the tab bar 56px, each plus a 1px rule. The
+  shell wrapper must not use `backdrop-filter`: the tab bar is a fixed
+  descendant. `--app-tab-bar` is the height it covers, including the safe area,
+  and is zero at `lg`. Pad and offset with it instead of repeating the height.
 
 Content widths are intentionally focused:
 
@@ -184,8 +184,8 @@ The redesign uses three related layers:
 - **Well:** sea glass, 1px Line border, 8px radius. Use inside plates or open
   pages for controls and secondary grouping.
 
-`shadow-lift` is stronger and reserved for overlays, suggestion menus, the
-mobile sheet and landing page screenshots. Do not stack lifted plates or make
+`shadow-lift` is stronger and reserved for overlays, suggestion menus, mobile
+sheets and landing page screenshots. Do not stack lifted plates or make
 every list row float.
 
 Saved evidence uses an open trace. Provisional work uses plates. Students and
@@ -215,22 +215,47 @@ standard app artwork from 48px up.
 
 The Feed separates work in progress from the saved record. At desktop, the
 composer and pending drafts stay together beside Saved evidence. On phones,
-they come first and the saved day headings offer a shortcut back to capture.
+they come first and the Capture tab returns to them.
 
-“What happened?” heads an ink panel with a white writing area, a sea glass focus
-ring and a marigold Capture action. A teacher can type an `@handle` or insert it
-from the roster before or after writing. The camera and library remain
-available without entering text. Capturing clears the field for the next
-observation and adds a temporary draft to the visible, bounded list.
+“What happened?” heads an ink panel with a white writing area, a sea glass
+focus ring and a marigold Capture action. A teacher can type an `@handle` or
+insert it from the roster before or after writing. The camera and library
+remain available without entering text. Capturing clears the field for the next
+observation and adds a draft to the visible, bounded list. The draft and its
+photo are ready on the teacher's other devices when they turn to them. Each
+browser asks for the draft code once, beside the drafts it opens, and never
+before a teacher can capture.
+
+A student's page and report open the same panel in a dialog, headed “What
+happened with Caleb?”. The student is fixed, so no `@handle` is needed. It opens
+at the top of the screen so a phone keyboard leaves Capture visible. Capturing
+returns to the same place with a short confirmation that offers Review.
 
 Review opens directly on one draft. A desktop list and previous/next controls
 support switching without losing edits. Phones use the same controls in a
-bottom sheet. Student identity, class and handle anchor the record. The date
-and exact Evidence note precede the suggested filing. Missing student matches
-come first. Detailed editing is optional when a record is ready.
+bottom sheet. Review shows the record about to be saved, not a form. Student
+identity, class and handle anchor it, then the exact Evidence note, then “Filed
+as”: one ruled row for each value ClassTrace read, with the words from the note
+that led to it. A weaker match says “Best guess from”. Unused fields wait in a
+single line of add buttons.
 
-“Approve and save” commits one record. Confirmation links to the student's
-trace. Review advances to the next draft or returns to the empty composer.
+Every value is corrected where it is shown, one at a time. A corrected row says
+what it replaced and offers Undo. Editing the note never changes its filing
+silently; when the new wording reads differently, the teacher chooses whether
+to use that reading. A missing student match comes first and offers the closest
+roster handles.
+
+Work from another device appears in place and says so. When two devices change
+a draft at once, both versions stay in the list and each says so. When a draft
+ends on one device while another has different work, that decision replaces the
+review until the teacher makes it. Say when work is only on this device; for
+synced work, the line above the list is enough.
+
+“Approve and save” commits one record and stays in one place at the bottom of
+the review. While something is unsettled, the same button names that step and
+goes to it. Confirmation links to the student's trace in the header without
+moving the record below it. Review advances to the next draft or returns to the
+empty composer.
 
 ### Saved evidence trace
 
@@ -271,7 +296,7 @@ deletion have separate confirmations. Archived students and classes share an
 archive destination.
 
 A student page is a focused 880px trace. Students and Switch student sit above
-the name and marigold Capture action. Reports & export opens the date span and
+the name and marigold Capture action, which opens in place. Reports & export opens the date span and
 full-history print and CSV actions. The Ink search bar opens optional filters,
 including frequent tags. Applied values appear with the results.
 Search and filter state stays out of the URL. Month headings and type marks
@@ -328,10 +353,10 @@ footer on the landing, overview and public information pages.
   destructive state.
 - Mobile targets approach 44×44px. Long teacher text, names, handles, tags, and
   identifiers wrap or truncate intentionally without hiding controls.
-- The mobile sheet traps focus, closes from Escape/backdrop, restores trigger
-  focus, and locks background scroll.
-- Motion is limited to state communication: focused surface changes, the
-  mobile-sheet entrance and compact icon rotation.
+- Dialogs and sheets trap focus, close from Escape/backdrop, restore trigger
+  focus, and lock background scroll.
+- Motion is limited to state communication: focused surface changes and compact
+  icon rotation.
   The global reduced-motion rule collapses animation and transition duration.
 
 ## Anti-slop constraints

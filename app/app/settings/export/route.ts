@@ -4,22 +4,17 @@ import { workspaceFiles } from "@/lib/export/workspace-files";
 import { zip } from "@/lib/export/zip";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
 import { routes } from "@/lib/routes";
-
-const headers = {
-  "Cache-Control": "private, no-store",
-  "X-Content-Type-Options": "nosniff",
-  "Cross-Origin-Resource-Policy": "same-origin",
-};
+import {
+  isSameOriginRequest,
+  PRIVATE_RESPONSE_HEADERS as headers,
+} from "@/lib/security/same-origin-request";
 
 function unavailable() {
   return new Response("Workspace export unavailable.", { status: 403, headers });
 }
 
 export async function POST(request: Request) {
-  const site = request.headers.get("sec-fetch-site");
-  if (site ? site !== "same-origin" : request.headers.get("origin") !== new URL(request.url).origin) {
-    return unavailable();
-  }
+  if (!isSameOriginRequest(request)) return unavailable();
 
   try {
     const workspace = await getCurrentWorkspace();

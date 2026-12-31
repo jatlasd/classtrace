@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactElement } from "react";
 import { queryStudentReport } from "@/actions/evidence";
 import { Button } from "@/components/ui/button";
 import {
@@ -9,6 +9,7 @@ import {
   EvidenceReportPageIdentity,
   EvidenceReportPreparedDate,
 } from "@/components/reports/evidence-report-body";
+import { useStudentCapture } from "@/components/students/use-student-capture";
 import { StudentReportFilters } from "@/components/students/student-report-filters";
 import { StudentReportPrintAction } from "@/components/students/student-report-print-action";
 import { consumeStudentReportFilterHandoff } from "@/lib/evidence/student-report-filter-handoff";
@@ -20,12 +21,14 @@ import {
 import { startOfDateKey } from "@/lib/evidence/date-key";
 import { formatReportDateSpan } from "@/lib/evidence/evidence-report-summary";
 import { routes } from "@/lib/routes";
+import type { StudentCaptureSettings } from "@/lib/students/student-capture-settings";
 import type { StudentReportRecordsResult } from "@/lib/evidence/student-report-records";
 import type { StudentTimelineStudentRecord } from "@/lib/evidence/student-timeline-records";
 
 type StudentReportPageProps = {
   workspaceId: string;
   initialReport: StudentReportRecordsResult;
+  capture: StudentCaptureSettings;
 };
 
 const EMPTY_REPORT_FILTERS: StudentTimelineFilters = { query: "", tags: [] };
@@ -37,6 +40,7 @@ type ReportHeaderProps = {
   filters: StudentTimelineFilters;
   matchingCount: number;
   totalEvidenceCount: number;
+  onCapture: (event: MouseEvent<HTMLButtonElement>) => void;
 };
 
 function describeReportFilters(filters: StudentTimelineFilters): string[] {
@@ -56,6 +60,7 @@ function ReportHeader({
   filters,
   matchingCount,
   totalEvidenceCount,
+  onCapture,
 }: ReportHeaderProps) {
   const filterDescriptions = describeReportFilters(filters);
   const rangeLabel = formatReportDateSpan(
@@ -72,8 +77,14 @@ function ReportHeader({
         </Button>
         <div className="flex flex-wrap items-center gap-2">
           <StudentReportPrintAction disabled={printDisabled} />
-          <Button asChild variant="ghost" size="sm">
-            <Link href={routes.captureForStudent(student.id)}>Capture something</Link>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-haspopup="dialog"
+            onClick={onCapture}
+          >
+            Capture something
           </Button>
         </div>
       </div>
@@ -171,6 +182,7 @@ function ReportEmptyEvidence({ filtered }: { filtered: boolean }) {
 export function StudentReportPage({
   workspaceId,
   initialReport,
+  capture,
 }: StudentReportPageProps): ReactElement {
   const [appliedFilters, setAppliedFilters] = useState(EMPTY_REPORT_FILTERS);
   // Block print until the single-use timeline handoff has been checked.
@@ -245,6 +257,11 @@ export function StudentReportPage({
   }
 
   const { student, evidenceRecords, totalEvidenceCount, options } = report;
+  const { openCapture, captureDialog } = useStudentCapture({
+    workspaceId,
+    student: { ...student, classGroupName: student.classGroupName ?? null },
+    ...capture,
+  });
 
   return (
     <>
@@ -258,6 +275,7 @@ export function StudentReportPage({
           filters={appliedFilters}
           matchingCount={evidenceRecords.length}
           totalEvidenceCount={totalEvidenceCount}
+          onCapture={openCapture}
         />
         {queryError ? (
           <div role="alert" className="evidence-report-screen-only mb-4 rounded-lg border border-danger/40 bg-danger-soft px-4 py-3 text-sm text-danger">
@@ -295,6 +313,7 @@ export function StudentReportPage({
           </p>
         </div>
       ) : null}
+      {captureDialog}
     </>
   );
 }

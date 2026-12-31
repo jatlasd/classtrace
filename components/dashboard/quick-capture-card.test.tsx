@@ -10,9 +10,10 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ normalizeEvidencePhoto: vi.fn() }));
-vi.mock("@/lib/evidence/photo-draft-storage", () => ({
+vi.mock("@/lib/evidence/normalize-evidence-photo", () => ({
   normalizeEvidencePhoto: mocks.normalizeEvidencePhoto,
 }));
+import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 import { QuickCaptureCard } from "./quick-capture-card";
 
 const roster = [
@@ -24,7 +25,11 @@ const roster = [
   },
 ];
 
+let workspaceId: string;
+
 beforeEach(() => {
+  // Unfinished work belongs to the workspace, so each test starts with none.
+  workspaceId = crypto.randomUUID();
   mocks.normalizeEvidencePhoto.mockResolvedValue({
     success: true,
     photo: {
@@ -51,9 +56,14 @@ afterEach(() => {
 });
 
 describe("QuickCaptureCard mentions editor", () => {
-  it("keeps capture unavailable while session drafts are restoring", () => {
+  it("keeps capture unavailable until the page is ready", () => {
     render(
-      <QuickCaptureCard disabled rosterStudents={roster} onDraft={vi.fn()} />
+      <QuickCaptureCard
+        workspaceId={workspaceId}
+        disabled
+        rosterStudents={roster}
+        onCapture={vi.fn()}
+      />
     );
 
     expect((screen.getByLabelText("What happened?") as HTMLTextAreaElement).disabled).toBe(
@@ -63,7 +73,7 @@ describe("QuickCaptureCard mentions editor", () => {
       (screen.getByRole("button", { name: "Capture" }) as HTMLButtonElement)
         .disabled
     ).toBe(true);
-    expect(screen.getByText("Restoring drafts before capture opens…")).toBeTruthy();
+    expect(screen.getByText("Opening capture…")).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Take photo with camera" })
     ).toBeTruthy();
@@ -73,7 +83,13 @@ describe("QuickCaptureCard mentions editor", () => {
   });
 
   it("keeps the input and highlight layers on identical text metrics", () => {
-    render(<QuickCaptureCard rosterStudents={roster} onDraft={vi.fn()} />);
+    render(
+      <QuickCaptureCard
+        workspaceId={workspaceId}
+        rosterStudents={roster}
+        onCapture={vi.fn()}
+      />
+    );
     const input = screen.getByLabelText("What happened?") as HTMLTextAreaElement;
     const highlighter = input.previousElementSibling as HTMLDivElement;
 
@@ -100,44 +116,64 @@ describe("QuickCaptureCard mentions editor", () => {
     expect(input.style.lineHeight).toBe("28px");
   });
 
-  it("starts with a validated student mention selected and focuses the composer", async () => {
-    const { container } = render(
-      <QuickCaptureCard
-        rosterStudents={roster}
-        initialStudent={roster[0]}
-        onDraft={vi.fn()}
-      />
-    );
-
-    const input = screen.getByLabelText("What happened?") as HTMLTextAreaElement;
-    await waitFor(() => expect(document.activeElement).toBe(input));
-    expect(input.value).toBe("@mary ");
-    expect(screen.getByText("Ready to capture for Mary.")).toBeTruthy();
-    expect(container.querySelector(".quick-capture-mentions strong")).toBeTruthy();
-  });
-
-  it("shows a safe message when a requested student was not available", () => {
+  it("needs no @ name when the student is already known", () => {
+    const onCapture = vi.fn();
     render(
       <QuickCaptureCard
+        workspaceId={workspaceId}
         rosterStudents={roster}
-        initialStudentError="That student is not available for capture. Mention an active student instead."
-        onDraft={vi.fn()}
+        student={roster[0]}
+        onCapture={onCapture}
       />
     );
 
-    expect(
-      screen.getByText(
-        "That student is not available for capture. Mention an active student instead."
-      ).className
-    ).toContain("text-danger");
-    expect((screen.getByLabelText("What happened?") as HTMLTextAreaElement).value).toBe(
-      ""
-    );
+    const input = screen.getByLabelText("What happened with Mary?");
+    expect(input).toHaveProperty("value", "");
+    expect(screen.queryByRole("combobox", { name: "Choose a student" })).toBeNull();
+    const button = screen.getByRole("button", { name: "Capture" });
+    expect(button).toHaveProperty("disabled", true);
+
+    fireEvent.change(input, { target: { value: "Read two pages #reading" } });
+    fireEvent.click(button);
+    expect(onCapture).toHaveBeenCalledExactlyOnceWith({
+      rawNote: "Read two pages #reading",
+      students: { status: "resolved_one_student", student: roster[0] },
+      photo: undefined,
+    });
   });
 
+  it.each(["@stacy", "@nobody"])(
+    "refuses %s in a capture that belongs to someone else",
+    (mention) => {
+      render(
+        <QuickCaptureCard
+          workspaceId={workspaceId}
+          rosterStudents={roster}
+          student={roster[0]}
+          onCapture={vi.fn()}
+        />
+      );
+      const input = screen.getByLabelText("What happened with Mary?");
+      fireEvent.change(input, { target: { value: `helped ${mention} read` } });
+      expect(
+        screen.getByText("This capture is only for Mary. Remove the other @ name.").className
+      ).toContain("text-danger");
+      expect(screen.getByRole("button", { name: "Capture" })).toHaveProperty("disabled", true);
+
+      fireEvent.change(input, { target: { value: "@mary read aloud" } });
+      expect(screen.getByRole("button", { name: "Capture" })).toHaveProperty("disabled", false);
+    }
+  );
+
   it("attaches a roster student to a sentence already in progress and resets for the next capture", async () => {
-    const onDraft = vi.fn();
-    render(<QuickCaptureCard rosterStudents={roster} onDraft={onDraft} />);
+    const onCapture = vi.fn();
+    render(
+      <QuickCaptureCard
+        workspaceId={workspaceId}
+        rosterStudents={roster}
+        onCapture={onCapture}
+      />
+    );
     const input = screen.getByLabelText("What happened?");
     fireEvent.change(input, { target: { value: "Read two pages #reading" } });
     fireEvent.change(screen.getByRole("combobox", { name: "Choose a student" }), {
@@ -147,14 +183,22 @@ describe("QuickCaptureCard mentions editor", () => {
     expect(document.activeElement).toBe(input);
     fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
     await waitFor(() => expect(input).toHaveProperty("value", ""));
-    expect(onDraft).toHaveBeenCalledOnce();
-    expect(onDraft.mock.calls[0][0].parsed.mentions).toEqual(["mary"]);
+    expect(onCapture).toHaveBeenCalledOnce();
+    expect(onCapture).toHaveBeenCalledWith({
+      rawNote: "@mary Read two pages #reading",
+      students: { status: "resolved_one_student", student: roster[0] },
+      photo: undefined,
+    });
     expect(screen.getByRole("combobox", { name: "Choose a student" })).toBeTruthy();
   });
 
   it("selects a mention without changing its text width", async () => {
     const { container } = render(
-      <QuickCaptureCard rosterStudents={roster} onDraft={vi.fn()} />
+      <QuickCaptureCard
+        workspaceId={workspaceId}
+        rosterStudents={roster}
+        onCapture={vi.fn()}
+      />
     );
     const input = screen.getByLabelText("What happened?") as HTMLTextAreaElement;
 
@@ -174,9 +218,14 @@ describe("QuickCaptureCard mentions editor", () => {
   });
 
   it("captures the written tag with the shortcut while suggestions are open", async () => {
-    const onDraft = vi.fn();
+    const onCapture = vi.fn();
     render(
-      <QuickCaptureCard rosterStudents={roster} tagSuggestions={["reading"]} onDraft={onDraft} />
+      <QuickCaptureCard
+        workspaceId={workspaceId}
+        rosterStudents={roster}
+        tagSuggestions={["reading"]}
+        onCapture={onCapture}
+      />
     );
     const input = screen.getByLabelText("What happened?") as HTMLTextAreaElement;
     input.focus();
@@ -186,8 +235,8 @@ describe("QuickCaptureCard mentions editor", () => {
     expect(await screen.findByRole("option", { name: "reading" })).toBeTruthy();
     fireEvent.keyDown(input, { key: "Enter", keyCode: 13, metaKey: true });
     await waitFor(() => expect(input.value).toBe(""));
-    expect(onDraft).toHaveBeenCalledOnce();
-    expect(onDraft.mock.calls[0][0].parsed.tags).toEqual(["re"]);
+    expect(onCapture).toHaveBeenCalledOnce();
+    expect(onCapture.mock.calls[0][0].rawNote).toBe("@Mary practiced #re");
     expect(document.activeElement).toBe(input);
     expect(screen.queryByRole("listbox")).toBeNull();
   });
@@ -195,9 +244,10 @@ describe("QuickCaptureCard mentions editor", () => {
   it("suggests existing workspace tags with prefix matches first", async () => {
     render(
       <QuickCaptureCard
+        workspaceId={workspaceId}
         rosterStudents={roster}
         tagSuggestions={["independent", "reflection", "reading"]}
-        onDraft={vi.fn()}
+        onCapture={vi.fn()}
       />
     );
     const input = screen.getByLabelText("What happened?") as HTMLTextAreaElement;
@@ -217,8 +267,14 @@ describe("QuickCaptureCard mentions editor", () => {
   });
 
   it("captures one unresolved handle for later review", async () => {
-    const onDraft = vi.fn();
-    render(<QuickCaptureCard rosterStudents={roster} onDraft={onDraft} />);
+    const onCapture = vi.fn();
+    render(
+      <QuickCaptureCard
+        workspaceId={workspaceId}
+        rosterStudents={roster}
+        onCapture={onCapture}
+      />
+    );
 
     fireEvent.change(screen.getByLabelText("What happened?"), {
       target: { value: "@Stacy completed the task independently." },
@@ -233,11 +289,38 @@ describe("QuickCaptureCard mentions editor", () => {
     expect((captureButton as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(captureButton);
 
-    expect(onDraft).toHaveBeenCalledOnce();
+    expect(onCapture).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a note that is too long in the composer instead of cutting it", () => {
+    const onCapture = vi.fn();
+    render(
+      <QuickCaptureCard
+        workspaceId={workspaceId}
+        rosterStudents={roster}
+        onCapture={onCapture}
+      />
+    );
+    const input = screen.getByLabelText("What happened?");
+    const longNote = `@Mary ${"a".repeat(INPUT_LIMITS.draftNote)}`;
+    fireEvent.change(input, { target: { value: longNote } });
+
+    expect(
+      screen.getByText("Shorten this to 10,000 characters to capture it.")
+    ).toBeTruthy();
+    fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+    expect(onCapture).not.toHaveBeenCalled();
+    expect(input).toHaveProperty("value", longNote);
   });
 
   it("continues to block two distinct student handles", async () => {
-    render(<QuickCaptureCard rosterStudents={roster} onDraft={vi.fn()} />);
+    render(
+      <QuickCaptureCard
+        workspaceId={workspaceId}
+        rosterStudents={roster}
+        onCapture={vi.fn()}
+      />
+    );
 
     fireEvent.change(screen.getByLabelText("What happened?"), {
       target: { value: "@Mary helped @Stacy with reading." },
@@ -253,10 +336,16 @@ describe("QuickCaptureCard mentions editor", () => {
   it.each(["Choose photo", "Take photo"])(
     "captures a photo-only draft from %s without making a network request",
     async (photoInputLabel) => {
-    const onDraft = vi.fn();
+    const onCapture = vi.fn();
     const networkRequest = vi.fn();
     vi.stubGlobal("fetch", networkRequest);
-    render(<QuickCaptureCard rosterStudents={roster} onDraft={onDraft} />);
+    render(
+      <QuickCaptureCard
+        workspaceId={workspaceId}
+        rosterStudents={roster}
+        onCapture={onCapture}
+      />
+    );
 
     fireEvent.change(screen.getByLabelText(photoInputLabel, { selector: "input" }), {
       target: {
@@ -274,9 +363,9 @@ describe("QuickCaptureCard mentions editor", () => {
     expect((captureButton as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(captureButton);
 
-    await waitFor(() => expect(onDraft).toHaveBeenCalledOnce());
-    expect(onDraft.mock.calls[0][0].parsed.rawNote).toBe("");
-    expect(onDraft.mock.calls[0][2]).toMatchObject({
+    await waitFor(() => expect(onCapture).toHaveBeenCalledOnce());
+    expect(onCapture.mock.calls[0][0].rawNote).toBe("");
+    expect(onCapture.mock.calls[0][0].photo).toMatchObject({
       contentType: "image/webp",
       byteSize: 3,
     });

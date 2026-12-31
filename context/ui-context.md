@@ -45,18 +45,18 @@ Keep the logo link named in both layouts.
 
 ## App shell and hierarchy
 
-- Authenticated teacher-workspace routes under `/app` use a sticky top header on
-  every viewport and one `main#main-content`. There is no desktop sidebar or
+- Authenticated teacher-workspace routes under `/app` use a sticky top header at
+  `lg`, a fixed bottom tab bar below it, and one `main#main-content`. There is no desktop sidebar or
   fixed route-header rail. Sign-in, beta acknowledgement, and operator routes
   use their own focused layouts.
 - At `lg`, Capture, Explore, Students, and Settings follow the brand as
   text-led top navigation; the active destination sits on a Well pill, and a
   compact active-student quick-jump sits beside Sign out.
-- Below `lg`, the mobile top header keeps the brand, current route label where
-  needed, and a menu. The menu owns the same four primary destinations, the
-  student quick-jump, trust/support links, and Sign out.
-- The mobile menu traps focus, closes with Escape/backdrop, restores trigger
-  focus, prevents background scrolling, and accounts for device safe areas.
+- Below `lg`, the tab bar keeps the same four destinations one tap away and
+  shows how many drafts are waiting. There is no top header or menu: each page
+  names itself. Students holds the student quick-jump. Settings holds Sign out
+  and the trust/support links, with the account and draft code first.
+- Tapping the open page's tab returns to its top.
 - Capture remains the first destination and the visual center of the product.
   Student timelines and reports activate Students without joining global nav.
 - Do not add fake search, notification, analytics, review, reporting, or admin
@@ -67,15 +67,35 @@ Keep the logo link named in both layouts.
 - Capture supports writing a sentence or attaching one photo before choosing a
   student. A roster picker and typed `@student` mentions use the same resolution
   rules. The teacher can add `#tags` while writing.
+- On a student's own pages, Capture opens in place with that student fixed. It
+  never sends the teacher to the Feed, asks for an `@` name, or loses what was
+  typed when it closes. Reviewing the new draft is offered, not required.
 - Keep pending work visible beside saved evidence on desktop and above it on
   phones. Bound the draft list so a long queue does not bury retrieval.
 - Each draft opens directly to review. Prioritize student matching when needed,
-  then the exact Evidence note, date and proposed filing. Preserve in-memory
-  changes when switching drafts. Require a separate approval for every record.
+  then the exact Evidence note, then the filing and date. Show why each value
+  was read from the note and let the teacher correct it in place. Do not add a
+  separate edit mode. One Save changes action covers every field. Unsaved
+  changes wait on the device through closing review, switching drafts and a
+  reload; only Cancel discards them. Only saved changes reach another device.
+  Require separate approval for every record.
+- Never change a value the teacher corrected, or refile an edited note, without
+  the teacher choosing it.
+- Never allow approval while the student is being changed.
+- Never drop or combine work when two devices change a draft. Keep both.
+- Name the device state only when it matters: work that has not left this
+  device, a photo that has not arrived, or a change that arrived from another
+  one.
+- Ask for the draft code once per browser and never as a condition for
+  capturing, reviewing or approving. Say what it does in the teacher's terms;
+  do not mention keys or ciphertext.
+- Do not say “all your devices” about sync. A browser without the code has no
+  synced drafts. “Synced” is enough.
 - Teacher validation is the transition from provisional to saved.
   Never make a deterministic interpretation look permanently saved.
-- Successful approval produces a separate transient toast stating that the
-  record was saved to the student's trace and linking directly to that trace.
+- Successful approval states that the record was saved to the student's trace
+  and links directly to that trace, in the review header while drafts remain
+  and in a transient toast after the last one.
 - Saved evidence appears in an open chronological trace rather than repeated
   cards. Evidence type is recognizable before reading and the note is the
   largest text; identity, date, class, structured details, photo, follow-up,
@@ -119,8 +139,9 @@ chronological evidence and divided rows for student lists.
   selection, archive, or destructive state.
 - Long teacher-entered text, student names, handles, tags, and identifiers wrap
   without horizontal overflow.
-- Mobile layouts stack and controls wrap without permanent bottom-navigation
-  padding. Roster actions never depend on hover.
+- Mobile layouts stack and controls wrap. The shell pads for the tab bar, and
+  anything else fixed to the bottom sits above it. Roster actions never depend
+  on hover.
 - Printable reports remove app chrome and avoid splitting an evidence entry.
 - All animation and transition behavior respects `prefers-reduced-motion`.
 

@@ -5,11 +5,14 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { PrismaPg } from "@prisma/adapter-pg";
+import sharp from "sharp";
 import { CURRENT_BETA_AGREEMENT } from "@/lib/beta-agreement/beta-agreement-versions";
 import { readWorkspaceExport } from "@/lib/export/workspace-export";
 import { workspaceFiles } from "@/lib/export/workspace-files";
 import { PrismaClient } from "@/lib/generated/prisma/client";
 import { archiveClassGroupForWorkspace } from "@/lib/classes/class-groups";
+import { deleteEvidenceForWorkspace } from "@/lib/evidence/delete-evidence";
+import { saveValidatedEvidenceForWorkspace } from "@/lib/evidence/save-validated-evidence";
 import {
   ActiveClassChangedError,
   writeWithActiveClass,
@@ -448,6 +451,131 @@ describe("database ownership constraints", () => {
   });
 });
 
+describe("retried evidence saves", () => {
+  const evidenceDate = new Date().toISOString().slice(0, 10);
+
+  async function save(changes: {
+    sourceDraftId: string;
+    evidenceNote?: string;
+    photoBytes?: Uint8Array;
+  }) {
+    return saveValidatedEvidenceForWorkspace({
+      workspaceId: fixture.workspaceA.id,
+      workspaceCreatedAt: new Date(Date.now() - 2 * 86_400_000),
+      input: {
+        draftRevision: 0,
+        rosterStudentId: fixture.studentA.id,
+        evidenceDate,
+        evidenceDateOffsetMinutes: 0,
+        evidenceNote: "Mary explained the first step.",
+        summary: "Mary · reading",
+        evidenceType: "Academic check-in",
+        topic: "reading",
+        behavior: ["used a strategy"],
+        tags: ["reading"],
+        followUpNotes: ["Try the next passage"],
+        ...changes,
+      },
+    });
+  }
+
+  const savedForDraft = (sourceDraftId: string) =>
+    database.evidenceRecord.findMany({
+      where: { sourceDraftId },
+      include: { photo: true },
+    });
+
+  it("keeps one record and one photo across sequential retries", async () => {
+    const photoBytes = await sharp({
+      create: { width: 40, height: 30, channels: 3, background: "white" },
+    })
+      .webp()
+      .toBuffer();
+    const draft = { sourceDraftId: "draft_sequential", photoBytes };
+
+    const first = await save(draft);
+    const [saved] = await savedForDraft(draft.sourceDraftId);
+    expect(first).toMatchObject({ success: true, evidenceId: saved.id });
+    expect(await save(draft)).toEqual(first);
+
+    expect(
+      await save({ ...draft, evidenceNote: "Mary changed her answer." })
+    ).toMatchObject({
+      success: false,
+      draft: { status: "ended", as: "approved" },
+    });
+    expect(await savedForDraft(draft.sourceDraftId)).toEqual([saved]);
+  });
+
+  it("keeps one record when the same draft is submitted concurrently", async () => {
+    const draft = { sourceDraftId: "draft_concurrent" };
+
+    const results = await Promise.all(
+      Array.from({ length: 8 }, () => save(draft))
+    );
+
+    const saved = await savedForDraft(draft.sourceDraftId);
+    expect(saved).toHaveLength(1);
+    for (const result of results) {
+      expect(result).toMatchObject({ success: true, evidenceId: saved[0].id });
+    }
+  });
+
+  it("does not save an approved draft again after its record is deleted", async () => {
+    const draft = { sourceDraftId: "draft_deleted" };
+    const first = await save(draft);
+    if (!first.success) throw new Error(first.error);
+    await deleteEvidenceForWorkspace({
+      workspaceId: fixture.workspaceA.id,
+      input: { evidenceId: first.evidenceId },
+    });
+
+    await expect(save(draft)).resolves.toMatchObject({
+      success: false,
+      draft: { status: "ended", as: "approved" },
+    });
+    expect(await savedForDraft(draft.sourceDraftId)).toEqual([]);
+  });
+
+  it("scopes draft IDs to a workspace and allows evidence without one", async () => {
+    const teacher = await database.teacherProfile.create({
+      data: {
+        clerkUserId: "integration_teacher_retry",
+        displayName: "Teacher",
+        workspace: { create: {} },
+      },
+      include: { workspace: true },
+    });
+    const otherStudent = await database.rosterStudent.create({
+      data: {
+        workspaceId: teacher.workspace!.id,
+        displayName: "Jeff",
+        mentionHandle: "jeff",
+      },
+    });
+    const create = (
+      sourceDraftId: string | null,
+      student = fixture.studentA as { id: string; workspaceId: string }
+    ) =>
+      database.evidenceRecord.create({
+        data: {
+          workspaceId: student.workspaceId,
+          rosterStudentId: student.id,
+          validatedAt: new Date(),
+          sourceDraftId,
+        },
+      });
+
+    await create("draft_scoped");
+    await create("draft_scoped", otherStudent);
+    await create(null);
+    await create(null);
+    await expect(create("draft_scoped")).rejects.toMatchObject({
+      code: "P2002",
+    });
+  });
+});
+
 describe("evidence archiving removal migration", () => {
   const [guardBody, dropColumn] = readFileSync(
     join(
@@ -529,8 +657,11 @@ describe("workspace export", () => {
         mentionHandle: "stacy", schoolLocalId: "0012", archivedAt: new Date(),
       },
     });
+    // The draft ID only guards save retries, so exports leave it out.
     const record = await database.evidenceRecord.create({
+      omit: { sourceDraftId: true },
       data: {
+        sourceDraftId: "draft_exported",
         workspaceId: workspaceB.id, rosterStudentId: student.id, classGroupId: historical.id,
         evidenceDate: new Date("2026-06-17T12:00:00Z"), validatedAt: new Date(),
         evidenceNote: '  =1+2, "reviewed"\nExactly as approved.  ',
@@ -541,6 +672,7 @@ describe("workspace export", () => {
       },
     });
     const photoOnly = await database.evidenceRecord.create({
+      omit: { sourceDraftId: true },
       data: { workspaceId: workspaceB.id, rosterStudentId: student.id, validatedAt: new Date() },
     });
     const photo = await database.evidencePhoto.create({
@@ -576,6 +708,8 @@ describe("workspace export", () => {
     const { imageData, ...metadata } = photo;
     expect(json).toEqual(JSON.parse(JSON.stringify({
       ...workspaceB,
+      // Names the code that opens drafts, which the export leaves out.
+      draftKeyId: undefined,
       teacherProfile,
       classGroups: [classB, historical].sort((a, b) => a.id.localeCompare(b.id)),
       rosterStudents: [student],

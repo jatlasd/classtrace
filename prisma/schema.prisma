@@ -40,6 +40,12 @@ model Workspace {
   rosterStudents   RosterStudent[]
   evidenceRecords  EvidenceRecord[]
   evidencePhotos   EvidencePhoto[]
+  evidenceDrafts   EvidenceDraft[]
+  /// Which code opens this teacher's drafts. The code itself never gets here.
+  draftKeyId       String?
+  draftsByKey      EvidenceDraft[]  @relation("DraftKey")
+
+  @@unique([id, draftKeyId])
 }
 
 model ClassGroup {
@@ -97,6 +103,7 @@ model EvidenceRecord {
   tags            String[]       @default([])
   followUpNeeded  Boolean        @default(false)
   followUpNotes   String?
+  sourceDraftId   String?
   validatedAt     DateTime
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
@@ -106,6 +113,7 @@ model EvidenceRecord {
   photo           EvidencePhoto?
 
   @@unique([workspaceId, id])
+  @@unique([workspaceId, sourceDraftId])
   @@index([workspaceId, evidenceDate(sort: Desc), createdAt(sort: Desc)], map: "EvidenceRecord_workspace_evidence_sort_idx")
   @@index([workspaceId, rosterStudentId, evidenceDate(sort: Desc), createdAt(sort: Desc)], map: "EvidenceRecord_workspace_student_sort_idx")
   @@index([workspaceId, classGroupId, evidenceDate(sort: Desc), createdAt(sort: Desc)], map: "EvidenceRecord_workspace_class_sort_idx")
@@ -126,6 +134,36 @@ model EvidencePhoto {
   evidenceRecord   EvidenceRecord @relation(fields: [workspaceId, evidenceRecordId], references: [workspaceId, id], onDelete: Cascade)
 
   @@unique([workspaceId, evidenceRecordId])
+}
+
+/// One unapproved draft, sealed on the teacher's device with a key this server
+/// never receives. ClassTrace promises teachers that it cannot read a draft, so
+/// never add a readable column here, including a student. A draft lasts at most
+/// seven days. Ending it erases everything but the row, so a device that was
+/// offline cannot bring it back.
+model EvidenceDraft {
+  id          String
+  workspaceId String
+  /// Which draft code opens it. A one-way label, not the code.
+  keyId       String?
+  sealedDraft String?
+  photoId     String?
+  sealedPhoto Bytes?
+  revision    Int                   @default(1)
+  writeId     String
+  capturedAt  DateTime
+  expiresAt   DateTime
+  endedAs     EvidenceDraftOutcome?
+  workspace   Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  draftKey    Workspace?            @relation("DraftKey", fields: [workspaceId, keyId], references: [id, draftKeyId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, id])
+  @@index([expiresAt])
+}
+
+enum EvidenceDraftOutcome {
+  APPROVED
+  DISCARDED
 }
 
 enum OperatorAuditAction {

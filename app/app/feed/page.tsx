@@ -2,26 +2,21 @@ import { redirect } from "next/navigation";
 import { EvidenceFeed } from "@/components/dashboard/evidence-feed";
 import { getCurrentAppWorkspace } from "@/lib/auth/get-current-workspace";
 import { listActiveClassGroupsForWorkspace } from "@/lib/classes/class-groups";
+import { isDraftIdentifier } from "@/lib/drafts/draft-sync";
 import { getEvidenceFeedPageForWorkspace } from "@/lib/evidence/evidence-feed-records";
 import { listExistingEvidenceTagsForWorkspace } from "@/lib/evidence/explore-evidence";
 import { routes } from "@/lib/routes";
 import { getActiveRosterForWorkspace } from "@/lib/students/roster-students";
-import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 type FeedPageProps = {
   searchParams?: Promise<{
-    student?: string | string[];
+    draft?: string | string[];
   }>;
 };
 
-function singleParam(value: string | string[] | undefined): string {
-  return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
-}
-
 export default async function FeedPage({ searchParams }: FeedPageProps) {
   const workspace = await getCurrentAppWorkspace();
-  const resolvedSearchParams = searchParams ? await searchParams : {};
-  const requestedStudentId = singleParam(resolvedSearchParams.student).trim();
+  const { draft } = searchParams ? await searchParams : {};
   const [
     classGroups,
     { students: activeStudents, readyForCapture },
@@ -49,14 +44,6 @@ export default async function FeedPage({ searchParams }: FeedPageProps) {
       classGroupName,
     })
   );
-  const initialCaptureStudent =
-    requestedStudentId && requestedStudentId.length <= INPUT_LIMITS.identifier
-      ? rosterStudents.find((student) => student.id === requestedStudentId)
-      : undefined;
-  const initialCaptureStudentError =
-    requestedStudentId && !initialCaptureStudent
-      ? "That student is not available for capture. Mention an active student instead."
-      : undefined;
 
   return (
     <EvidenceFeed
@@ -66,8 +53,7 @@ export default async function FeedPage({ searchParams }: FeedPageProps) {
       rosterStudents={rosterStudents}
       classGroups={classGroups}
       initialFeed={evidencePage}
-      initialCaptureStudent={initialCaptureStudent}
-      initialCaptureStudentError={initialCaptureStudentError}
+      requestedDraftId={isDraftIdentifier(draft) ? draft : undefined}
       tagSuggestions={tagSuggestions}
     />
   );

@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   importRosterStudents: vi.fn(),
   archiveRosterStudent: vi.fn(),
   deleteRosterStudent: vi.fn(),
+  discardMatching: vi.fn(),
+  lockedDrafts: 0,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -21,7 +23,14 @@ vi.mock("@/actions/roster", () => ({
   deleteRosterStudent: mocks.deleteRosterStudent,
 }));
 vi.mock("@/actions/classes", () => ({}));
+vi.mock("@/lib/drafts/page-draft-store", () => ({
+  getOpenDraftStore: () => ({
+    discardMatching: mocks.discardMatching,
+    getSnapshot: () => ({ lockedDrafts: mocks.lockedDrafts }),
+  }),
+}));
 
+import { createDraftContent } from "@/lib/drafts/draft-content";
 import { ClassRosterManager } from "./class-roster-manager";
 
 afterEach(() => {
@@ -140,7 +149,9 @@ describe("ClassRosterManager", () => {
     const remove = screen.getByRole("button", { name: "Delete student Mary" });
     fireEvent.click(remove);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.getByRole("alertdialog").textContent).toContain("including photos");
+    expect(screen.getByRole("alertdialog").textContent).toContain(
+      "try to delete matching drafts it has loaded"
+    );
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(document.activeElement).toBe(remove);
     expect(mocks.deleteRosterStudent).not.toHaveBeenCalled();
@@ -152,5 +163,29 @@ describe("ClassRosterManager", () => {
     });
     const error = await screen.findByRole("alert");
     await waitFor(() => expect(document.activeElement).toBe(error));
+    expect(mocks.discardMatching).not.toHaveBeenCalled();
+  });
+
+  it("deletes the drafts about a deleted student from this browser", async () => {
+    mocks.lockedDrafts = 2;
+    renderClass();
+    fireEvent.click(screen.getByRole("button", { name: "Manage student Mary" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete student Mary" }));
+    expect(screen.getByRole("alertdialog").textContent).toContain(
+      "Drafts this browser can’t open are not deleted."
+    );
+    mocks.lockedDrafts = 0;
+
+    mocks.deleteRosterStudent.mockResolvedValue({ success: true });
+    fireEvent.click(screen.getByRole("button", { name: "Permanently delete student Mary" }));
+    await waitFor(() => expect(mocks.discardMatching).toHaveBeenCalledOnce());
+    const [isAboutMary] = mocks.discardMatching.mock.calls[0];
+    const draft = (rawNote: string, rosterStudentId: string | null = null) =>
+      createDraftContent({ rawNote, rosterStudentId, capturedAt: 0, photoId: null });
+    expect(isAboutMary(draft("read aloud", "student_mary"))).toBe(true);
+    expect(isAboutMary(draft("@mary read aloud"))).toBe(true);
+    expect(isAboutMary(draft("@mary read aloud", "student_jeff"))).toBe(false);
+    expect(isAboutMary(draft("@mary helped @Tessa"))).toBe(false);
+    expect(isAboutMary(draft("read aloud"))).toBe(false);
   });
 });

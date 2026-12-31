@@ -89,7 +89,10 @@ signed-in Clerk user
   outside this teacher beta gate.
 - The current agreement, terms, and privacy versions are immutable server-owned
   code constants. Only the agreement version determines whether acceptance is
-  current.
+  current. The terms and privacy versions match the dates on those pages.
+- The agreement limits the beta to fictional or synthetic student information.
+  Public pages and in-product guidance must state the same rule and must not
+  offer school policy or authorization as a way around it.
 - Incomplete step progress is transient React state. ClassTrace does not store
   partial acknowledgements in PostgreSQL or browser storage.
 - Final submission validates the exact six server-defined acknowledgement IDs.
@@ -142,6 +145,7 @@ admin, district, organization, and membership models remains in force.
 - `ClassGroup` organizes roster setup.
 - `RosterStudent` is a teacher-owned student entry with a mention handle and one active class assignment during the limited beta.
 - `EvidenceRecord` stores an optional teacher-approved Evidence note plus reviewed structured fields. It never stores the raw capture.
+- `EvidenceDraft` stores one unapproved draft and its photo as encrypted data that ClassTrace cannot read, with access expiring seven days from capture and physical cleanup on the next listing. No table holds raw capture text.
 - `EvidencePhoto` stores one server-validated WebP for an evidence record through a composite same-workspace relation. Ordinary read models select only whether a photo exists.
 
 See `prisma/schema.prisma` and committed migrations for exact constraints.
@@ -149,9 +153,12 @@ See `prisma/schema.prisma` and committed migrations for exact constraints.
 ## Evidence lifecycle
 
 ```text
-composer React state
+unfinished capture, in this page's memory only
   → Capture
-  → sessionStorage manifest + encrypted IndexedDB photo draft (optional, temporary)
+  → DraftStore on the page, with encrypted IndexedDB copies of unsynced work
+    ⇄ sealed on the device with the teacher's draft key
+    ⇄ EvidenceDraft row the server cannot read (≤ 7 days)
+    ⇄ opened on the teacher's other connected devices
   → deterministic parser/matchers
   → unmatched-student resolution (match existing or create in active class)
   → review UI
@@ -161,28 +168,274 @@ composer React state
   → feed / timeline / report / student CSV / workspace ZIP
 ```
 
-### Temporary raw-note boundary
+### Draft boundary
 
-Before Capture, text exists only in component state. After Capture, an unvalidated draft may be stored in `sessionStorage` with:
+> Unapproved observations are encrypted on the teacher's device with a key
+> ClassTrace never receives. Our servers may hold the encrypted copy for up to
+> seven days. Approval is the only action that sends us a readable observation.
 
-- schema version
-- workspace ID
-- draft ID
-- raw note
-- capture timestamp
-- device-local midnight expiry
-- whether an encrypted local photo exists
+Two requirements carry equal weight: the backend can never read an unapproved
+observation, and a draft captured on a phone is waiting on the laptop, photo
+included, with no step to repeat. A change that trades one for the other is a
+product decision, not an implementation choice.
 
-The storage helpers reject malformed, mismatched, oversized, or expired data and cap draft count/size. Photo bytes are normalized and metadata-stripped locally, encrypted with a session-scoped key, and stored only in IndexedDB until validation. A draft is removed after successful validation or explicit deletion. Raw notes and unvalidated photos must not use `localStorage`, PostgreSQL, server draft storage, logs, exports, timelines, reports, analytics, or telemetry.
+**The key.** The first device that saves a draft makes a random 16-character
+draft code (80 bits, in an alphabet without look-alike letters). PBKDF2 with the
+workspace ID as salt stretches it into an AES-256-GCM key and a key ID, a
+one-way label. The teacher types the code once in each other browser. The code
+is never chosen by a person, so it cannot be guessed, and it is never placed in
+a URL, a password field, the clipboard or a request. A password manager would
+file it beside the ClassTrace sign-in, and could later fill it into that form
+and send it to Clerk.
 
-Sign-out waits for current-tab draft cleanup and broadcasts a content-free signal so every other open teacher-product tab clears its own session manifest and photo key before the account session ends.
-The authenticated shell may read and display only the current tab's pending
-draft count. Same-tab updates use a content-free browser event; draft text and
-photo data remain inside the approved temporary stores.
+The server stores only the key ID on `Workspace`, so a new browser can tell that
+a code already exists and check a typed one without sending it. The server takes
+no part in handing over the key, so it cannot add a device of its own. A wrong
+or dishonest key ID can stop sync but reveals nothing.
+
+**Losing the key.** Any connected browser can show the code again. If none is
+left, nobody can open the waiting drafts, including ClassTrace. The teacher can
+start over with a new code, which deletes the unreadable drafts after a
+confirmation. Saved evidence is never affected.
+
+When no open draft uses the old code there is nothing to lose, so the teacher
+can make a new one without that confirmation. That request never deletes: the
+foreign key from drafts to the workspace's key ID refuses the change if a draft
+has arrived meanwhile. Either way, other connected browsers then ask for the
+new code.
+
+**Capture never waits for a code.** An unconnected browser captures, reviews and
+approves its own drafts. They stay on that browser until it is connected, and
+then sync.
+
+**Managed devices.** Setup needs no install, extension, camera, pairing or
+direct connection between devices, only the ordinary HTTPS requests ClassTrace
+already makes. A school that inspects traffic sees encrypted drafts until one
+is approved. Some
+schools clear site data whenever the browser closes. ClassTrace cannot prevent
+that, so such a browser asks for the code after each sign-in. A usable copy of the code must survive elsewhere to reopen saved drafts. If that proves common on the laptops teachers use, it conflicts with
+the second requirement above and has to be decided again, not patched.
+
+**The draft.** `DraftContent` in `lib/drafts/draft-content.ts` holds the capture
+as typed, its local calendar day, the chosen student, the Evidence note, the
+teacher's corrections, the evidence date and a photo ID. It exists only on
+devices. Filing that ClassTrace reads from the note is recomputed on each
+device, so only teacher decisions are kept. Every draft carries its own single
+student.
+
+`lib/drafts/sealed-draft.ts` is the only module that turns a draft or its photo
+into something that may leave the device. Text becomes `v1.` and base64url over
+a random nonce and the ciphertext, padded so its length says little. A photo
+becomes a version byte, a nonce and the ciphertext, with its type and size
+inside. Each is bound to its workspace, draft and purpose, so the server cannot
+swap one for another.
+
+**Across releases.** A draft can outlive the release that saved it, so sealed
+drafts and local draft records carry a format number. See
+[Draft format compatibility](#draft-format-compatibility).
+
+**What the server knows.** Random draft and photo IDs, the key ID, a revision,
+capture and expiry times, how a draft ended, approximate sizes, and whether a
+photo exists. It does not know the student.
+
+**Lifetime.** For offline captures the server estimates capture time from the age the device reports. A clock change can affect that estimate. A database constraint fixes expiry at seven days from that timestamp, and
+every read and write filters on it, so access stops on time. ClassTrace has no
+scheduled jobs: expired rows are physically deleted when any teacher next loads
+drafts. That delete is the one draft query without a workspace predicate; it
+matches only on expiry and returns nothing.
+
+**Ending.** Approval and deletion erase the sealed draft and photo in the same
+statement that ends the draft, and approval does so in the transaction that
+saves the evidence. The empty row stays until expiry so a device that was
+offline cannot bring the draft back. Ended drafts are never reopened.
+`DraftStore` tells the approval which version of which capture it is for and
+hands over the photo. It refuses while the photo is not on this device, because
+approving would erase the sealed copy.
+
+After student deletion the browser attempts to discard loaded drafts about that student alone. Offline work and concurrent changes can survive. The server has no student column for drafts, though request timing can suggest a link. A draft it cannot open stays unreadable to the server, asks for a
+student wherever it is opened, and expires.
+
+**Concurrency.** Each row has a `revision`. Save, delete and approve all name the
+revision the device last saw, and anything else changes nothing and returns the
+current sealed draft. If this device also has different unsaved work, it keeps
+both: the saved draft stays as it is and the work here becomes a second draft
+that says where it came from. There is no merging. A device chooses a `writeId`
+for each save, so it can recognize its own save after a lost response.
+An unresolved write keeps the local recovery copy even after undo. An approval
+reported by another device cannot confirm unsynced or unsaved changes. Those
+changes remain available for review.
+
+**Photos.** Photo bytes are normalized and metadata-stripped locally, sealed,
+and uploaded once, after the draft's text, one photo at a time. Text edits
+never send the photo again. A workspace can hold 100 draft photos. New drafts and photo uploads lock the workspace row while checking capacity and writing. Until a photo
+arrives, other devices say so. iOS stops a page soon after the phone locks and has no background sync, so
+an interrupted upload can resume when ClassTrace is opened there. The local
+draft reference stays with pending photo bytes. A conflict copy waits for the
+original photo before sealing its own copy with fresh IDs. If the server no
+longer has that photo, the copy goes on without it and asks for a photo
+decision like any other draft that is missing one. A replaced photo stays on the
+device until the server confirms the draft that no longer names it, because
+another device's version may still win and need it.
+
+**Transport.** `/app/drafts` and `/app/drafts/photo` are route handlers, because
+Server Actions from one page run in turn and a slow draft save would hold up
+approval. They require a same-origin request and the current accepted workspace.
+Requests refuse redirects, so an expired sign-in cannot send a draft on to
+another address. The client also sends the workspace its page was opened for. A mismatch is
+refused, so a page left open across accounts cannot mix their work; the header
+never selects a workspace.
+
+**On the device.** `DraftStore` keeps one state per page and separates four kinds of work:
+
+- An unfinished capture is what the teacher is writing, one for the Feed and one
+  for each student. It survives moving around ClassTrace but not a reload, and
+  leaving the page or signing out warns first. It is never stored, even
+  encrypted: the privacy page says that a note exists only on the page before
+  Capture.
+- An unsaved edit is what the teacher has changed in review but not saved. It
+  is held beside the draft and in IndexedDB, survives navigation, a reload and
+  another device ending the draft, and is never sent, even encrypted. Save
+  changes turns all of it into the draft at once; Cancel discards it. A draft
+  with one cannot be approved.
+- A draft is what was captured or explicitly saved. Only this syncs.
+- Evidence is what was approved.
+
+A save made after another device changed the draft follows the same rule as any
+other conflict and keeps both versions.
+
+The store retries pending writes when
+the page is hidden, retries while the server is
+unreachable, and refreshes when the page regains focus or connection, or is used
+again after 30 seconds. It does not poll. IndexedDB holds the draft code and
+key, work the server has not confirmed, and draft photos, encrypted with a
+separate non-extractable key. That key is in the same browser profile, so it
+protects against casual inspection, not against someone using that profile. If
+storage is refused, the page says so and asks to stay open.
+
+**Sign-out.** Sign-out first checks that ClassTrace can be reached, because clearing cannot be undone and signing out offline would fail after it. It then tries to sync, and always confirms browser-wide cleanup, because a page cannot see other tabs' unsaved work. It warns strongly only when work exists nowhere else, when saved drafts need a code made here that the teacher has never viewed, or when it could not check; otherwise it asks calmly. It checks again on confirmation, and asks again if there is now more to lose. It clears IndexedDB, its keys and the report handoff, and broadcasts a
+content-free signal so other open tabs clear too. An expired sign-in clears
+nothing, and another account on the same browser never uses this key.
+
+**What keeps it true.** Each of these fails a check when broken:
+
+- The server has nothing to read with. A schema test lists every `EvidenceDraft`
+  column, and database constraints accept only the sealed form.
+- Server code cannot import the readable draft or the key. Those modules are
+  marked `client-only`, which fails the build.
+- Transport functions accept only values made by `sealed-draft.ts`, and lint
+  refuses any other network call from browser code.
+- The promise test captures, edits, fails, reviews and signs out with a unique
+  phrase in the note, corrections and photo, then looks for that phrase and the
+  code in every request. It runs against the real client code in `npm test`.
+  `e2e/cross-device-drafts.spec.ts` repeats the search over every request to any
+  host from two real browsers. `npm run test:e2e:drafts` runs it on a database
+  and server made for that run; CI cannot, because it has no sign-in.
+- CI runs the database tests, which prove the constraints and workspace
+  isolation against PostgreSQL.
+
+**Limits.** ClassTrace also publishes the web app that does the encrypting, so a
+malicious or compromised release could break the promise. The checks above guard
+against mistakes, not against that. The promise does not cover someone using the
+teacher's unlocked device, software a school installs on it, or a student name
+the teacher adds to the roster during review. Say so wherever the promise is
+published.
+
+### Draft format compatibility
+
+A draft lives for seven days, a teacher can have several devices, and a page can
+stay open through many deployments. So a draft may be read by a later release
+than the one that saved it, or by an earlier one. `DRAFT_FORMAT` in
+`lib/drafts/draft-content.ts` is the number of the format a release writes, and
+the newest it can read.
+
+- A release reads every earlier format. A draft without a number has format 1.
+- A release leaves a newer format alone. It does not open, change or approve such
+  a draft, because saving it back would drop what it does not know. The Feed says
+  that the page cannot open it, and other drafts keep syncing.
+
+**This check starts with commit `dd94ac6`.** Releases before it ignore the number:
+they open a newer draft, drop its new parts and save it back without a warning.
+None of them reached Production. The first Production release with encrypted
+drafts must contain that commit. Once any format above 1 has been saved, no build
+of an earlier commit may be used on that database, including the old Preview
+deployments that still run against `classtrace_dev`.
+
+#### Which changes need a new number
+
+| Change | New number? |
+|---|---|
+| Add, remove or rename a field of `DraftContent`, or a filing key | Yes |
+| Give an existing field another meaning | Yes |
+| Accept a value that earlier releases refuse | Yes |
+| Accept fewer values than before | Not by itself, but still accept what earlier formats allowed |
+| Change the draft record a browser keeps (`UnsyncedDraft`) | Yes |
+| Change how a note is parsed or matched | No, filing is worked out again on each device |
+| Change the stored draft code or photo records | They have no number, see below |
+| Change the encryption, the `v1.` form, the photo version byte or the key | Not covered, see below |
+
+**Meaning.** A new meaning is the easiest change to miss: the fields stay the
+same, so no test fails, and an older page shows the draft normally and saves it
+back with the old meaning. It includes what an empty, missing or null value says
+(an empty correction means “removed”), the unit or time zone of a date, the way
+tags are written in text, and which note a `reading` came from. Ask of every
+changed field what a page from the release before would do with it.
+
+**Local draft records.** They share the number with sealed drafts, so a change to
+the record alone also keeps older pages from opening newly synced drafts. The
+number is stored once, beside `content`, `base` and `edit`, and not inside them.
+A release that converts an earlier format must hand that number to
+`parseDraftContent` for all three. Without it they are taken for format 1. An
+unsaved edit that cannot be read is dropped and its draft kept, so a missed
+number here loses a teacher's edit without a word.
+
+**Draft code and photo records.** An older page can read them, and can write them
+back without what it does not know. Add only an optional field whose absence is
+safe. Anything else needs a new browser storage version, with the cost below.
+
+**Encryption.** The server and a database constraint accept only the `v1.` form
+and photo version 1, so changing either is a migration and a separate decision.
+A draft code must lead to the same key for good.
+
+#### Raising the number
+
+1. Raise `DRAFT_FORMAT` in the same change, and convert each earlier format by its
+   number. Do not guess the format from the values.
+2. Add a fixture sealed by the new release beside `draft-format-1.fixture.json`,
+   and keep every earlier fixture and its test. Never regenerate one.
+3. Update the field list in `draft-content.test.ts`. If only a meaning changed,
+   that list stays the same, so add a test that an earlier draft is converted.
+4. Run `draft-sync.simulation.test.ts` with more schedules and
+   `npm run test:e2e:drafts`.
+
+#### Rolling back
+
+Rolling back to a release that reads only the earlier format loses nothing at
+once, but it hides work:
+
+- Drafts in the newer format cannot be reviewed, changed or approved. The Feed
+  suggests a reload, which does not help. They still expire seven days after
+  capture, so roll forward before the oldest one does.
+- Unsynced work in the newer format waits in its browser under the same limit.
+  Signing out there deletes it.
+- Drafts captured meanwhile have the earlier format and open normally later.
+- Saved evidence has no draft format and is not affected.
+
+If a change must be safe to roll back, release it in two steps: first a release
+that reads the new format and still writes the earlier one, then one that writes
+it. Rolling the second back to the first hides nothing. One constant does both
+jobs today, so the first step has to separate them.
+
+**The browser storage version cannot be rolled back.** A browser refuses to open
+storage with an earlier version than the one it has. After a rollback, a page asks
+for the draft code again, cannot reach unsynced work and cannot keep any new
+work. The same happens at once to an older tab that is still open when another
+tab upgrades the storage. Nothing is deleted, and a later release finds it again,
+within the seven days. Raise this version only when nothing else works, in a
+release that changes nothing else.
 
 ### Permanent evidence boundary
 
-The client submits only the reviewed Evidence note, structured fields, and optional normalized photo when the teacher validates. The server:
+The client submits only the reviewed Evidence note, structured fields, optional normalized photo, and the draft's random ID when the teacher validates. Parser follow-up suggestions are review hints; they are never submitted or saved. The server:
 
 1. Resolves the authenticated workspace.
 2. Enforces input length/count limits.
@@ -192,7 +445,25 @@ The client submits only the reviewed Evidence note, structured fields, and optio
 6. Independently validates and re-encodes any photo without image analysis.
 7. Writes the evidence record and optional photo inside the shared serializable transaction protocol.
 
-An unmatched mention may remain only in the temporary draft. During review,
+#### Retried saves
+
+A save response can be lost after the record is committed. `EvidenceRecord.sourceDraftId`
+holds the original capture ID and is unique within the workspace. Split versions
+share this ID. Approval also identifies the exact version to close, so the
+other version stays available for comparison. Only an explicit decision to
+keep leftover work as a new observation gives it a new capture ID.
+
+- An identical retry returns the original record. The summary and class are
+  ignored in that comparison because they are derived.
+- A retry whose reviewed content or photo changed is refused with an
+  explanation. The saved record is never overwritten.
+- After any failed write the server checks for the draft's record before
+  reporting failure. The client describes a missing response as unconfirmed.
+
+Evidence saved before this column has a null draft ID. The ID is not shown,
+logged, or exported.
+
+An unmatched mention may remain only in the draft. During review,
 the teacher may match it to an active roster student or create a roster student
 through the existing workspace-scoped student mutation. Student creation alone
 does not approve or save the evidence; the later evidence save still rechecks
@@ -213,8 +484,8 @@ Saved evidence has no archived state. A record is shown wherever its student is 
 
 ### Client Components
 
-- Own composer, review, filter, confirmation, and pending state.
-- Use `sessionStorage` through the draft-storage and student report handoff helpers.
+- Own review, filter, confirmation, and pending state.
+- Reach drafts and unfinished captures only through the page's `DraftStore`, and `sessionStorage` only through the student report handoff helper.
 - Call Server Actions with domain input, never ownership identity.
 - Optimistically hide rows only after a successful action result and then refresh the server view.
 
@@ -369,8 +640,8 @@ requires a same-origin request and resolves the current accepted workspace.
 current acceptance in a repeatable-read snapshot. It selects workspace and
 teacher display metadata, every class and roster entry (including archived
 ones), all saved evidence and photo metadata. Clerk identifiers, account
-agreement history, operator audit rows and temporary drafts are outside
-the workspace export.
+agreement history, operator audit rows, unapproved drafts and saved draft IDs
+are outside the workspace export.
 
 `workspaceFiles` emits one workspace's relative files independently of HTTP
 and ZIP packaging. Version 1 includes a README, a manifest with counts, the
@@ -401,7 +672,7 @@ archive. The downloaded ZIP is unencrypted.
 1. Pure domain tests for parsing, matching, normalization, limits, and read-model conversion.
 2. Mocked domain/action tests for auth, ownership predicates, failures, and revalidation.
 3. Rendered interaction tests for review, form submission, route behavior, filtering, copy, and long content.
-4. Opt-in PostgreSQL integration tests for migration replay, composite constraints, cascades/nulling, and concurrency invariants.
+4. PostgreSQL integration tests, run in CI and opt-in locally, for migration replay, composite constraints, cascades/nulling, and concurrency invariants.
 5. Production build for framework/type integration.
 
 `npm run test:coverage` reports the whole selected application surface. Current global floors are intentionally conservative because untested presentational lines should not hide strong domain coverage; raise them only with real behavior tests.
@@ -435,6 +706,16 @@ so redeploy after changing configuration.
 
 ### Production migration and release procedure
 
+For the first release replacing tab-only drafts, arrange a pause in capture
+with the beta teachers. Have them finish reviewing or explicitly discard
+remaining drafts in every open tab before upgrading. The old drafts expire at
+local midnight. If outstanding work is uncertain, keep the previous version
+available through that window. The new browser storage format clears the
+earlier session notes and photo store on first use. A database backup cannot
+restore them. The upgrade does not silently enroll earlier captures in sync.
+That release must contain commit `dd94ac6`, which starts the
+[draft format check](#draft-format-compatibility).
+
 1. Identify the exact release commit, review its migrations, and pass
    `npm run lint`, `npm run test`, and `npm run build` locally.
 2. Reconfirm that the migration process receives the Vercel Production
@@ -463,7 +744,9 @@ beta or describing the service as production-ready.
 
 1. From the Vercel project, identify the current deployment and the immediately
    previous healthy Production deployment. Record the URLs before changing
-   routing.
+   routing. If the current one raised `DRAFT_FORMAT` or the browser storage
+   version, read [Rolling back](#rolling-back) first: the older build cannot
+   open newer drafts, and they keep expiring.
 2. Use **Instant Rollback** (or `vercel rollback`) to restore the known-good
    deployment, then verify `/`, `/sign-in`, and an authenticated app read.
    A rollback points traffic to the older build and its older environment

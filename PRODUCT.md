@@ -42,7 +42,8 @@ for conversations, documentation, or print.
 The product is an invitation-only limited beta. Existing users sign in; a new
 teacher must be approved or invited before creating an account. Before teacher
 product access, every teacher completes a versioned six-step beta
-acknowledgement. That posture does not represent ClassTrace as production-ready,
+acknowledgement, which permits only fictional or synthetic student
+information during the beta. That posture does not represent ClassTrace as production-ready,
 compliant, district-approved, or a system of record.
 
 ## Capabilities and Constraints
@@ -53,15 +54,17 @@ Confirmed capability:
 - A capture may name one active roster student or one unmatched mention; review
   must resolve it to exactly one active roster student before save.
 - Deterministic rules suggest evidence type, topic, performance, behavior, tags,
-  follow-up, and summary. Parser output is never final by itself.
+  and summary. Parser output is never final by itself. Follow-up suggestions
+  are review hints; a saved follow-up is always written by the teacher.
 - Teacher review covers student, date, optional Evidence note, optional photo,
   and structured fields. Evidence dates are limited to the teacher-local window
   from workspace creation through today.
 - Saved evidence contains a reviewed note, one validated photo, or both. Raw
   capture text and original photo bytes are not part of the durable record.
-- Unvalidated drafts may use a workspace-scoped, versioned `sessionStorage`
-  manifest plus encrypted local photo bytes in IndexedDB until validation,
-  deletion, or the next device-local midnight.
+- Unapproved drafts and their photos sync, so a teacher can capture on one
+  device and finish review on another. They are encrypted on the device first,
+  with a draft code ClassTrace never receives and the teacher enters once per
+  browser. A draft lasts until approval, deletion, or seven days after capture.
 - Paged global feed, student timeline, date-filtered printable report, and
   one-student CSV export.
 - Explore Evidence runs an explicit transient question across active saved
@@ -81,9 +84,11 @@ Confirmed constraints:
   video, PDFs, arbitrary files, or a general attachment repository.
 - No gradebook, SIS, LMS, IEP writer, parent communication, district/admin
   organization model, analytics, billing, or surveillance.
-- Never log raw notes or photo bytes. Never store raw notes in the database,
-  exports, timelines, reports, `localStorage`, analytics, or server-side draft
-  storage.
+- ClassTrace's servers cannot read an unapproved observation. Approval is the
+  only action that sends one in readable form.
+- Never log raw notes or photo bytes. Raw notes exist only in unapproved
+  drafts, never in evidence records, exports, timelines, reports,
+  `localStorage`, or analytics.
 - Do not send student notes or photos to external AI or telemetry services.
 - Do not claim compliance, legal de-identification, district approval, or
   production safety.

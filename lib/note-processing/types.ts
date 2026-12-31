@@ -12,10 +12,16 @@ export type NoteFieldKey =
   | "context"
   | "evidenceQuality";
 
+/**
+ * What in the capture led to a value: the teacher's own words, a hashtag, or
+ * a number as ClassTrace read it.
+ */
+export type MatchSource = { kind: "words" | "tag" | "number"; text: string };
+
 export type MatchResult = {
   value: string;
   confidence: Confidence;
-  sources: string[];
+  sources: MatchSource[];
 };
 
 export type ParsedNote = {
@@ -33,8 +39,12 @@ export type DataPoint =
   | { kind: "duration"; value: number }
   | { kind: "trend"; from: number; to: number };
 
+/** One word as the teacher typed it, with the tokens the matchers read. */
+export type NoteWord = { text: string; tokens: string[] };
+
 export type NoteAnalysis = {
   parsed: ParsedNote;
+  words: NoteWord[];
   segments: NoteSegment[];
   dataPoints: DataPoint[];
 };

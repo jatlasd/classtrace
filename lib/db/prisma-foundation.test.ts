@@ -57,6 +57,22 @@ const exploreEvidenceMigrationPath = join(
   "migration.sql"
 );
 
+const evidenceSourceDraftMigrationPath = join(
+  projectRoot,
+  "prisma",
+  "migrations",
+  "20261226000000_add_evidence_source_draft_id",
+  "migration.sql"
+);
+
+const evidenceDraftMigrationPath = join(
+  projectRoot,
+  "prisma",
+  "migrations",
+  "20261226010000_add_evidence_drafts",
+  "migration.sql"
+);
+
 const schema = readFileSync(schemaPath, "utf8");
 const envExample = readFileSync(envExamplePath, "utf8");
 const packageJson = JSON.parse(readFileSync(packageJsonPath, "utf8")) as {
@@ -70,6 +86,7 @@ function getPrismaModelFields(modelName: string): string[] {
   if (!model) return [];
 
   return model
+    .replace(/\/\/\/.*/g, "")
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith("@@"))
@@ -201,6 +218,57 @@ describe("Prisma database foundation", () => {
     expect(migration).toContain('ADD COLUMN "evidenceNote" TEXT');
     expect(migration).not.toMatch(/NOT NULL|UPDATE\s+"EvidenceRecord"|summary/i);
     expect(schema).not.toMatch(/\b(rawNote|draftText|originalCapture|sourceText|aiSummary)\b/i);
+  });
+
+  it("adds the draft retry key without touching existing evidence", () => {
+    const migration = readFileSync(evidenceSourceDraftMigrationPath, "utf8");
+
+    expect(schema).toContain("@@unique([workspaceId, sourceDraftId])");
+    expect(migration).toContain('ADD COLUMN "sourceDraftId" TEXT;');
+    expect(migration).toContain(
+      'ON "EvidenceRecord"("workspaceId", "sourceDraftId")'
+    );
+    expect(migration).not.toMatch(/NOT NULL|UPDATE|DELETE|DROP/);
+  });
+
+  it("gives the server nothing readable about an unapproved draft", () => {
+    // ClassTrace promises teachers it cannot read a draft. A new column here is
+    // something new it learns, so it needs the decision AGENTS.md describes.
+    expect(getPrismaModelFields("EvidenceDraft")).toEqual([
+      "id String",
+      "workspaceId String",
+      "keyId String?",
+      "sealedDraft String?",
+      "photoId String?",
+      "sealedPhoto Bytes?",
+      "revision Int",
+      "writeId String",
+      "capturedAt DateTime",
+      "expiresAt DateTime",
+      "endedAs EvidenceDraftOutcome?",
+      "workspace Workspace",
+      "draftKey Workspace?",
+    ]);
+    // No other table may start keeping drafts.
+    const tables = [...schema.matchAll(/^model (\w+)/gm)].map(([, name]) => name);
+    expect(tables.filter((name) => /draft/i.test(name))).toEqual(["EvidenceDraft"]);
+  });
+
+  it("keeps drafts sealed, for seven days and one workspace", () => {
+    const migration = readFileSync(evidenceDraftMigrationPath, "utf8");
+
+    expect(schema).toContain("@@id([workspaceId, id])");
+    expect(migration).toContain(
+      `CHECK ("expiresAt" = "capturedAt" + INTERVAL '7 days')`
+    );
+    expect(migration).toContain('CONSTRAINT "EvidenceDraft_ended_is_empty"');
+    expect(migration).toContain('CONSTRAINT "EvidenceDraft_only_sealed"');
+    expect(migration).toContain('REFERENCES "Workspace"("id", "draftKeyId")');
+    // Existing workspaces only gain an empty column.
+    expect(migration.match(/ALTER TABLE "(?!EvidenceDraft)[^;]*;/g)).toEqual([
+      'ALTER TABLE "Workspace" ADD COLUMN "draftKeyId" TEXT;',
+    ]);
+    expect(migration).not.toMatch(/DROP|UPDATE "/);
   });
 
   it("enforces same-workspace database relations without rewriting drifted data", () => {

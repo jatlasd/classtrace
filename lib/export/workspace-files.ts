@@ -19,7 +19,7 @@ at validation, which may differ or be empty. archivedAt marks archived classes a
 Match evidencePhotos.evidenceRecordId to evidenceRecords.id. Each path points to the
 stored WebP file relative to this folder. Photos are included even for archived students.
 
-Temporary drafts, original capture text, account credentials and operator logs are excluded.
+Drafts, original capture text, account credentials and operator logs are excluded.
 `;
 
 function csv(rows: string[][]) {

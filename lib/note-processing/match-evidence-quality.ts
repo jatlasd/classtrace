@@ -1,5 +1,6 @@
 import { compileLexicon, matchLexicon } from "./matcher-utils";
 import { READ_ALOUD_SUPPORT } from "./match-supports";
+import { describeDataPoint } from "./quote-note";
 import type { MatchResult, NoteAnalysis } from "./types";
 
 export const EVIDENCE_QUALITY_LEXICON = compileLexicon({
@@ -43,7 +44,7 @@ export function matchEvidenceQuality(analysis: NoteAnalysis): MatchResult {
     boosts: analysis.dataPoints.map((point) => ({
       key: "contains_data_point",
       weight: 3,
-      source: `data:${point.kind}`,
+      source: describeDataPoint(point),
     })),
   });
 }

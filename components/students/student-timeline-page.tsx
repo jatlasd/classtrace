@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { memo, useEffect, useMemo, useId, useRef, useState, type FormEvent, type ReactElement } from "react";
+import { memo, useEffect, useMemo, useId, useRef, useState, type FormEvent, type MouseEvent, type ReactElement } from "react";
 import { ArrowLeft, ChevronDown, PenLine, Printer, Search, SlidersHorizontal } from "lucide-react";
 import { queryStudentTimeline } from "@/actions/evidence";
 import {
@@ -20,6 +20,7 @@ import {
   StudentEvidenceFilterFields,
 } from "@/components/students/student-evidence-filter-fields";
 import { StudentQuickJump } from "@/components/students/student-quick-jump";
+import { useStudentCapture } from "@/components/students/use-student-capture";
 import { Button } from "@/components/ui/button";
 import type { SavedEvidenceRecord } from "@/lib/evidence/saved-evidence-record";
 import type {
@@ -34,12 +35,16 @@ import {
 } from "@/lib/evidence/student-timeline-query";
 import { saveStudentReportFilterHandoff } from "@/lib/evidence/student-report-filter-handoff";
 import { routes } from "@/lib/routes";
+import type { StudentCaptureSettings } from "@/lib/students/student-capture-settings";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 type StudentTimelinePageProps = {
   workspaceId: string;
   initialTimeline: StudentTimelineResult;
+  capture: StudentCaptureSettings;
 };
+
+type OpenCapture = (event: MouseEvent<HTMLButtonElement>) => void;
 
 type StudentTimelineEvidenceItemProps = {
   record: SavedEvidenceRecord;
@@ -126,9 +131,11 @@ function firstName(displayName: string): string {
 function StudentProfileHeader({
   student,
   summary,
+  onCapture,
 }: {
   student: StudentTimelineStudentRecord;
   summary: StudentTimelineResult["summary"];
+  onCapture: OpenCapture;
 }) {
   const evidenceCount = summary.totalEvidenceCount;
   const span = describeSpan(summary);
@@ -172,16 +179,16 @@ function StudentProfileHeader({
             <ChevronDown aria-hidden className={`size-4 ${reportsOpen ? "rotate-180" : ""}`} />
           </button>
           <Button
-            asChild
+            type="button"
+            aria-haspopup="dialog"
             className="h-auto min-h-11 max-w-full rounded-full py-2 whitespace-normal lg:h-auto"
+            onClick={onCapture}
           >
-            <Link href={routes.captureForStudent(student.id)}>
-              <PenLine aria-hidden />
-              <span>
-                Capture{" "}
-                <span className="max-sm:sr-only">for {firstName(student.displayName)}</span>
-              </span>
-            </Link>
+            <PenLine aria-hidden />
+            <span>
+              Capture{" "}
+              <span className="max-sm:sr-only">for {firstName(student.displayName)}</span>
+            </span>
           </Button>
         </div>
       </div>
@@ -261,7 +268,13 @@ const StudentTimelineEvidenceItem = memo(function StudentTimelineEvidenceItem({ 
   );
 });
 
-function StudentTimelineEmptyState({ student }: { student: StudentTimelineStudentRecord }) {
+function StudentTimelineEmptyState({
+  student,
+  onCapture,
+}: {
+  student: StudentTimelineStudentRecord;
+  onCapture: OpenCapture;
+}) {
   return (
     <div className="plate [overflow-wrap:anywhere] px-6 py-12 text-center text-[15px] leading-relaxed text-fg-2">
       <p className="font-display text-2xl font-semibold text-fg">No saved evidence yet.</p>
@@ -269,8 +282,14 @@ function StudentTimelineEmptyState({ student }: { student: StudentTimelineStuden
         Capture a note or photo for {student.displayName}. It will appear here after you review
         and save it.
       </p>
-      <Button asChild variant="outline" className="mt-5 rounded-full">
-        <Link href={routes.captureForStudent(student.id)}>Write the first observation</Link>
+      <Button
+        type="button"
+        variant="outline"
+        aria-haspopup="dialog"
+        className="mt-5 rounded-full"
+        onClick={onCapture}
+      >
+        Write the first observation
       </Button>
     </div>
   );
@@ -307,11 +326,17 @@ function StudentTimelineNoMatches({
 export function StudentTimelinePage({
   workspaceId,
   initialTimeline,
+  capture,
 }: StudentTimelinePageProps): ReactElement {
   const router = useRouter();
   const searchId = useId();
   const requestIdRef = useRef(0);
   const { student, summary, options } = initialTimeline;
+  const { openCapture, captureDialog } = useStudentCapture({
+    workspaceId,
+    student: { ...student, classGroupName: student.classGroupName ?? null },
+    ...capture,
+  });
   const [results, setResults] = useState(initialTimeline.results);
   const [appliedFilters, setAppliedFilters] = useState(EMPTY_TIMELINE_FILTERS);
   const [pendingAction, setPendingAction] = useState<TimelineAction | null>(null);
@@ -603,7 +628,7 @@ export function StudentTimelinePage({
             <h2
               id={EVIDENCE_HEADING_ID}
               tabIndex={-1}
-              className="scroll-mt-24 font-display text-2xl font-semibold text-fg outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+              className="scroll-mt-4 font-display lg:scroll-mt-24 text-2xl font-semibold text-fg outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
             >
               Evidence
             </h2>
@@ -672,7 +697,7 @@ export function StudentTimelinePage({
             <ol>
               {groups.map((group) => (
                 <li key={group.key} className="pt-3">
-                  <h3 className="sticky top-[calc(3.5rem+1px+env(safe-area-inset-top))] z-10 bg-base py-2 font-display text-lg font-semibold lg:top-[calc(4rem+1px)]">
+                  <h3 className="sticky top-[env(safe-area-inset-top)] z-10 bg-base py-2 font-display text-lg font-semibold lg:top-[calc(4rem+1px)]">
                     {group.label}
                   </h3>
                   <ol className="trace mt-2 space-y-5 [--trace-x:0.8125rem]">
@@ -692,7 +717,11 @@ export function StudentTimelinePage({
 
   return (
     <div className="mx-auto w-full max-w-[880px] px-4 py-4 sm:px-6 lg:px-8 lg:py-6">
-      <StudentProfileHeader student={student} summary={summary} />
+      <StudentProfileHeader
+        student={student}
+        summary={summary}
+        onCapture={openCapture}
+      />
       <p className="sr-only" role="status" aria-live="polite">
         {isPending ? "Updating evidence…" : resultsAnnouncement}
       </p>
@@ -708,12 +737,13 @@ export function StudentTimelinePage({
             </h2>
           </div>
           <div className="mt-4">
-            <StudentTimelineEmptyState student={student} />
+            <StudentTimelineEmptyState student={student} onCapture={openCapture} />
           </div>
         </section>
       ) : (
         retrieval
       )}
+      {captureDialog}
     </div>
   );
 }

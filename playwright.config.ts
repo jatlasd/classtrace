@@ -37,6 +37,7 @@ export default defineConfig({
     {
       name: "authenticated-chromium",
       dependencies: ["auth-setup"],
+      // cross-device-drafts needs its own database: npm run test:e2e:drafts.
       testMatch: /(?:authenticated-page|capture-review-queue|explore-evidence)\.spec\.ts/,
       use: {
         ...devices["Desktop Chrome"],

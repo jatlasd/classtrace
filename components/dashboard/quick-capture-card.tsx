@@ -4,10 +4,10 @@ import { type ChangeEvent, useEffect, useId, useMemo, useRef, useState } from "r
 import { MentionsInput, Mention } from "react-mentions";
 import type { MentionsInputStyle } from "react-mentions";
 import { Button } from "@/components/ui/button";
+import { useUnfinishedCapture } from "@/components/dashboard/use-page-drafts";
 import { LocalPhotoPreview } from "@/components/evidence/local-photo-preview";
-import { buildNoteDraft } from "@/lib/note-processing/build-note-draft";
+import { NOTHING_WRITTEN } from "@/lib/drafts/draft-store";
 import { buildCapturePlaceholder } from "@/lib/students/build-capture-placeholder";
-import type { NoteDraft } from "@/lib/note-processing/types";
 import { parseRawNote } from "@/lib/note-processing/parse-raw-note";
 import {
   resolveCaptureStudents,
@@ -21,14 +21,14 @@ import {
   Check,
   Camera,
   ImagePlus,
-  LoaderCircle,
   X,
 } from "lucide-react";
 import {
   normalizeEvidencePhoto,
   type PhotoDraft,
-} from "@/lib/evidence/photo-draft-storage";
+} from "@/lib/evidence/normalize-evidence-photo";
 import { normalizeTag } from "@/lib/format-tag";
+import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 const LINE_HEIGHT = 28;
 const MIN_LINES = 3;
@@ -83,7 +83,8 @@ const quickCaptureMentionsStyle: MentionsInputStyle = {
     maxWidth: "100%",
     maxHeight: "min(16rem, 40dvh)",
     overflowY: "auto",
-    marginTop: 8,
+    // Measured from the top of the line being typed, which must stay readable.
+    marginTop: LINE_HEIGHT + 4,
     list: {
       margin: 0,
       padding: 4,
@@ -109,23 +110,27 @@ const mentionHighlightStyle = {
   borderRadius: 4,
 };
 
+export type Capture = {
+  rawNote: string;
+  students: CaptureStudentResolution;
+  photo?: PhotoDraft;
+};
+
 type QuickCaptureCardProps = {
+  workspaceId: string;
   rosterStudents: CaptureRosterStudent[];
+  /** The only student this capture can be about, so nobody has to be named. */
+  student?: CaptureRosterStudent;
   focusRequestKey?: number;
-  initialStudent?: CaptureRosterStudent;
-  initialStudentError?: string;
   tagSuggestions?: string[];
   disabled?: boolean;
-  onDraft: (
-    draft: NoteDraft,
-    identity: { id: string; capturedAt: number },
-    photo?: PhotoDraft
-  ) => Promise<void> | void;
+  onCapture: (capture: Capture) => void;
 };
 
 function resolutionMessage(
   resolution: CaptureStudentResolution,
-  hasText: boolean
+  hasText: boolean,
+  fixedStudent?: CaptureRosterStudent
 ): { tone: "ready" | "error"; text: string } | null {
   if (!hasText) {
     return null;
@@ -148,7 +153,9 @@ function resolutionMessage(
   if (resolution.status === "multiple_students") {
     return {
       tone: "error",
-      text: "Choose one student for this capture.",
+      text: fixedStudent
+        ? `This capture is only for ${fixedStudent.displayName}. Remove the other @ name.`
+        : "Choose one student for this capture.",
     };
   }
 
@@ -159,44 +166,41 @@ function resolutionMessage(
 }
 
 export function QuickCaptureCard({
+  workspaceId,
   rosterStudents,
+  student,
   focusRequestKey = 0,
-  initialStudent,
-  initialStudentError,
   tagSuggestions = [],
   disabled = false,
-  onDraft,
+  onCapture,
 }: QuickCaptureCardProps) {
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
   const choosePhotoRef = useRef<HTMLInputElement | null>(null);
   const takePhotoRef = useRef<HTMLInputElement | null>(null);
   const guidanceId = useId();
-  const initialStudentFocusHandledRef = useRef(false);
-  const [markupValue, setMarkupValue] = useState(() =>
-    initialStudent
-      ? `@[${initialStudent.mentionHandle}](${initialStudent.mentionHandle}) `
-      : ""
-  );
-  const [plainText, setPlainText] = useState(() =>
-    initialStudent ? `@${initialStudent.mentionHandle} ` : ""
-  );
-  const [posting, setPosting] = useState(false);
-  const [photo, setPhoto] = useState<PhotoDraft | null>(null);
+  const [{ text: plainText, markup: markupValue, photo }, changeCapture] =
+    useUnfinishedCapture(workspaceId, student?.id ?? null);
   const [photoError, setPhotoError] = useState("");
   const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
   const photoErrorId = useId();
+  const isMountedRef = useRef(false);
 
   const studentSuggestions = useMemo(
     () =>
-      rosterStudents.map((student) => ({
-        id: student.mentionHandle,
-        display: student.displayName,
-      })),
-    [rosterStudents]
+      student
+        ? []
+        : rosterStudents.map(({ mentionHandle, displayName }) => ({
+            id: mentionHandle,
+            display: displayName,
+          })),
+    [rosterStudents, student]
   );
   const placeholder = useMemo(
-    () => buildCapturePlaceholder(rosterStudents),
-    [rosterStudents]
+    () =>
+      student
+        ? "Read a full page without a prompt #reading"
+        : buildCapturePlaceholder(rosterStudents),
+    [rosterStudents, student]
   );
 
   const tagSuggestionProvider = useMemo(() => {
@@ -227,25 +231,38 @@ export function QuickCaptureCard({
     [trimmedPlainText]
   );
   const studentResolution = useMemo(
-    () => resolveCaptureStudents(parsedNote.mentions, rosterStudents),
-    [parsedNote.mentions, rosterStudents]
+    () =>
+      resolveCaptureStudents(
+        student
+          ? [student.mentionHandle, ...parsedNote.mentions]
+          : parsedNote.mentions,
+        rosterStudents
+      ),
+    [parsedNote.mentions, rosterStudents, student]
   );
   const guidance = resolutionMessage(
     studentResolution,
     trimmedPlainText.length > 0 &&
-      !(photo && studentResolution.status === "no_student_mentioned")
+      !(photo && studentResolution.status === "no_student_mentioned"),
+    student
   );
   const hasCaptureContent = trimmedPlainText.length > 0 || photo !== null;
-  const visibleInitialStudentError =
-    trimmedPlainText.length === 0 ? initialStudentError : undefined;
+  const isTooLong = trimmedPlainText.length > INPUT_LIMITS.draftNote;
   const canCapture =
     !disabled &&
-    !posting &&
     hasCaptureContent &&
+    !isTooLong &&
     !isProcessingPhoto &&
     (studentResolution.status === "resolved_one_student" ||
       studentResolution.status === "unresolved_student" ||
       (photo !== null && studentResolution.status === "no_student_mentioned"));
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (focusRequestKey > 0) {
@@ -254,22 +271,15 @@ export function QuickCaptureCard({
     }
   }, [focusRequestKey]);
 
-  useEffect(() => {
-    if (disabled || !initialStudent || initialStudentFocusHandledRef.current) {
-      return;
-    }
-
-    initialStudentFocusHandledRef.current = true;
-    inputRef.current?.focus();
-  }, [disabled, initialStudent]);
-
   function insertStudent(studentId: string) {
     const student = rosterStudents.find(({ id }) => id === studentId);
     if (!student || parsedNote.mentions.length) return;
 
     const handle = student.mentionHandle;
-    setMarkupValue(`@[${handle}](${handle}) ${markupValue}`);
-    setPlainText(`@${handle} ${plainText}`);
+    changeCapture({
+      markup: `@[${handle}](${handle}) ${markupValue}`,
+      text: `@${handle} ${plainText}`,
+    });
     inputRef.current?.focus();
   }
 
@@ -278,8 +288,7 @@ export function QuickCaptureCard({
     newMarkupValue: string,
     newPlainTextValue: string
   ) {
-    setMarkupValue(newMarkupValue);
-    setPlainText(newPlainTextValue);
+    changeCapture({ markup: newMarkupValue, text: newPlainTextValue });
   }
 
   async function handlePhotoFile(file: File | undefined): Promise<void> {
@@ -287,31 +296,26 @@ export function QuickCaptureCard({
     setPhotoError("");
     setIsProcessingPhoto(true);
     const result = await normalizeEvidencePhoto(file);
+    // Whatever is being written by now may not be what this was chosen for.
+    if (!isMountedRef.current) return;
     setIsProcessingPhoto(false);
     if (!result.success) {
       setPhotoError(result.error);
       return;
     }
-    setPhoto(result.photo);
+    changeCapture({ photo: result.photo });
   }
 
-  async function handlePost() {
+  function handleCapture() {
     if (!canCapture) return;
-    setPosting(true);
-    try {
-      await onDraft(
-        buildNoteDraft(trimmedPlainText),
-        { id: crypto.randomUUID(), capturedAt: Date.now() },
-        photo ?? undefined
-      );
-      setMarkupValue("");
-      setPlainText("");
-      setPhoto(null);
-      setPhotoError("");
-      inputRef.current?.focus();
-    } finally {
-      setPosting(false);
-    }
+    onCapture({
+      rawNote: trimmedPlainText,
+      students: studentResolution,
+      photo: photo ?? undefined,
+    });
+    changeCapture(NOTHING_WRITTEN);
+    setPhotoError("");
+    inputRef.current?.focus();
   }
 
   function handleShortcut(event: React.KeyboardEvent<HTMLDivElement>) {
@@ -327,7 +331,7 @@ export function QuickCaptureCard({
     event.stopPropagation();
     if (!canCapture || event.repeat) return;
     inputRef.current?.blur();
-    void handlePost();
+    handleCapture();
   }
 
   const photoInputProps = {
@@ -348,9 +352,9 @@ export function QuickCaptureCard({
     <section className="relative min-w-0 rounded-3xl bg-fg p-4 sm:p-6">
       <label
         htmlFor="quick-capture"
-        className="mb-4 block font-display text-[1.75rem] font-semibold leading-tight text-base sm:text-[2rem]"
+        className={`mb-4 block font-display font-semibold leading-tight text-base [overflow-wrap:anywhere] sm:text-[2rem] ${student ? "pr-10 text-[1.375rem]" : "text-[1.75rem]"}`}
       >
-        What happened?
+        {student ? `What happened with ${student.displayName}?` : "What happened?"}
       </label>
 
       <div className="rounded-xl bg-plate px-3 pt-4 focus-within:ring-2 focus-within:ring-well sm:px-4">
@@ -367,14 +371,12 @@ export function QuickCaptureCard({
             id="quick-capture"
             name="quick-capture"
             aria-describedby={guidanceId}
-            readOnly={posting}
             autoComplete="off"
             disabled={disabled}
             value={markupValue}
             onChange={handleChange}
             placeholder={placeholder}
             style={quickCaptureMentionsStyle}
-            allowSuggestionsAboveCursor
             a11ySuggestionsListLabel="Suggested students and tags"
           >
             <Mention
@@ -405,7 +407,7 @@ export function QuickCaptureCard({
               <select
                 aria-label="Choose a student"
                 className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                disabled={disabled || posting}
+                disabled={disabled}
                 value=""
                 onChange={(event) => insertStudent(event.target.value)}
               >
@@ -439,7 +441,7 @@ export function QuickCaptureCard({
                 className="hover:bg-well"
                 title="Take photo"
                 aria-label="Take photo with camera"
-                disabled={disabled || posting || isProcessingPhoto}
+                disabled={disabled || isProcessingPhoto}
                 onClick={() => takePhotoRef.current?.click()}
               >
                 <Camera aria-hidden="true" className="size-5" />
@@ -451,7 +453,7 @@ export function QuickCaptureCard({
                 className="hover:bg-well"
                 title="Choose photo from library"
                 aria-label="Choose photo from library"
-                disabled={disabled || posting || isProcessingPhoto}
+                disabled={disabled || isProcessingPhoto}
                 onClick={() => choosePhotoRef.current?.click()}
               >
                 <ImagePlus aria-hidden="true" className="size-5" />
@@ -481,8 +483,9 @@ export function QuickCaptureCard({
           <div className="space-y-2">
             <p className="label text-live">Photo ready</p>
             <p className="text-[13px] leading-relaxed text-fg-2">
-              Check for other students or identifying details. The photo stays
-              on this device until approval.
+              Use only made-up student work during the beta, and check for
+              identifying details. The photo is encrypted on this device before
+              it syncs.
             </p>
           </div>
           <div className="col-span-2 flex flex-wrap gap-1.5">
@@ -490,7 +493,7 @@ export function QuickCaptureCard({
               type="button"
               size="sm"
               variant="outline"
-              disabled={disabled || posting || isProcessingPhoto}
+              disabled={disabled || isProcessingPhoto}
               onClick={() => choosePhotoRef.current?.click()}
             >
               <ImagePlus aria-hidden="true" className="size-4" />
@@ -500,8 +503,8 @@ export function QuickCaptureCard({
               type="button"
               size="sm"
               variant="ghost"
-              disabled={disabled || posting || isProcessingPhoto}
-              onClick={() => setPhoto(null)}
+              disabled={disabled || isProcessingPhoto}
+              onClick={() => changeCapture({ photo: null })}
             >
               <X aria-hidden="true" className="size-4" />
               Remove photo
@@ -524,47 +527,32 @@ export function QuickCaptureCard({
           id={guidanceId}
           aria-live="polite"
           className={`min-w-0 flex-1 text-[13px] leading-snug [overflow-wrap:anywhere] ${
-            guidance?.tone === "error" || visibleInitialStudentError
+            isTooLong || guidance?.tone === "error"
               ? "rounded-md bg-danger-soft px-2 py-1.5 text-danger"
               : "text-night-fg"
           }`}
         >
           {disabled
-            ? "Restoring drafts before capture opens…"
+            ? "Opening capture…"
             : isProcessingPhoto
               ? "Processing photo…"
-              : (guidance?.text ??
-                visibleInitialStudentError ??
-                (photo
-                  ? "Choose a student now or during review."
-                  : "Capture creates a draft."))}
+              : isTooLong
+                ? `Shorten this to ${INPUT_LIMITS.draftNote.toLocaleString()} characters to capture it.`
+                : (guidance?.text ??
+                  (photo && !student
+                    ? "Choose a student now or during review."
+                    : "Capture creates a draft."))}
         </p>
         <Button
           type="button"
-          onClick={() => void handlePost()}
+          onClick={handleCapture}
           disabled={!canCapture}
           aria-keyshortcuts="Control+Enter Meta+Enter"
           title="Capture a draft (Ctrl or ⌘ + Enter)"
           className="ml-auto h-11 rounded-full px-5 text-[15px] disabled:bg-live-soft disabled:text-live-fg/70 disabled:opacity-100 lg:h-11 lg:px-5"
         >
-          {posting ? (
-            <>
-              <LoaderCircle
-                aria-hidden="true"
-                className="size-4 animate-spin"
-              />
-              Capturing…
-            </>
-          ) : (
-            <>
-              Capture
-              <ArrowRight
-                aria-hidden="true"
-                className="size-4"
-                strokeWidth={2.5}
-              />
-            </>
-          )}
+          Capture
+          <ArrowRight aria-hidden="true" className="size-4" strokeWidth={2.5} />
         </Button>
       </div>
     </section>

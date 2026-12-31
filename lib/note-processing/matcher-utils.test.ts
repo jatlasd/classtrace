@@ -139,7 +139,7 @@ describe("lexicon confidence", () => {
     ).toMatchObject({
       value: "struggling",
       confidence: "high",
-      sources: ["tag:struggling"],
+      sources: [{ kind: "tag", text: "#struggling" }],
     });
   });
 

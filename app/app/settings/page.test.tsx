@@ -9,6 +9,9 @@ const mocks = vi.hoisted(() => ({
   getSettingsPageData: vi.fn(),
 }));
 
+vi.mock("@/lib/auth/get-current-workspace", () => ({
+  getCurrentAppWorkspace: async () => ({ workspaceId: "workspace_1" }),
+}));
 vi.mock("@/lib/settings/settings-page-data", () => ({
   getSettingsPageData: mocks.getSettingsPageData,
 }));
@@ -25,6 +28,11 @@ vi.mock("@/components/settings/help-feedback-form", () => ({
       data-reply-email={initialReplyEmail}
       data-error-reference={initialErrorReference ?? ""}
     />
+  ),
+}));
+vi.mock("@/components/settings/draft-code-settings", () => ({
+  DraftCodeSettings: ({ workspaceId }: { workspaceId: string }) => (
+    <div data-testid="draft-code" data-workspace={workspaceId} />
   ),
 }));
 vi.mock("@/components/settings/settings-sign-out-action", () => ({

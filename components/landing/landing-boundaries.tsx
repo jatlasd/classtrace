@@ -17,15 +17,15 @@ const questions = [
   ],
   [
     "Can I capture just a photo?",
-    "Yes. Take a photo or choose one from your library. You can save one photo, a note or both after confirming the student and reviewing the draft.",
+    "Yes. Take a photo or choose one from your library. You can save one photo, a note or both after confirming the student and reviewing the draft. Don’t photograph real student work during the beta.",
   ],
   [
     "What happens to unfinished drafts?",
-    "Drafts stay in the browser tab where you captured them. Review them before closing the tab. Any remaining drafts expire at midnight on your device.",
+    "They wait for seven days, so you can capture on your phone and finish on your laptop, photo included. Your browser encrypts each draft before saving it to your account, and you enter a draft code once on each device you add. After seven days, a draft you haven’t approved expires.",
   ],
   [
     "Can I use ClassTrace at my school?",
-    "Check your school’s policies before entering student information in the invitation-only beta. Keep official records in your school’s required system.",
+    "Not with real students. The invitation-only beta is for made-up students and made-up information only. Follow your school’s rules about the tools you use, and keep official records in your school’s required system.",
   ],
 ];
 
@@ -51,7 +51,7 @@ export function LandingBoundaries() {
               </h3>
               <p className="mt-2 leading-relaxed text-fg-2">
                 You approve every record for one student. ClassTrace saves your
-                note exactly as approved and keeps no separate copy of the
+                note exactly as approved, then deletes the draft and its
                 original text.
               </p>
             </div>

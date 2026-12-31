@@ -30,3 +30,34 @@ jobs:
       - run: npm run lint
       - run: npm run test:coverage
       - run: npm run build
+
+  # Proves workspace isolation and the rules that keep unapproved drafts sealed.
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: classtrace
+          POSTGRES_PASSWORD: disposable
+          POSTGRES_DB: classtrace_integration_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
+      TEST_DATABASE_URL: postgresql://classtrace:disposable@localhost:5432/classtrace_integration_test
+      TEST_DATABASE_RESET_ALLOWED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run test:db

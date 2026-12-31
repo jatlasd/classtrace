@@ -1,6 +1,7 @@
 const SAFE_DATABASE_OBJECTS = [
   "BetaAgreementAcceptance",
   "ClassGroup",
+  "EvidenceDraft",
   "EvidenceRecord",
   "OperatorActionAudit",
   "RosterStudent",

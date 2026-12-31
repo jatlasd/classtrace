@@ -52,6 +52,7 @@ describe("Students", () => {
     expect(screen.getByText("Last observation")).toBeTruthy();
     const row = screen.getByRole("link", { name: /Mary.*3 saved observations.*Last noted/ });
     expect(row.querySelector("time")?.dateTime).toBe("2026-06-15T12:00:00Z");
+    expect(screen.getByRole("combobox", { name: "Find a student" })).toBeTruthy();
   });
 
   it("shows only the selected class but checks import conflicts across the entire roster", async () => {

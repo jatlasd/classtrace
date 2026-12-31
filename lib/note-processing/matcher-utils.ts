@@ -1,6 +1,12 @@
 import { normalizeNoteText } from "./normalize-note";
+import { quoteTeacherWords } from "./quote-note";
 import { tokenizeSegments, type NoteToken } from "./tokenize-note";
-import type { Confidence, MatchResult, NoteAnalysis } from "./types";
+import type {
+  Confidence,
+  MatchResult,
+  MatchSource,
+  NoteAnalysis,
+} from "./types";
 
 /**
  * A phrase, or a phrase with guards for words that are ambiguous on their own.
@@ -50,12 +56,12 @@ export type CompiledLexicon = {
 export type KeyScore = {
   key: string;
   score: number;
-  sources: string[];
+  sources: MatchSource[];
   longestPhrase: number;
   hasTagHit: boolean;
 };
 
-export type ScoreBoost = { key: string; weight: number; source: string };
+export type ScoreBoost = { key: string; weight: number; source: MatchSource };
 
 type Occurrence = {
   entry: CompiledEntry;
@@ -216,20 +222,32 @@ function passesGuards(
  * A cue negates a phrase starting within a few words after it, inside the
  * same clause. "and" and prepositions end the scope, so "not loud and
  * refused" keeps "refused" and "didn't need help on the quiz" keeps "quiz".
+ * Returns where the cue sits, so the phrase can be quoted along with it.
  */
-function isNegated(tokens: NoteToken[], start: number): boolean {
+function findNegationCue(
+  tokens: NoteToken[],
+  start: number
+): number | undefined {
   for (let index = start - 1; index >= Math.max(0, start - NEGATION_REACH); index -= 1) {
     const word = tokens[index].text;
-    if (NEGATION_BOUNDARIES.has(word)) return false;
+    if (NEGATION_BOUNDARIES.has(word)) return undefined;
     if (NEGATION_CUES.has(word)) {
-      return !(word === "not" && tokens[index + 1]?.text === "only");
+      return word === "not" && tokens[index + 1]?.text === "only"
+        ? undefined
+        : index;
     }
     const pairedWord = NEGATION_PAIRS.get(word);
     if (pairedWord && index + 1 < start && tokens[index + 1].text === pairedWord) {
-      return true;
+      return index;
     }
   }
-  return false;
+  return undefined;
+}
+
+function addSource(sources: MatchSource[], source: MatchSource): void {
+  if (!sources.some((existing) => existing.text === source.text)) {
+    sources.push(source);
+  }
 }
 
 function findOccurrences(
@@ -282,13 +300,20 @@ function scoreLexicon(
       { key, score: 0, sources: [], longestPhrase: 0, hasTagHit: false },
     ])
   );
-  const credited = new Map<string, { entry: CompiledEntry; tag?: string }>();
+  const credited = new Map<
+    string,
+    { entry: CompiledEntry; tag?: string; wording: string[] }
+  >();
 
   for (const occurrence of findOccurrences(analysis, lexicon)) {
     const segment = analysis.segments[occurrence.segmentIndex];
-    const negated =
-      lexicon.negatable && isNegated(segment.tokens, occurrence.start);
-    const key = negated ? occurrence.entry.whenNegated : occurrence.entry.key;
+    const negationCue = lexicon.negatable
+      ? findNegationCue(segment.tokens, occurrence.start)
+      : undefined;
+    const key =
+      negationCue === undefined
+        ? occurrence.entry.key
+        : occurrence.entry.whenNegated;
     if (!key || !scores.has(key)) continue;
 
     const creditId = `${key}\u0000${occurrence.entry.phrase}`;
@@ -296,25 +321,34 @@ function scoreLexicon(
     credited.set(creditId, {
       entry: occurrence.entry,
       tag: existing?.tag ?? (segment.fromTag ? segment.tag : undefined),
+      wording:
+        existing?.wording ??
+        segment.tokens
+          .slice(negationCue ?? occurrence.start, occurrence.end)
+          .map((token) => token.text),
     });
   }
 
-  for (const [creditId, { entry, tag }] of credited) {
+  for (const [creditId, { entry, tag, wording }] of credited) {
     const score = scores.get(creditId.split("\u0000")[0]);
     if (!score) continue;
 
     score.score += entry.weight + (tag ? TAG_BONUS : 0);
     score.longestPhrase = Math.max(score.longestPhrase, entry.match.length);
     score.hasTagHit ||= tag !== undefined;
-    const source = tag ? `tag:${tag}` : `phrase:${entry.phrase}`;
-    if (!score.sources.includes(source)) score.sources.push(source);
+    addSource(
+      score.sources,
+      tag
+        ? { kind: "tag", text: `#${tag}` }
+        : quoteTeacherWords(analysis.words, wording)
+    );
   }
 
   for (const boost of boosts) {
     const score = scores.get(boost.key);
     if (!score) continue;
     score.score += boost.weight;
-    if (!score.sources.includes(boost.source)) score.sources.push(boost.source);
+    addSource(score.sources, boost.source);
   }
 
   return [...scores.values()];
