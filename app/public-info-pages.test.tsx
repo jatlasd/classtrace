@@ -49,8 +49,7 @@ describe("public trust and support pages", () => {
       markup.indexOf("does not claim FERPA compliance"),
     );
     expect(markup).toContain("note exactly as you typed it");
-    expect(markup).toContain("each gets a separate draft with only the lines you");
-    expect(markup).toMatch(/a photo only if you choose them for\s+it/);
+    expect(markup).toContain("without the other students’ @ names");
     expect(markup).toContain("A draft lasts seven days from when you capture it");
     expect(markup).toContain("is not sent to ClassTrace");
     expect(markup).toContain("cannot recover a lost code");

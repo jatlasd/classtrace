@@ -120,11 +120,10 @@ export default async function PrivacyPage() {
           your browser encrypts a <strong>draft</strong> and saves it to your
           account. The draft holds the note exactly as you typed it, the student
           you chose, any photo, and the changes you make during review, so you
-          can capture on one device and finish on another. If a note names
-          several students, each gets a separate draft with only the lines you
-          wrote for them or for everyone, and a photo only if you choose them for
-          it. Photos are resized and stripped of embedded metadata before they
-          are encrypted.
+          can capture on one device and finish on another. If you capture one
+          note for several students, each gets a separate draft with the same
+          note and photo, without the other students’ @ names. Photos are resized
+          and stripped of embedded metadata before they are encrypted.
         </p>
         <p>
           The first browser you use makes a <strong>draft code</strong>. You

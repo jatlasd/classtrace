@@ -306,7 +306,7 @@ describe("EvidenceFeed capture review", () => {
 
     it("queues one draft for each and opens the first for review", async () => {
       render(feedElement(feedResult().feed, group));
-      await capture("@Mary @Jeff used tiles\n@Nina explained it\n@Tessa watched");
+      await capture("@Mary @Jeff @Nina @Tessa used tiles #math");
       expect(screen.getByText("4 drafts added.")).toBeTruthy();
 
       const dialog = await openQueueFromToast();
@@ -320,13 +320,12 @@ describe("EvidenceFeed capture review", () => {
       ["Mary", "Jeff", "Nina", "@Tessa"].forEach((name, index) =>
         expect(rows[index].textContent).toContain(name)
       );
-      expect(rows[2].textContent).toContain("explained it");
-      expect(rows[2].textContent).not.toContain("used tiles");
+      expect(rows.every((row) => row.textContent!.includes("used tiles"))).toBe(true);
     });
 
     it("approves each on its own, as separate evidence", async () => {
       render(feedElement(feedResult().feed, group));
-      await capture("@Mary @Jeff used tiles\n@Nina explained it");
+      await capture("@Mary, @Jeff and @Nina used tiles");
       await syncDrafts();
       const ids = page.store!.getSnapshot().drafts.map(({ id }) => id);
       const dialog = await openQueueFromToast();
@@ -340,7 +339,7 @@ describe("EvidenceFeed capture review", () => {
         sourceDraftId: ids[0],
       });
       expect(savedInput(0)).not.toHaveProperty("versionId");
-      expect(JSON.stringify(savedInput(0))).not.toMatch(/jeff|nina|explained/i);
+      expect(JSON.stringify(savedInput(0))).not.toMatch(/jeff|nina/i);
       expect(page.store!.getSnapshot().drafts.map(({ id }) => id)).toEqual(ids.slice(1));
 
       const next = await within(dialog).findByRole("region", { name: "Review Jeff" });

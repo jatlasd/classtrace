@@ -11,7 +11,7 @@ ClassTrace is currently an invitation-only limited beta for fictional or synthet
 ## Product
 
 - Organizes a teacher-owned roster by class.
-- Captures text notes from a global evidence feed, about one student or several at once. Each student gets a separate draft.
+- Captures text notes from a global evidence feed, for one student or the same note for several. Each student gets a separate draft.
 - Resolves exactly one roster student before evidence can be saved.
 - Uses deterministic parsing to suggest structured fields.
 - Requires teacher review before permanent save.

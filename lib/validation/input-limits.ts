@@ -31,7 +31,7 @@ export const INPUT_LIMITS = {
   draftNote: 10_000,
   draftField: 5_000,
   draftRequestJson: 150_000,
-  /** A small group. A whole class is not a set of observations. */
+  /** A small group, not a whole class. */
   studentsPerCapture: 10,
   openDraftsPerWorkspace: 500,
   draftPhotosPerWorkspace: 100,

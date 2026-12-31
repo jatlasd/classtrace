@@ -384,35 +384,22 @@ it("tells the server nothing about a draft until the teacher approves it", async
   expect(findIn(await everythingSent(), { code })).toEqual([]);
 }, 30_000);
 
-it("keeps several students in one capture apart, and from the server", async () => {
-  const aboutJeff = {
-    "Jeff's note": "tambourine",
-    "Jeff's photo": PRIVATE["the photo"],
-    "Jeff himself": "student_jeff",
-  };
-  const aboutMary = {
-    "Mary's note": PRIVATE["the note as typed"],
-    "Mary herself": PRIVATE["the student"],
-  };
-  const shared = { "the shared line": "accordion" };
-  const everything = { ...aboutJeff, ...aboutMary, ...shared };
+it("keeps students given the same note apart, and from the server", async () => {
+  const jeff = { "Jeff himself": "student_jeff" };
+  const mary = { "Mary herself": PRIVATE["the student"] };
+  const shared = { "the note": PRIVATE["the note as typed"] };
+  const everything = { ...jeff, ...mary, ...shared, "the photo": PRIVATE["the photo"] };
 
   render(<App />);
   await waitFor(() => expect(phone().getSnapshot().status).toBe("ready"));
   const desk = within(screen.getByRole("region", { name: "Capture desk" }));
   fireEvent.change(screen.getByLabelText("What happened?"), {
-    target: {
-      value: [
-        `Music with an ${shared["the shared line"]}`,
-        `@Mary was ${aboutMary["Mary's note"]}`,
-        `@Jeff held the ${aboutJeff["Jeff's note"]}`,
-      ].join("\n"),
-    },
+    target: { value: `@Mary and @Jeff were ${shared["the note"]}` },
   });
   fireEvent.change(document.querySelector('input[type="file"]')!, {
     target: { files: [new File(["x"], `${PRIVATE["the photo"]}.jpg`)] },
   });
-  fireEvent.click(await desk.findByRole("button", { name: "Jeff" }));
+  fireEvent.click(await desk.findByRole("button", { name: "Use for all 2 students" }));
   fireEvent.click(desk.getByRole("button", { name: "Capture" }));
   await act(() => phone().flush(5_000));
 
@@ -420,7 +407,11 @@ it("keeps several students in one capture apart, and from the server", async () 
   const drafts = phone().getSnapshot().drafts;
   expect(drafts.map(({ sync }) => sync)).toEqual(["saved", "saved"]);
   expect(server.rows.size).toBe(2);
-  expect([...server.rows.values()].filter(({ photo }) => photo)).toHaveLength(1);
+  const photos = [...server.rows.values()].flatMap(({ photo }) =>
+    photo ? Buffer.from(photo).toString("latin1") : []
+  );
+  expect(photos.length).toBe(2);
+  expect(photos[0] === photos[1]).toBe(false);
   const code = phone().code!;
   expect(findIn(await everythingSent(), { ...everything, code })).toEqual([]);
   const ids = drafts.map(({ id }) => id);
@@ -431,20 +422,12 @@ it("keeps several students in one capture apart, and from the server", async () 
   }
 
   // Neither draft holds anything about the other, even where it can be read.
-  const [mary, jeff] = drafts.map(({ content }) => JSON.stringify(content));
-  expect(findIn(mary, everything)).toEqual([
-    ...Object.keys(aboutMary),
-    ...Object.keys(shared),
-  ]);
-  expect(findIn(jeff, everything)).toEqual([
-    "Jeff's note",
-    "Jeff himself",
-    ...Object.keys(shared),
-  ]);
-  expect(mary.toLowerCase()).not.toContain("jeff");
-  expect(jeff.toLowerCase()).not.toContain("mary");
-  expect(drafts[0].photoState).toBe("none");
-  expect(drafts[1].photoState).toBe("ready");
+  const [marys, jeffs] = drafts.map(({ content }) => JSON.stringify(content));
+  expect(findIn(marys, everything)).toEqual(Object.keys({ ...mary, ...shared }));
+  expect(findIn(jeffs, everything)).toEqual(Object.keys({ ...jeff, ...shared }));
+  expect(marys.toLowerCase()).not.toContain("jeff");
+  expect(jeffs.toLowerCase()).not.toContain("mary");
+  expect(drafts.map(({ photoState }) => photoState)).toEqual(["ready", "ready"]);
 
   // Approving one says nothing about the other.
   fireEvent.click(screen.getByRole("button", { name: "Review" }));
@@ -453,10 +436,9 @@ it("keeps several students in one capture apart, and from the server", async () 
     (await reviewDialog().findAllByRole("button", { name: "Approve and save" }))[0]
   );
   await waitFor(() => expect(mocks.action).toHaveBeenCalled());
-  expect(findIn(await everythingSent(), everything)).toEqual([
-    ...Object.keys(aboutMary),
-    ...Object.keys(shared),
-  ]);
+  expect(findIn(await everythingSent(), everything)).toEqual(
+    Object.keys({ ...mary, ...shared, "the photo": "" })
+  );
   await waitFor(() => expect(phone().getSnapshot().drafts).toHaveLength(1));
   expect(phone().getSnapshot().drafts[0].id).toBe(ids[1]);
 }, 30_000);

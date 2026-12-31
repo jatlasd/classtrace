@@ -6,7 +6,7 @@ This is strategic direction, not an active implementation queue. Any item still 
 
 - Clerk-authenticated personal teacher workspace
 - Class-first roster organization
-- Global text capture for one student or a small group, with a separate draft for each
+- Global text capture, for one student or the same note for up to ten
 - Deterministic draft interpretation
 - Teacher-approved Evidence notes and structured fields
 - One teacher-validated photo per evidence record

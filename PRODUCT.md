@@ -51,10 +51,8 @@ compliant, district-approved, or a system of record.
 Confirmed capability:
 
 - Class-first roster management and capture from a global feed.
-- One capture may name up to ten students. Each gets a separate draft with only
-  the lines written for them or for everyone, shown to the teacher before Capture. A photo goes
-  to the students the teacher picks. ClassTrace asks about any line it cannot
-  place instead of guessing.
+- One capture may give up to ten students the same note and photo. Each gets a
+  separate draft. Different observations are captured separately.
 - A draft may name one active roster student or one unmatched mention; review
   must resolve it to exactly one active roster student before save.
 - Deterministic rules suggest evidence type, topic, performance, behavior, tags,

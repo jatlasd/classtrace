@@ -74,18 +74,15 @@ export type UnfinishedCapture = {
   /** The same text as the composer edits it, with its @ and # choices marked. */
   markup: string;
   photo: PhotoDraft | null;
-  /** Who the teacher has said the photo is for, by handle, among several. */
-  photoFor: string[];
 };
 
 export const NOTHING_WRITTEN: UnfinishedCapture = {
   text: "",
   markup: "",
   photo: null,
-  photoFor: [],
 };
 
-/** One student's part of a capture, or a photo whose student comes later. */
+/** One student's copy of a capture, or a photo whose student comes later. */
 export type NewDraft = {
   rawNote: string;
   rosterStudentId: string | null;

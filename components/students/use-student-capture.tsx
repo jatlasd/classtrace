@@ -12,7 +12,7 @@ import {
 } from "react";
 import {
   QuickCaptureCard,
-  type CapturedNote,
+  type Capture,
 } from "@/components/dashboard/quick-capture-card";
 import { usePageDrafts } from "@/components/dashboard/use-page-drafts";
 import { Button } from "@/components/ui/button";
@@ -113,7 +113,7 @@ export function useStudentCapture({
     setOpenCount((count) => count + 1);
   }
 
-  function handleCapture([{ rawNote, photo }]: CapturedNote[]): void {
+  function handleCapture([{ rawNote, photo }]: Capture[]): void {
     setAddedDraftId(
       getPageDraftStore(workspaceId).capture({
         rawNote,

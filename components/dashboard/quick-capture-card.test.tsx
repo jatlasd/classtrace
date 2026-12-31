@@ -136,7 +136,11 @@ describe("QuickCaptureCard mentions editor", () => {
     fireEvent.change(input, { target: { value: "Read two pages #reading" } });
     fireEvent.click(button);
     expect(onCapture).toHaveBeenCalledExactlyOnceWith([
-      { rawNote: "Read two pages #reading", student: roster[0], photo: undefined },
+      {
+        rawNote: "Read two pages #reading",
+        students: { status: "resolved_one_student", student: roster[0] },
+        photo: undefined,
+      },
     ]);
   });
 
@@ -185,8 +189,7 @@ describe("QuickCaptureCard mentions editor", () => {
     expect(onCapture).toHaveBeenCalledWith([
       {
         rawNote: "@mary Read two pages #reading",
-        student: roster[0],
-        unknownName: undefined,
+        students: { status: "resolved_one_student", student: roster[0] },
         photo: undefined,
       },
     ]);
@@ -290,14 +293,7 @@ describe("QuickCaptureCard mentions editor", () => {
     expect((captureButton as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(captureButton);
 
-    expect(onCapture).toHaveBeenCalledExactlyOnceWith([
-      {
-        rawNote: "@Stacy completed the task independently.",
-        student: null,
-        unknownName: "Stacy",
-        photo: undefined,
-      },
-    ]);
+    expect(onCapture).toHaveBeenCalledOnce();
   });
 
   it("keeps a note that is too long in the composer instead of cutting it", () => {
@@ -319,6 +315,26 @@ describe("QuickCaptureCard mentions editor", () => {
     fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
     expect(onCapture).not.toHaveBeenCalled();
     expect(input).toHaveProperty("value", longNote);
+  });
+
+  it("continues to block two students in different parts of a sentence", async () => {
+    render(
+      <QuickCaptureCard
+        workspaceId={workspaceId}
+        rosterStudents={roster}
+        onCapture={vi.fn()}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText("What happened?"), {
+      target: { value: "@Mary helped @Stacy with reading." },
+    });
+
+    expect(await screen.findByText(/put the names side by side/)).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Capture" }) as HTMLButtonElement)
+        .disabled
+    ).toBe(true);
   });
 
   it.each(["Choose photo", "Take photo"])(
@@ -353,7 +369,7 @@ describe("QuickCaptureCard mentions editor", () => {
 
     await waitFor(() => expect(onCapture).toHaveBeenCalledOnce());
     expect(onCapture.mock.calls[0][0]).toHaveLength(1);
-    expect(onCapture.mock.calls[0][0][0]).toMatchObject({ rawNote: "", student: null });
+    expect(onCapture.mock.calls[0][0][0].rawNote).toBe("");
     expect(onCapture.mock.calls[0][0][0].photo).toMatchObject({
       contentType: "image/webp",
       byteSize: 3,

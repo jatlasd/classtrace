@@ -27,7 +27,7 @@ messy teacher capture → structured draft → teacher validation → organized 
 Protect these invariants:
 
 - Saved evidence belongs to exactly one resolved roster student.
-- Every draft is about one student. A capture that names several becomes a separate, unlinked draft for each, holding only what the teacher wrote for that student. Lines and names decide who gets what, never the meaning of the prose. Where that leaves doubt, ask the teacher; never guess, substitute words, or leave anything out silently.
+- Every draft is about one student. One capture may give up to ten students the same note, each in their own unlinked draft without the others' @ names. Different observations are captured separately. Do not divide a note between students.
 - A draft without one resolved roster student cannot be saved.
 - Teacher validation is required before permanent save.
 - New evidence stores any teacher-reviewed Evidence note exactly as approved.
