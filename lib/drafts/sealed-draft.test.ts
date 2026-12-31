@@ -162,6 +162,22 @@ describe("a sealed photo", () => {
     );
   });
 
+  it.each([
+    ["a small photo", 6, 64 * 1024],
+    ["one a little larger", 60_000, 64 * 1024],
+    ["one past that", 70_000, 128 * 1024],
+    ["the largest that is accepted", INPUT_LIMITS.evidencePhotoStoredBytes, null],
+  ])("is padded, so the size of %s says little", async (_case, byteSize, plain) => {
+    const blob = new Blob([new Uint8Array(byteSize).fill(7)], { type: "image/jpeg" });
+    const sealed = await sealPhoto(key, photoOf, { ...photo, blob, byteSize });
+    expect(sealed.byteLength).toBe(
+      plain ? plain + 1 + 12 + 16 : INPUT_LIMITS.sealedPhotoBytes
+    );
+    const opened = await openPhoto(key, photoOf, sealed);
+    expect(opened).toMatchObject({ byteSize, width: 320, height: 240 });
+    expect(new Uint8Array(await opened!.blob.arrayBuffer()).every((byte) => byte === 7)).toBe(true);
+  });
+
   it("opens only as the photo it was, for its own draft", async () => {
     const sealed = await sealPhoto(key, photoOf, photo);
     for (const attempt of [
