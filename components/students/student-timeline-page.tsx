@@ -353,6 +353,17 @@ export function StudentTimelinePage({
       void loadTimeline({ ...appliedFilters, page: results.page }, "saved"),
   });
   const filtered = hasStudentTimelineFilters(appliedFilters);
+  // A save answers with fresh data for this page. Showing it at once keeps the
+  // list in step with the count, even if the request that follows is lost.
+  const [shownTimeline, setShownTimeline] = useState(initialTimeline);
+  if (shownTimeline !== initialTimeline) {
+    setShownTimeline(initialTimeline);
+    if (!filtered && results.page === 1) {
+      setResults(initialTimeline.results);
+      // Nobody asked for it, so the focus stays where the teacher is.
+      setResultsAnnouncement("");
+    }
+  }
   const groups = useMemo(() => groupByMonth(results.records), [results.records]);
   const hasAppliedFieldFilters = hasStudentTimelineFilters({ ...appliedFilters, query: "" });
 

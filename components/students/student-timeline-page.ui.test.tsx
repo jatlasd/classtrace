@@ -97,8 +97,8 @@ function buildTimeline(
   };
 }
 
-function renderPage(timeline = buildTimeline()) {
-  return render(
+function page(timeline: StudentTimelineResult) {
+  return (
     <StudentQuickJumpProvider students={quickJumpStudents}>
       <StudentTimelinePage
         workspaceId="workspace_1"
@@ -107,6 +107,25 @@ function renderPage(timeline = buildTimeline()) {
       />
     </StudentQuickJumpProvider>
   );
+}
+
+function renderPage(timeline = buildTimeline()) {
+  return render(page(timeline));
+}
+
+/** A save answers with this page's fresh data, which Next passes in again. */
+async function approveAndRefresh(
+  { rerender }: ReturnType<typeof renderPage>,
+  refreshed: StudentTimelineResult
+): Promise<void> {
+  mocks.saveValidatedEvidence.mockResolvedValueOnce({ success: true });
+  fireEvent.click(screen.getByRole("button", { name: "Capture for Mary" }));
+  fireEvent.change(screen.getByLabelText("What happened with Mary?"), {
+    target: { value: "read two pages" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Approve and save" }));
+  await screen.findByText("Saved to Mary’s trace.");
+  rerender(page(refreshed));
 }
 
 function search(query: string): void {
@@ -174,6 +193,63 @@ describe("StudentTimelinePage", () => {
       input: expect.objectContaining({ page: 1, query: "pages" }),
     });
     // New results must not take the focus from the note being written.
+    expect(document.activeElement).toBe(screen.getByLabelText("What happened with Mary?"));
+  });
+
+  it("shows the first approved observation even when the request after it fails", async () => {
+    mocks.queryStudentTimeline.mockRejectedValue(new Error("offline"));
+    const view = renderPage(buildTimeline({ records: [], totalMatches: 0 }, 0));
+    expect(screen.getByText("No saved evidence yet.")).toBeTruthy();
+
+    const saved = { ...record, evidenceNote: "read two pages" };
+    await approveAndRefresh(
+      view,
+      buildTimeline({ records: [saved], totalMatches: 1 }, 1)
+    );
+    expect(await screen.findByText("read two pages")).toBeTruthy();
+    expect(screen.getByText(/^1 observation/)).toBeTruthy();
+    expect(screen.queryByText("No saved evidence yet.")).toBeNull();
+  });
+
+  it("keeps an approved observation through filters that use the loaded records", async () => {
+    const view = renderPage(buildTimeline({ records: [record], totalMatches: 1 }, 1));
+    const saved = {
+      ...record,
+      id: "evidence_2",
+      evidenceNote: "read two pages",
+      tags: ["fluency"],
+    };
+    const both = buildTimeline({ records: [saved, record], totalMatches: 2 }, 2);
+    mocks.queryStudentTimeline.mockImplementation(async ({ input }) =>
+      response(input, both)
+    );
+    await approveAndRefresh(view, both);
+    await waitFor(() => expect(mocks.queryStudentTimeline).toHaveBeenCalledOnce());
+
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    fireEvent.click(await screen.findByRole("button", { name: /tagged fluency/ }));
+    expect(await screen.findByText("1 of 2 observations")).toBeTruthy();
+    expect(screen.getByText("read two pages")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(screen.getByText("read two pages")).toBeTruthy();
+    expect(screen.getByText(record.evidenceNote)).toBeTruthy();
+    expect(mocks.queryStudentTimeline).toHaveBeenCalledOnce();
+  });
+
+  it("does not let fresh page data replace a search or take the focus", async () => {
+    const view = renderPage();
+    const others = { ...record, id: "other", evidenceNote: "Not in the search" };
+    search("reading");
+    await screen.findByText(/matching records?\. Page 1\./);
+    view.rerender(page(buildTimeline({ records: [others] }, 33)));
+    expect(screen.getByText(record.evidenceNote)).toBeTruthy();
+    expect(screen.queryByText("Not in the search")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    await waitFor(() => expect(screen.queryByText("Applied filters")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Capture for Mary" }));
+    view.rerender(page(buildTimeline({ records: [others] }, 34)));
+    expect(screen.getByText("Not in the search")).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByLabelText("What happened with Mary?"));
   });
 
