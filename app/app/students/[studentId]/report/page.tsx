@@ -1,9 +1,13 @@
-import { MissingStudent } from "@/components/errors/missing-page";
 import type { ReactElement } from "react";
+import { MissingStudent } from "@/components/errors/missing-page";
 import { StudentReportPage } from "@/components/students/student-report-page";
 import { getCurrentAppWorkspace } from "@/lib/auth/get-current-workspace";
-import { getStudentReportRecordsForWorkspace } from "@/lib/evidence/student-report-records";
-import { getStudentCaptureSettings } from "@/lib/students/student-capture-settings";
+import { queryExploreReportForWorkspace } from "@/lib/evidence/explore-evidence";
+import { studentEvidenceQuery } from "@/lib/evidence/explore-evidence-contract";
+import { exploreDateContext } from "@/lib/evidence/explore-dates";
+import { getStudentEvidenceOverview } from "@/lib/evidence/student-evidence-overview";
+
+export const metadata = { title: "Evidence report | ClassTrace" };
 
 type StudentReportRouteProps = {
   params: Promise<{ studentId: string }>;
@@ -12,25 +16,27 @@ type StudentReportRouteProps = {
 export default async function StudentReportRoute({
   params,
 }: StudentReportRouteProps): Promise<ReactElement> {
-  const [{ studentId }, workspace] = await Promise.all([
+  const [{ studentId }, { workspaceId }] = await Promise.all([
     params,
     getCurrentAppWorkspace(),
   ]);
-  const [report, capture] = await Promise.all([
-    getStudentReportRecordsForWorkspace(workspace.workspaceId, studentId, { query: "", tags: [] }),
-    getStudentCaptureSettings(workspace.workspaceId),
+  const query = studentEvidenceQuery(studentId);
+  const [overview, report] = await Promise.all([
+    getStudentEvidenceOverview(workspaceId, studentId),
+    queryExploreReportForWorkspace({
+      workspaceId,
+      input: { query, dateContext: exploreDateContext(query.date) },
+    }),
   ]);
 
-  if (!report) {
-    return <MissingStudent />;
-  }
+  if (!overview || !report.success) return <MissingStudent />;
 
   return (
     <StudentReportPage
-      key={`${workspace.workspaceId}:${report.student.id}`}
-      workspaceId={workspace.workspaceId}
+      key={`${workspaceId}:${overview.student.id}`}
+      workspaceId={workspaceId}
+      overview={overview}
       initialReport={report}
-      capture={capture}
     />
   );
 }

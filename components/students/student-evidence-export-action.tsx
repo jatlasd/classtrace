@@ -14,7 +14,6 @@ type ExportStatus =
 
 type StudentEvidenceExportActionProps = {
   studentId: string;
-  studentName: string;
   evidenceCount: number;
 };
 
@@ -52,7 +51,6 @@ function statusMessage(status: ExportStatus): string {
 
 export function StudentEvidenceExportAction({
   studentId,
-  studentName,
   evidenceCount,
 }: StudentEvidenceExportActionProps) {
   const [status, setStatus] = useState<ExportStatus>({ state: "idle" });
@@ -92,10 +90,18 @@ export function StudentEvidenceExportAction({
         className="rounded-full"
         onClick={handleExport}
         disabled={!hasEvidence || status.state === "pending"}
-        aria-label={`Export ${studentName} evidence as CSV`}
       >
         <Download className="size-4" aria-hidden="true" />
-        {status.state === "pending" ? "Preparing CSV…" : "Export CSV"}
+        {status.state === "pending" ? (
+          "Preparing CSV…"
+        ) : (
+          <span>
+            Export{" "}
+            <span className="max-sm:sr-only">
+              {evidenceCount === 1 ? "as CSV" : `all ${evidenceCount} as CSV`}
+            </span>
+          </span>
+        )}
       </Button>
       <p
         className={

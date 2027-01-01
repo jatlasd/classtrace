@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -547,9 +547,10 @@ describe("ExploreEvidencePage", () => {
     ).toBeTruthy();
     expect(screen.getAllByText("Photo for evidence_1")).toHaveLength(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "Older" }));
-    await settle();
-    expect(screen.getByRole("alert").textContent).toContain("Unable to load this page.");
+    const older = screen.getByRole<HTMLButtonElement>("button", { name: "Older" });
+    await waitFor(() => expect(older.disabled).toBe(false));
+    fireEvent.click(older);
+    expect((await screen.findByRole("alert")).textContent).toContain("Unable to load this page.");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await settle();
     expect(
@@ -595,7 +596,7 @@ describe("ExploreEvidencePage", () => {
       )
     ).toBeTruthy();
     expect(
-      screen.getByText(/Showing the first 2 of 340 matching entries/)
+      screen.getByText(/holds the first 2 of 340 entries/)
     ).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Student" })).toHaveProperty(
       "checked",
@@ -621,9 +622,9 @@ describe("ExploreEvidencePage", () => {
     await screen.findByRole("heading", { level: 1, name: "Evidence report" });
 
     expect((screen.getByRole("radio", { name: "Student" }) as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByRole("heading", { level: 3, name: "Mary" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Mary" })).toBeTruthy();
     const summary = screen.getByRole("region", { name: "Summary" });
-    expect(within(summary).getByText("Students").nextSibling?.textContent).toBe("1");
+    expect(summary.textContent).toContain("1 student");
 
     fireEvent.click(screen.getByRole("radio", { name: "Date" }));
     expect(

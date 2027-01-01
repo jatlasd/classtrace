@@ -2,22 +2,20 @@
 
 import Link from "next/link";
 import { Printer } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import {
   runExploreEvidenceQuery,
   runExploreReportQuery,
 } from "@/actions/explore-evidence";
 import { ExploreFilters } from "@/components/explore/explore-filters";
-import {
-  dateValidationError,
-  describeExploreQuery,
-} from "@/components/explore/explore-query-summary";
+import { describeExploreQuery } from "@/components/explore/explore-query-summary";
 import { ExploreReportView } from "@/components/explore/explore-report-view";
 import {
   EvidenceResults,
   ResultPagination,
   StudentResults,
 } from "@/components/explore/explore-results";
+import { useEvidenceSearch } from "@/components/explore/use-evidence-search";
 import { Button } from "@/components/ui/button";
 import { exploreDateContext } from "@/lib/evidence/explore-dates";
 import {
@@ -26,18 +24,9 @@ import {
   type ExploreEvidenceQuery,
   type ExploreQueryResults,
 } from "@/lib/evidence/explore-evidence-contract";
+import { recallSearch, rememberSearch } from "@/lib/evidence/remembered-search";
 import type { StudentSavedEvidenceRecord } from "@/lib/evidence/saved-evidence-record";
 import { routes } from "@/lib/routes";
-
-/** Long enough that a word is usually finished before it is searched for. */
-const TYPING_PAUSE_MS = 300;
-
-/**
- * The search a teacher left to open a student, so it is there when they come
- * back. Only this page's memory has it: never the URL, storage or a log.
- */
-let lastSearch: { workspaceId: string; query: ExploreEvidenceQuery } | null =
-  null;
 
 type ExploreEvidencePageProps = {
   workspaceId: string;
@@ -51,15 +40,10 @@ type ExploreReport = {
   totalCount: number;
 };
 
-const isSameSearch = (left: ExploreEvidenceQuery, right: ExploreEvidenceQuery) =>
-  JSON.stringify(left) === JSON.stringify(right);
-
 /** Whether anything is searched for, in either view. */
 const narrows = (query: ExploreEvidenceQuery) =>
-  !isSameSearch(
-    { ...query, resultView: DEFAULT_EXPLORE_QUERY.resultView },
-    DEFAULT_EXPLORE_QUERY
-  );
+  JSON.stringify({ ...query, resultView: DEFAULT_EXPLORE_QUERY.resultView }) !==
+  JSON.stringify(DEFAULT_EXPLORE_QUERY);
 
 const countOf = (value: number, noun: string) =>
   `${value} ${noun}${value === 1 ? "" : "s"}`;
@@ -69,64 +53,30 @@ export function ExploreEvidencePage({
   initialResults,
   options,
 }: ExploreEvidencePageProps) {
-  /** What the search box and filters show. */
-  const [query, setQuery] = useState(() =>
-    lastSearch?.workspaceId === workspaceId
-      ? lastSearch.query
-      : DEFAULT_EXPLORE_QUERY
-  );
-  /** What the results on the page answer. */
-  const [found, setFound] = useState({
-    query: DEFAULT_EXPLORE_QUERY,
-    results: initialResults,
+  const search = useEvidenceSearch({
+    everything: DEFAULT_EXPLORE_QUERY,
+    initialResults,
+    startWith: recallSearch(workspaceId),
+    run: (query, page) => {
+      rememberSearch(query, workspaceId);
+      return runExploreEvidenceQuery({
+        query,
+        page,
+        dateContext: exploreDateContext(query.date),
+      });
+    },
   });
-  const [isSearching, setIsSearching] = useState(query !== DEFAULT_EXPLORE_QUERY);
-  const [failure, setFailure] = useState<{
-    error: string;
-    query: ExploreEvidenceQuery;
-    page: number;
-  } | null>(null);
+  const { query, found, isSearching, isUpToDate, failure } = search;
+  const { results } = found;
   const [report, setReport] = useState<ExploreReport | null>(null);
   const [reportError, setReportError] = useState("");
   const [isPreparingReport, startReportTransition] = useTransition();
-  const latestSearchRef = useRef(0);
-  const typingTimerRef = useRef<number | undefined>(undefined);
   const printButtonRef = useRef<HTMLButtonElement>(null);
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
-  const { results } = found;
-  const isUpToDate = isSameSearch(query, found.query) && !isSearching;
 
-  async function search(next: ExploreEvidenceQuery, page = 1): Promise<void> {
-    const request = ++latestSearchRef.current;
-    lastSearch = { workspaceId, query: next };
-    setIsSearching(true);
-    setFailure(null);
-    const response = await runExploreEvidenceQuery({
-      query: next,
-      page,
-      dateContext: exploreDateContext(next.date),
-    }).catch(() => ({
-      success: false as const,
-      error: "We could not reach ClassTrace. Check your connection.",
-    }));
-    // A newer search is on its way, so this answer is already out of date.
-    if (request !== latestSearchRef.current) return;
-    setIsSearching(false);
-    if (!response.success) {
-      setFailure({ error: response.error, query: next, page });
-      return;
-    }
-    setFound({ query: next, results: response.results });
-  }
-
-  function change(next: ExploreEvidenceQuery, delay = 0): void {
-    setQuery(next);
+  function change(next: ExploreEvidenceQuery): void {
     setReportError("");
-    window.clearTimeout(typingTimerRef.current);
-    // Results stay as they were until both dates make sense.
-    if (dateValidationError(next.date)) return;
-    if (delay === 0) void search(next);
-    else typingTimerRef.current = window.setTimeout(() => void search(next), delay);
+    search.change(next);
   }
 
   function clear(): void {
@@ -136,17 +86,9 @@ export function ExploreEvidencePage({
   }
 
   async function goToPage(page: number): Promise<void> {
-    await search(found.query, page);
+    await search.goToPage(page);
     resultsHeadingRef.current?.focus();
   }
-
-  const resumeSearch = useEffectEvent(() => {
-    if (query !== DEFAULT_EXPLORE_QUERY) void search(query);
-  });
-  useEffect(() => {
-    typingTimerRef.current = window.setTimeout(resumeSearch, 0);
-    return () => window.clearTimeout(typingTimerRef.current);
-  }, []);
 
   function openReport(): void {
     setReportError("");
@@ -221,7 +163,10 @@ export function ExploreEvidencePage({
           <ExploreFilters
             query={query}
             options={options}
-            onType={(text) => change({ ...query, text }, TYPING_PAUSE_MS)}
+            onType={(text) => {
+              setReportError("");
+              search.type(text);
+            }}
             onChange={change}
           />
           {failure ? (
@@ -234,7 +179,7 @@ export function ExploreEvidencePage({
                 type="button"
                 variant="destructive"
                 size="sm"
-                onClick={() => void search(failure.query, failure.page)}
+                onClick={() => void search.retry()}
               >
                 Try again
               </Button>

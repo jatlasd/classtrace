@@ -94,6 +94,8 @@ export function describeExploreQuery(
     query.withPhoto ? "a photo" : "",
     query.withFollowUp ? "a follow-up" : "",
   ].filter(Boolean);
+  const narrowed = Object.keys(labels).length > 0 || has.length > 0 || query.text.trim();
+  if (!narrowed) return { labels, question: "All saved evidence." };
   const question = [
     "Evidence for ",
     students.length ? joinAll(students, "or") : "any student",

@@ -1,20 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
-import { deleteEvidence } from "@/actions/evidence";
 import {
   EvidenceClassification,
   EvidenceTypeMark,
 } from "@/components/evidence/evidence-classification";
 import { EvidenceRecordContent } from "@/components/evidence/evidence-record-content";
 import { EvidencePhoto } from "@/components/evidence/evidence-photo";
-import { Button } from "@/components/ui/button";
+import { useEvidenceDeletion } from "@/components/evidence/use-evidence-deletion";
 import { formatEvidenceCalendarDate } from "@/lib/evidence/evidence-calendar-date";
 import type { StudentSavedEvidenceRecord } from "@/lib/evidence/saved-evidence-record";
 import { routes } from "@/lib/routes";
-import { Trash2 } from "lucide-react";
 
 type SavedEvidenceRowProps = {
   record: StudentSavedEvidenceRecord;
@@ -27,11 +23,6 @@ export function SavedEvidenceRow({
   evidenceTimeZone,
   onDeleted,
 }: SavedEvidenceRowProps) {
-  const router = useRouter();
-  const deleteButtonRef = useRef<HTMLButtonElement>(null);
-  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
-  const [deleteError, setDeleteError] = useState("");
-  const [isPending, startTransition] = useTransition();
   const evidenceDate = formatEvidenceCalendarDate(
     record.evidenceDate,
     evidenceTimeZone
@@ -40,21 +31,12 @@ export function SavedEvidenceRow({
     ? { ...record, hasPhoto: false }
     : record;
 
-  function handleDelete(): void {
-    setDeleteError("");
-    startTransition(async () => {
-      const result = await deleteEvidence({ evidenceId: record.id });
-
-      if (!result.success) {
-        setDeleteError(result.error);
-        setIsConfirmingDelete(false);
-        return;
-      }
-
-      onDeleted?.(record.id);
-      router.refresh();
-    });
-  }
+  const { deleteButton, deleteConfirmation } = useEvidenceDeletion({
+    evidenceId: record.id,
+    hasPhoto: record.hasPhoto,
+    label: `evidence for ${record.studentDisplayName}`,
+    onDeleted,
+  });
 
   return (
     <article
@@ -86,21 +68,7 @@ export function SavedEvidenceRow({
             </span>
           ) : null}
         </div>
-        <Button
-          ref={deleteButtonRef}
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="-mr-2 -mt-2 -mb-1 text-fg-3 hover:text-danger [@media(hover:hover)]:opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100"
-          disabled={isPending}
-          onClick={() => {
-            setIsConfirmingDelete(true);
-            setDeleteError("");
-          }}
-          aria-label={`Delete evidence for ${record.studentDisplayName}`}
-        >
-          <Trash2 aria-hidden="true" className="size-4" />
-        </Button>
+        <div className="-mr-2 -mt-2 -mb-1 shrink-0">{deleteButton}</div>
       </div>
 
       <div
@@ -132,46 +100,7 @@ export function SavedEvidenceRow({
         ) : null}
       </div>
 
-      {isConfirmingDelete ? (
-        <div className="mt-4 space-y-3 rounded-md border-l-2 border-danger bg-danger-soft px-4 py-3">
-          <p className="text-sm font-medium leading-relaxed text-danger">
-            Permanently delete this evidence record
-            {record.hasPhoto ? " and its photo" : ""}? This cannot be undone.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              onClick={handleDelete}
-              disabled={isPending}
-              autoFocus
-              aria-label={`Permanently delete evidence for ${record.studentDisplayName}`}
-            >
-              {isPending ? "Deleting…" : "Delete evidence"}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                deleteButtonRef.current?.focus();
-                setIsConfirmingDelete(false);
-                setDeleteError("");
-              }}
-              disabled={isPending}
-            >
-              Cancel
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
-      {deleteError ? (
-        <p className="mt-3 text-xs leading-relaxed text-danger" role="alert">
-          {deleteError}
-        </p>
-      ) : null}
+      {deleteConfirmation}
     </article>
   );
 }

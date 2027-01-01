@@ -254,8 +254,13 @@
   caret-color: var(--fg);
 }
 
-.evidence-report-print-only,
-.evidence-report-unapplied-print {
+.evidence-report-unready-print {
+  display: none;
+}
+
+/* The sheet lists follow-ups once, numbered, so entries only point to them. */
+.evidence-report-entry .evidence-follow-up,
+.evidence-report-entry [data-evidence-type-mark] {
   display: none;
 }
 
@@ -291,15 +296,11 @@
     display: none !important;
   }
 
-  .evidence-report-print-only {
+  .evidence-report-unready-print {
     display: block !important;
   }
 
-  .evidence-report-unapplied-print {
-    display: block !important;
-  }
-
-  body:has(.evidence-report-unapplied-print) .evidence-report-page {
+  body:has(.evidence-report-unready-print) .evidence-report-page {
     display: none !important;
   }
 
@@ -318,34 +319,19 @@
     border-radius: 0;
   }
 
-  .evidence-report-entry .evidence-follow-up,
-  .evidence-report-entry button:not(:has(img)),
-  .evidence-report-entry [data-evidence-type-mark] {
+  .evidence-report-entry button:not(:has(img)) {
     display: none;
   }
 
   .evidence-report-entry .evidence-details {
-    display: block;
     margin-top: 3pt;
-    font-size: 9.5pt;
-    line-height: 1.4;
+    gap: 0 10pt;
   }
 
   .evidence-report-entry .evidence-details > span {
-    display: inline;
-    padding: 0;
-    border: 0;
     color: var(--fg-2);
-    font-size: inherit;
-    line-height: inherit;
-  }
-
-  .evidence-report-entry .evidence-details > span:has(svg) {
-    font-weight: 600;
-  }
-
-  .evidence-report-entry .evidence-details > span + span::before {
-    content: " · ";
+    font-size: 9.5pt;
+    line-height: 1.4;
   }
 
   .app-shell-workspace {
@@ -359,14 +345,6 @@
 
   .evidence-report-page header {
     break-after: avoid;
-  }
-
-  .evidence-report-print-root {
-    display: block !important;
-  }
-
-  .evidence-report-print-context {
-    margin-bottom: 1rem;
   }
 
   .trace::before,

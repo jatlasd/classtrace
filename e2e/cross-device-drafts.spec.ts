@@ -281,12 +281,14 @@ test("an observation approved on a student's page stays on that page", async ({
 
   await approve("Read two full pages #reading");
   await expect(evidence).toContainText("2 observations");
-  await page.getByRole("button", { name: /^Filters/ }).click();
-  await page.getByRole("button", { name: /tagged reading/ }).click();
-  await expect(evidence).toContainText("1 of 2 observations");
+  // A search is offered once there is enough to look through.
+  await approve("Finished the warmup #math");
+  await approve("Asked for help early #math");
+  await page.getByRole("button", { name: /^#reading/ }).click();
+  await expect(evidence).toContainText("1 of 4 observations");
   await expect(evidence).toContainText("Read two full pages");
   await expect(evidence).not.toContainText("Solved fractions alone");
-  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.getByRole("button", { name: "Clear all" }).click();
   await expect(evidence).toContainText("Read two full pages");
   await expect(evidence).toContainText("Solved fractions alone");
 

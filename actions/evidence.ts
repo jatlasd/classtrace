@@ -21,21 +21,6 @@ import {
   type SaveValidatedEvidenceInput,
   type SaveValidatedEvidenceResult,
 } from "@/lib/evidence/save-validated-evidence";
-import {
-  getStudentReportRecordsForWorkspace,
-  type StudentReportRecordsResult,
-} from "@/lib/evidence/student-report-records";
-import {
-  isStudentTimelineFilters,
-  normalizeStudentTimelineFilters,
-  normalizeStudentTimelineInput,
-  type StudentTimelineFilters,
-  type StudentTimelineInput,
-} from "@/lib/evidence/student-timeline-query";
-import {
-  getStudentTimelinePageForWorkspace,
-  type StudentTimelineResult,
-} from "@/lib/evidence/student-timeline-records";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
 import { routes } from "@/lib/routes";
 import { isObject } from "@/lib/validation/is-object";
@@ -225,94 +210,5 @@ export async function loadRecentEvidence(): Promise<RecentEvidenceActionResult> 
       success: false,
       error: "We could not load saved evidence. Try again.",
     };
-  }
-}
-
-type QueryStudentTimelineActionResult =
-  | { success: true; timeline: Pick<StudentTimelineResult, "results">; appliedFilters: StudentTimelineInput }
-  | { success: false; error: string };
-
-type QueryStudentReportActionResult =
-  | { success: true; report: StudentReportRecordsResult; appliedFilters: StudentTimelineFilters }
-  | { success: false; error: string };
-
-const studentNotFound = {
-  success: false,
-  error: "This student could not be found on your roster.",
-} as const;
-
-function validStudentId(value: unknown): value is string {
-  return typeof value === "string" &&
-    value.length <= INPUT_LIMITS.identifier &&
-    value.trim().length > 0;
-}
-
-export async function queryStudentTimeline(
-  request: { studentId: string; input: StudentTimelineInput }
-): Promise<QueryStudentTimelineActionResult> {
-  const failure = {
-    success: false,
-    error: "We could not load this student's evidence. Try again.",
-  } as const;
-
-  try {
-    if (
-      !isObject(request) ||
-      !validStudentId(request.studentId) ||
-      !isStudentTimelineFilters(request.input) ||
-      typeof request.input.page !== "number" ||
-      !Number.isFinite(request.input.page)
-    ) {
-      return failure;
-    }
-
-    const workspace = await getCurrentWorkspace();
-    const filters = normalizeStudentTimelineInput(request.input);
-    const timeline = await getStudentTimelinePageForWorkspace(
-      workspace.workspaceId,
-      request.studentId,
-      filters
-    );
-    if (!timeline) return studentNotFound;
-
-    return {
-      success: true,
-      timeline,
-      appliedFilters: { ...filters, page: timeline.results.page },
-    };
-  } catch (error) {
-    captureOperationalError("evidence.student-timeline", error);
-    return failure;
-  }
-}
-
-export async function queryStudentReport(
-  request: { studentId: string; filters: StudentTimelineFilters }
-): Promise<QueryStudentReportActionResult> {
-  const failure = {
-    success: false,
-    error: "We could not load this student's report. Try again.",
-  } as const;
-
-  try {
-    if (
-      !isObject(request) ||
-      !validStudentId(request.studentId) ||
-      !isStudentTimelineFilters(request.filters)
-    ) {
-      return failure;
-    }
-
-    const workspace = await getCurrentWorkspace();
-    const appliedFilters = normalizeStudentTimelineFilters(request.filters);
-    const report = await getStudentReportRecordsForWorkspace(
-      workspace.workspaceId,
-      request.studentId,
-      appliedFilters
-    );
-    return report ? { success: true, report, appliedFilters } : studentNotFound;
-  } catch (error) {
-    captureOperationalError("evidence.student-report", error);
-    return failure;
   }
 }

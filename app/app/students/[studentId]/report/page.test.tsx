@@ -5,37 +5,31 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getCurrentAppWorkspace: vi.fn(),
-  getStudentReportRecordsForWorkspace: vi.fn(),
-  getStudentCaptureSettings: vi.fn(),
+  getStudentEvidenceOverview: vi.fn(),
+  queryExploreReportForWorkspace: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/get-current-workspace", () => ({
   getCurrentAppWorkspace: mocks.getCurrentAppWorkspace,
 }));
-vi.mock("@/lib/evidence/student-report-records", () => ({
-  getStudentReportRecordsForWorkspace: mocks.getStudentReportRecordsForWorkspace,
+vi.mock("@/lib/evidence/student-evidence-overview", () => ({
+  getStudentEvidenceOverview: mocks.getStudentEvidenceOverview,
 }));
-vi.mock("@/lib/students/student-capture-settings", () => ({
-  getStudentCaptureSettings: mocks.getStudentCaptureSettings,
+vi.mock("@/lib/evidence/explore-evidence", () => ({
+  queryExploreReportForWorkspace: mocks.queryExploreReportForWorkspace,
 }));
 vi.mock("@/components/students/student-report-page", () => ({
-  StudentReportPage: () => <h1>Mary&apos;s report</h1>,
+  StudentReportPage: () => <h1>Mary&apos;s page</h1>,
 }));
 
-import StudentReportRoute from "./page";
+import { studentEvidenceQuery } from "@/lib/evidence/explore-evidence-contract";
+import Route from "./page";
 
-const report = {
+const overview = {
   student: { id: "student_mary", displayName: "Mary", mentionHandle: "mary" },
-  evidenceRecords: [],
-  totalEvidenceCount: 0,
-  options: { tags: [], topics: [] },
+  evidenceCount: 1,
 };
-const routeProps = {
-  params: Promise.resolve({ studentId: "student_mary" }),
-  searchParams: Promise.resolve({ tag: "behavior", q: "sensitive" }),
-};
-
-const capture = { isReady: true, tagSuggestions: ["reading"] };
+const found = { success: true, records: [], totalCount: 0 };
 
 afterEach(cleanup);
 
@@ -43,28 +37,40 @@ describe("student report route", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getCurrentAppWorkspace.mockResolvedValue({ workspaceId: "workspace_1" });
-    mocks.getStudentReportRecordsForWorkspace.mockResolvedValue(report);
-    mocks.getStudentCaptureSettings.mockResolvedValue(capture);
+    mocks.getStudentEvidenceOverview.mockResolvedValue(overview);
+    mocks.queryExploreReportForWorkspace.mockResolvedValue(found);
   });
 
-  it("ignores incoming terms and loads the unfiltered report with a scoped key", async () => {
-    const page = await StudentReportRoute(routeProps);
+  it("ignores anything in the address and loads all of this student's evidence", async () => {
+    const routeProps = {
+      params: Promise.resolve({ studentId: "student_mary" }),
+      searchParams: Promise.resolve({ q: "sensitive", tag: "behavior", page: "9" }),
+    };
+    const page = await Route(routeProps);
     const { container } = render(page);
 
-    expect(mocks.getStudentReportRecordsForWorkspace).toHaveBeenCalledExactlyOnceWith(
-      "workspace_1", "student_mary", { query: "", tags: [] }
+    expect(mocks.getStudentEvidenceOverview).toHaveBeenCalledExactlyOnceWith(
+      "workspace_1",
+      "student_mary"
     );
+    expect(mocks.queryExploreReportForWorkspace).toHaveBeenCalledExactlyOnceWith({
+      workspaceId: "workspace_1",
+      input: expect.objectContaining({ query: studentEvidenceQuery("student_mary") }),
+    });
     expect(page.key).toBe("workspace_1:student_mary");
-    expect(mocks.getStudentCaptureSettings).toHaveBeenCalledExactlyOnceWith("workspace_1");
-    expect(page.props).toEqual({ workspaceId: "workspace_1", initialReport: report, capture });
-    expect(screen.getByRole("heading", { name: "Mary's report" })).toBeTruthy();
+    expect(page.props).toEqual({
+      workspaceId: "workspace_1",
+      overview,
+      initialReport: found,
+    });
     expect(container.textContent).not.toMatch(/sensitive|behavior/);
   });
 
-  it("renders the owned roster fallback when the student cannot be found", async () => {
-    mocks.getStudentReportRecordsForWorkspace.mockResolvedValue(null);
-    render(await StudentReportRoute(routeProps));
-    expect(screen.getByRole("heading", { name: "Student not found on your roster." })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Back to roster" }).getAttribute("href")).toBe("/app/roster");
+  it("shows the not-found state when the student is not active in this workspace", async () => {
+    mocks.getStudentEvidenceOverview.mockResolvedValue(null);
+    render(await Route({ params: Promise.resolve({ studentId: "student_archived" }) }));
+    expect(
+      screen.getByRole("heading", { name: "Student not found on your roster." })
+    ).toBeTruthy();
   });
 });

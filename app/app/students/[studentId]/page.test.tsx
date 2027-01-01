@@ -4,48 +4,36 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  redirect: vi.fn((href: string) => {
-    throw new Error(`redirect:${href}`);
-  }),
   getCurrentAppWorkspace: vi.fn(),
-  getStudentTimelineRecordsForWorkspace: vi.fn(),
+  getStudentEvidenceOverview: vi.fn(),
+  queryExploreEvidenceForWorkspace: vi.fn(),
   getStudentCaptureSettings: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("@/lib/auth/get-current-workspace", () => ({
   getCurrentAppWorkspace: mocks.getCurrentAppWorkspace,
 }));
-vi.mock("@/lib/evidence/student-timeline-records", () => ({
-  getStudentTimelineRecordsForWorkspace:
-    mocks.getStudentTimelineRecordsForWorkspace,
+vi.mock("@/lib/evidence/student-evidence-overview", () => ({
+  getStudentEvidenceOverview: mocks.getStudentEvidenceOverview,
+}));
+vi.mock("@/lib/evidence/explore-evidence", () => ({
+  queryExploreEvidenceForWorkspace: mocks.queryExploreEvidenceForWorkspace,
 }));
 vi.mock("@/lib/students/student-capture-settings", () => ({
   getStudentCaptureSettings: mocks.getStudentCaptureSettings,
 }));
 vi.mock("@/components/students/student-timeline-page", () => ({
-  StudentTimelinePage: () => <h1>Mary&apos;s timeline</h1>,
+  StudentTimelinePage: () => <h1>Mary&apos;s page</h1>,
 }));
 
-import StudentProfilePage from "./page";
+import { studentEvidenceQuery } from "@/lib/evidence/explore-evidence-contract";
+import Route from "./page";
 
-const timeline = {
-  student: {
-    id: "student_mary",
-    displayName: "Mary",
-    mentionHandle: "mary",
-  },
-  summary: { totalEvidenceCount: 1 },
-  results: {
-    records: [],
-    totalMatches: 1,
-    page: 1,
-    hasNewer: false,
-    hasOlder: false,
-  },
-  options: { tags: ["reading"] },
+const overview = {
+  student: { id: "student_mary", displayName: "Mary", mentionHandle: "mary" },
+  evidenceCount: 1,
 };
-
+const found = { success: true, results: { view: "evidence", records: [] } };
 const capture = { isReady: true, tagSuggestions: ["reading"] };
 
 afterEach(cleanup);
@@ -53,40 +41,41 @@ afterEach(cleanup);
 describe("student profile route", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.getCurrentAppWorkspace.mockResolvedValue({
-      workspaceId: "workspace_1",
-    });
-    mocks.getStudentTimelineRecordsForWorkspace.mockResolvedValue(timeline);
+    mocks.getCurrentAppWorkspace.mockResolvedValue({ workspaceId: "workspace_1" });
+    mocks.getStudentEvidenceOverview.mockResolvedValue(overview);
+    mocks.queryExploreEvidenceForWorkspace.mockResolvedValue(found);
     mocks.getStudentCaptureSettings.mockResolvedValue(capture);
   });
 
-  it("ignores incoming filters and loads unfiltered page one with a scoped key", async () => {
+  it("ignores anything in the address and loads all of this student's evidence", async () => {
     const routeProps = {
       params: Promise.resolve({ studentId: "student_mary" }),
       searchParams: Promise.resolve({ q: "sensitive", tag: "behavior", page: "9" }),
     };
-    const page = await StudentProfilePage(routeProps);
+    const page = await Route(routeProps);
     const { container } = render(page);
 
-    expect(mocks.getStudentTimelineRecordsForWorkspace).toHaveBeenCalledExactlyOnceWith(
-      "workspace_1", "student_mary", { page: 1, query: "", tags: [] }
+    expect(mocks.getStudentEvidenceOverview).toHaveBeenCalledExactlyOnceWith(
+      "workspace_1",
+      "student_mary"
     );
+    expect(mocks.queryExploreEvidenceForWorkspace).toHaveBeenCalledExactlyOnceWith({
+      workspaceId: "workspace_1",
+      input: expect.objectContaining({ query: studentEvidenceQuery("student_mary") }),
+    });
     expect(page.key).toBe("workspace_1:student_mary");
-    expect(mocks.getStudentCaptureSettings).toHaveBeenCalledExactlyOnceWith("workspace_1");
-    expect(page.props).toEqual({ workspaceId: "workspace_1", initialTimeline: timeline, capture });
-    expect(screen.getByRole("heading", { name: "Mary's timeline" })).toBeTruthy();
+    expect(page.props).toEqual({
+      workspaceId: "workspace_1",
+      overview,
+      initialResults: found.results,
+      capture,
+    });
     expect(container.textContent).not.toMatch(/sensitive|behavior/);
-    expect(mocks.redirect).not.toHaveBeenCalled();
   });
 
-  it("renders the scoped not-found state when the active student cannot resolve", async () => {
-    mocks.getStudentTimelineRecordsForWorkspace.mockResolvedValue(null);
-    render(
-      await StudentProfilePage({
-        params: Promise.resolve({ studentId: "student_archived" }),
-      })
-    );
-
+  it("shows the not-found state when the student is not active in this workspace", async () => {
+    mocks.getStudentEvidenceOverview.mockResolvedValue(null);
+    render(await Route({ params: Promise.resolve({ studentId: "student_archived" }) }));
     expect(
       screen.getByRole("heading", { name: "Student not found on your roster." })
     ).toBeTruthy();

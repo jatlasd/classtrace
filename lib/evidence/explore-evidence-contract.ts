@@ -129,21 +129,22 @@ export type ExploreClassOption = {
   description?: string;
 };
 
-export type ExploreTagOption = {
+/** Something evidence was filed under, and how often where that is known. */
+export type ExploreFilingOption = {
   id: string;
   label: string;
-};
-
-export type ExploreTopicOption = {
-  id: string;
-  label: string;
+  description?: string;
 };
 
 export type ExploreEvidenceOptions = {
   students: ExploreStudentOption[];
   classes: ExploreClassOption[];
-  tags: ExploreTagOption[];
-  topics: ExploreTopicOption[];
+  tags: ExploreFilingOption[];
+  topics: ExploreFilingOption[];
+  /** Every type when this is left out. */
+  types?: ExploreFilingOption[];
+  /** How many records have each. Left out when that is not known. */
+  counts?: { withFollowUp: number; withPhoto: number };
 };
 
 export const DEFAULT_EXPLORE_QUERY: ExploreEvidenceQuery = {
@@ -160,3 +161,11 @@ export const DEFAULT_EXPLORE_QUERY: ExploreEvidenceQuery = {
   withPhoto: false,
   withFollowUp: false,
 };
+
+/** Everything saved about one student. */
+export const studentEvidenceQuery = (
+  studentId: string
+): ExploreEvidenceQuery => ({
+  ...DEFAULT_EXPLORE_QUERY,
+  studentIds: [studentId],
+});

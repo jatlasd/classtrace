@@ -21,13 +21,12 @@ describe("StudentEvidenceExportAction", () => {
     render(
       <StudentEvidenceExportAction
         studentId="student_mary"
-        studentName="Mary"
         evidenceCount={1}
       />
     );
 
     const exportButton = screen.getByRole("button", {
-      name: "Export Mary evidence as CSV",
+      name: "Export as CSV",
     });
     fireEvent.click(exportButton);
 

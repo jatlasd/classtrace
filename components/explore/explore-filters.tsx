@@ -1,6 +1,13 @@
 "use client";
 
-import { Camera, ChevronDown, Flag, Search, X } from "lucide-react";
+import {
+  Camera,
+  ChevronDown,
+  Flag,
+  Search,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import {
   useEffect,
   useId,
@@ -37,10 +44,12 @@ const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "class", label: "Class" },
 ];
 
-const EVIDENCE_TYPES = SAVED_EVIDENCE_CLASSIFICATION_LABELS.map((label) => ({
-  id: label,
-  label,
-}));
+const EVIDENCE_TYPES: Choice[] = SAVED_EVIDENCE_CLASSIFICATION_LABELS.map(
+  (label) => ({ id: label, label })
+);
+
+/** Tags that get a button of their own when it is known how often each is used. */
+const COMMON_TAGS = 5;
 
 /** A list this short is quicker to read than to search. */
 const SEARCHABLE_LENGTH = 9;
@@ -124,6 +133,13 @@ function Choices({
         )}
       </div>
     </fieldset>
+  );
+}
+
+/** How many records a filter would leave, said after its name. */
+function Count({ value }: { value: number | string }) {
+  return (
+    <span className="font-normal tabular-nums opacity-80">{value}</span>
   );
 }
 
@@ -222,11 +238,15 @@ function DateChoices({
 export function ExploreFilters({
   query,
   options,
+  label = "Search saved evidence",
+  placeholder = "Search notes, students and #tags",
   onType,
   onChange,
 }: {
   query: ExploreEvidenceQuery;
   options: ExploreEvidenceOptions;
+  label?: string;
+  placeholder?: string;
   /** The words changed, and may change again with the next key. */
   onType: (text: string) => void;
   onChange: (query: ExploreEvidenceQuery) => void;
@@ -240,6 +260,21 @@ export function ExploreFilters({
   const tagMatchName = useId();
   const { labels } = describeExploreQuery(query, options);
   const suggestions = suggestFilters(query, options);
+  // Counted tags come most used first, and one of them is a tap away.
+  const commonTags = options.counts ? options.tags.slice(0, COMMON_TAGS) : [];
+  const otherTags = query.tags.filter(
+    (tag) => !commonTags.some(({ id: common }) => common === tag)
+  );
+  if (commonTags.length > 0) {
+    labels.tags = otherTags.map((tag) => `#${tag}`).join(", ") || undefined;
+  }
+  // One student or class leaves nothing to choose between.
+  const filters = FILTERS.filter(
+    ({ key }) =>
+      (key !== "student" || options.students.length > 1) &&
+      (key !== "class" || options.classes.length > 1 || query.classIds.length > 0) &&
+      (key !== "tags" || !options.counts || options.tags.length > COMMON_TAGS)
+  );
 
   useEffect(() => {
     if (!openKey) return;
@@ -290,6 +325,26 @@ export function ExploreFilters({
     if (openKey === "class") onChange({ ...query, classIds: [] });
   }
 
+  function renderToggle(
+    key: "withFollowUp" | "withPhoto",
+    label: string,
+    Icon: LucideIcon
+  ) {
+    if (options.counts?.[key] === 0 && !query[key]) return null;
+    return (
+      <FilterPill
+        on={query[key]}
+        aria-pressed={query[key]}
+        aria-label={`Has a ${label.toLowerCase()}`}
+        onClick={() => onChange({ ...query, [key]: !query[key] })}
+      >
+        <Icon aria-hidden="true" className="size-4" />
+        {label}
+        {options.counts ? <Count value={options.counts[key]} /> : null}
+      </FilterPill>
+    );
+  }
+
   return (
     <div role="search" aria-label="Saved evidence">
       <div className="relative">
@@ -298,7 +353,7 @@ export function ExploreFilters({
           className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-fg-2 sm:left-5"
         />
         <label htmlFor={`${id}-text`} className="sr-only">
-          Search saved evidence
+          {label}
         </label>
         <input
           ref={searchRef}
@@ -308,7 +363,7 @@ export function ExploreFilters({
           autoComplete="off"
           maxLength={INPUT_LIMITS.evidenceSearch}
           value={query.text}
-          placeholder="Search notes, students and #tags"
+          placeholder={placeholder}
           onChange={(event) => onType(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") onChange(query);
@@ -338,7 +393,30 @@ export function ExploreFilters({
           aria-label="Filters"
           className={cn(FILTER_ROW_CLASS_NAME, "py-3")}
         >
-          {FILTERS.map(({ key, label }) => (
+          {options.counts ? renderToggle("withFollowUp", "Follow-up", Flag) : null}
+          {commonTags.map(({ id: tag, label, description }) => {
+            const on = query.tags.includes(tag);
+            return (
+              <FilterPill
+                key={tag}
+                on={on}
+                aria-pressed={on}
+                onClick={() =>
+                  onChange({
+                    ...query,
+                    tags: on
+                      ? query.tags.filter((other) => other !== tag)
+                      : [...query.tags, tag],
+                  })
+                }
+                className="max-w-60"
+              >
+                <span className="truncate">{label}</span>
+                {description ? <Count value={description} /> : null}
+              </FilterPill>
+            );
+          })}
+          {filters.map(({ key, label }) => (
             <FilterPill
               key={key}
               id={`${id}-${key}`}
@@ -355,6 +433,8 @@ export function ExploreFilters({
                     <span className="sr-only">{label}: </span>
                     {labels[key]}
                   </>
+                ) : key === "tags" && commonTags.length > 0 ? (
+                  "More tags"
                 ) : (
                   label
                 )}
@@ -365,23 +445,8 @@ export function ExploreFilters({
               />
             </FilterPill>
           ))}
-          {(
-            [
-              ["withFollowUp", "Follow-up", Flag],
-              ["withPhoto", "Photo", Camera],
-            ] as const
-          ).map(([key, label, Icon]) => (
-            <FilterPill
-              key={key}
-              on={query[key]}
-              aria-pressed={query[key]}
-              aria-label={`Has a ${label.toLowerCase()}`}
-              onClick={() => onChange({ ...query, [key]: !query[key] })}
-            >
-              <Icon aria-hidden="true" className="size-4" />
-              {label}
-            </FilterPill>
-          ))}
+          {options.counts ? null : renderToggle("withFollowUp", "Follow-up", Flag)}
+          {renderToggle("withPhoto", "Photo", Camera)}
         </div>
 
         {openKey ? (
@@ -405,7 +470,7 @@ export function ExploreFilters({
             ) : openKey === "type" ? (
               <Choices
                 legend="Evidence types"
-                choices={EVIDENCE_TYPES}
+                choices={options.types ?? EVIDENCE_TYPES}
                 selected={query.evidenceTypes}
                 onChange={(evidenceTypes) =>
                   onChange({ ...query, evidenceTypes })

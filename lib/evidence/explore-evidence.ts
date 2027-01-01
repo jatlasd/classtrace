@@ -104,7 +104,7 @@ const exploreEvidenceDatabase: ExploreEvidenceDatabase = {
       where,
       skip,
       take,
-      orderBy: [{ evidenceDate: "desc" }, { createdAt: "desc" }],
+      orderBy: [{ evidenceDate: "desc" }, { createdAt: "desc" }, { id: "desc" }],
       select: studentSavedEvidenceSelect,
     }),
   countStudentGroups: (workspaceId, where) =>

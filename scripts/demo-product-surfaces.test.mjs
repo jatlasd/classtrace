@@ -4,9 +4,9 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db/prisma", () => ({ prisma: {} }));
 
 import { resolveCaptureStudents } from "../lib/students/resolve-capture-students.ts";
-import { getEvidenceFeedPageForWorkspace } from "../lib/evidence/evidence-feed-records.ts";
-import { getStudentTimelineRecordsForWorkspace } from "../lib/evidence/student-timeline-records.ts";
-import { getStudentReportRecordsForWorkspace } from "../lib/evidence/student-report-records.ts";
+import { queryExploreEvidenceForWorkspace, queryExploreReportForWorkspace } from "../lib/evidence/explore-evidence.ts";
+import { DEFAULT_EXPLORE_QUERY, studentEvidenceQuery } from "../lib/evidence/explore-evidence-contract.ts";
+import { getStudentEvidenceOverview } from "../lib/evidence/student-evidence-overview.ts";
 import { exportStudentEvidenceForWorkspace } from "../lib/evidence/export-student-evidence.ts";
 import { DEMO_DATASET } from "../lib/demo/demo-data.ts";
 
@@ -31,40 +31,26 @@ const records = DEMO_DATASET.evidence.map((record) => ({
   photo: DEMO_DATASET.photos.find((photo) => photo.evidenceId === record.id) ?? null,
 }));
 
-function matchesContains(value, filter) {
-  return value?.toLowerCase().includes(filter.contains.toLowerCase()) ?? false;
-}
+const dateContext = { currentOffsetMinutes: 240, startOffsetMinutes: 240, endOffsetMinutes: 240 };
 
-function matchesWhere(record, where) {
-  if (where.rosterStudentId && record.rosterStudentId !== where.rosterStudentId) return false;
-  if (where.evidenceType && record.evidenceType !== where.evidenceType) return false;
-  if (where.topic?.equals &&
-      record.topic?.toLowerCase() !== where.topic.equals.toLowerCase()) return false;
-  if (where.evidenceDate?.gte && record.evidenceDate < where.evidenceDate.gte) return false;
-  if (where.evidenceDate?.lt && record.evidenceDate >= where.evidenceDate.lt) return false;
-  if (where.tags?.has && !record.tags.includes(where.tags.has)) return false;
-  if (where.tags?.hasSome && !where.tags.hasSome.some((tag) => record.tags.includes(tag))) return false;
-
-  if (where.rosterStudent?.mentionHandle &&
-      !matchesContains(record.rosterStudent.mentionHandle, where.rosterStudent.mentionHandle)) return false;
-  if (where.rosterStudent?.OR && !where.rosterStudent.OR.some((clause) =>
-    Object.entries(clause).every(([field, filter]) => matchesContains(record.rosterStudent[field], filter))
-  )) return false;
-  if (where.classGroup?.name && !matchesContains(record.classGroup.name, where.classGroup.name)) return false;
-  if (where.OR && !where.OR.some((clause) => {
-    if (clause.tags?.has) return record.tags.includes(clause.tags.has);
-    if (clause.rosterStudent?.OR) {
-      return clause.rosterStudent.OR.some((studentClause) =>
-        Object.entries(studentClause).every(([field, filter]) =>
-          matchesContains(record.rosterStudent[field], filter)
-        )
-      );
-    }
-    if (clause.classGroup?.name) return matchesContains(record.classGroup.name, clause.classGroup.name);
-    return Object.entries(clause).every(([field, filter]) => matchesContains(record[field], filter));
-  })) return false;
-
-  return true;
+/** The parts of a Prisma filter that evidence searches use. */
+function matchesWhere(value, where) {
+  return Object.entries(where).every(([field, filter]) => {
+    if (filter === undefined || field === "workspaceId") return true;
+    if (field === "OR") return filter.some((clause) => matchesWhere(value, clause));
+    if (field === "AND") return filter.every((clause) => matchesWhere(value, clause));
+    const actual = value[field] ?? null;
+    if (filter === null) return actual === null;
+    if (typeof filter !== "object") return actual === filter;
+    if ("isNot" in filter) return actual !== filter.isNot;
+    if ("contains" in filter) return actual?.toLowerCase().includes(filter.contains.toLowerCase()) ?? false;
+    if ("equals" in filter) return actual?.toLowerCase() === filter.equals.toLowerCase();
+    if ("in" in filter) return filter.in.includes(actual);
+    if ("has" in filter) return actual.includes(filter.has);
+    if ("hasEvery" in filter) return filter.hasEvery.every((item) => actual.includes(item));
+    if ("gte" in filter) return actual >= filter.gte && actual < filter.lt;
+    return matchesWhere(actual, filter);
+  });
 }
 
 function matchingRecords(where) {
@@ -86,7 +72,7 @@ const database = {
       const matching = matchingRecords(where);
       matching.sort((left, right) =>
         (left.evidenceDate - right.evidenceDate || left.createdAt - right.createdAt) *
-        (orderBy[0].evidenceDate === "desc" ? -1 : 1)
+        ([orderBy].flat()[0].evidenceDate === "desc" ? -1 : 1)
       );
       return matching.slice(skip, take === undefined ? undefined : skip + take);
     },
@@ -94,17 +80,11 @@ const database = {
       return matchingRecords(where).length;
     },
   },
-  async aggregateEvidence(where) {
-    const matching = matchingRecords(where);
-    const dates = matching.map((record) => record.evidenceDate);
-    return {
-      _count: { _all: matching.length },
-      _min: { evidenceDate: dates.length ? new Date(Math.min(...dates)) : null },
-      _max: { evidenceDate: dates.length ? new Date(Math.max(...dates)) : null },
-    };
-  },
   async countEvidence(where) {
     return matchingRecords(where).length;
+  },
+  async countStudentGroups(_workspaceId, where) {
+    return new Set(matchingRecords(where).map((record) => record.rosterStudentId)).size;
   },
   async listEvidence(where, skip, take) {
     return matchingRecords(where)
@@ -115,40 +95,32 @@ const database = {
       )
       .slice(skip, skip + take);
   },
-  async listStudentTags(_workspaceId, studentId, limit) {
-    return [...new Set(
-      records
-        .filter((record) => record.rosterStudentId === studentId)
-        .flatMap((record) => record.tags)
-    )].toSorted().slice(0, limit);
-  },
-  async listStudentTopics(_workspaceId, studentId, limit) {
-    return [...new Set(
-      records
-        .filter((record) => record.rosterStudentId === studentId && record.topic)
-        .map((record) => record.topic)
-    )].toSorted().slice(0, limit);
-  },
-  async countFollowUps(where) {
-    return records.filter(
-      (record) =>
-        record.rosterStudentId === where.rosterStudentId && record.followUpNeeded
-    ).length;
-  },
-  async listTopStudentTags(_workspaceId, studentId, limit) {
-    const counts = new Map();
-    for (const record of records) {
-      if (record.rosterStudentId !== studentId) continue;
-      for (const tag of new Set(record.tags)) {
-        counts.set(tag, (counts.get(tag) ?? 0) + 1);
-      }
-    }
-    return [...counts]
-      .map(([tag, count]) => ({ tag, count }))
-      .toSorted((left, right) => right.count - left.count || left.tag.localeCompare(right.tag))
-      .slice(0, limit);
+  async listReportEvidence(where, take) {
+    return matchingRecords(where)
+      .toSorted((left, right) =>
+        left.evidenceDate - right.evidenceDate || left.createdAt - right.createdAt
+      )
+      .slice(0, take);
   },
 };
+
+async function explore(query, page = 1) {
+  const response = await queryExploreEvidenceForWorkspace(
+    { workspaceId, input: { query: { ...DEFAULT_EXPLORE_QUERY, ...query }, page, dateContext } },
+    database
+  );
+  expect(response.success).toBe(true);
+  return response.results;
+}
+
+async function report(studentId, query = {}) {
+  const response = await queryExploreReportForWorkspace(
+    { workspaceId, input: { query: { ...studentEvidenceQuery(studentId), ...query }, dateContext } },
+    database
+  );
+  expect(response.success).toBe(true);
+  return response.records;
+}
 
 describe("canonical demo data in product read models", () => {
   it("resolves every Capture handle to exactly one student and class", () => {
@@ -165,80 +137,46 @@ describe("canonical demo data in product read models", () => {
     }
   });
 
-  it("fills the paged feed with interleaved classes and useful search results", async () => {
-    const pages = await Promise.all(
-      [1, 2, 3, 4, 5].map((page) =>
-        getEvidenceFeedPageForWorkspace(workspaceId, { page, query: "" }, database)
-      )
-    );
-    expect(pages.map((page) => page.records.length)).toEqual([20, 20, 20, 20, 1]);
-    expect(pages[0].hasNewer).toBe(false);
-    expect(pages[0].hasOlder).toBe(true);
-    expect(pages[4].hasNewer).toBe(true);
-    expect(pages[4].hasOlder).toBe(false);
+  it("fills Explore with interleaved classes and useful search results", async () => {
+    const pages = await Promise.all([1, 2, 3, 4].map((page) => explore({}, page)));
+    expect(pages.map((page) => page.records.length)).toEqual([25, 25, 25, 6]);
+    expect(pages[0]).toMatchObject({ hasNewer: false, hasOlder: true });
+    expect(pages[3]).toMatchObject({ hasNewer: true, hasOlder: false });
     const combined = pages.flatMap((page) => page.records);
     expect(new Set(combined.map((record) => record.id)).size).toBe(81);
     expect(combined.filter((record) => record.hasPhoto)).toHaveLength(12);
 
-    for (const page of pages.slice(0, 4)) {
+    for (const page of pages.slice(0, 3)) {
       expect(new Set(page.records.map((record) => record.classGroupName)).size).toBe(3);
       expect(new Set(page.records.map((record) => record.studentMentionHandle)).size).toBeGreaterThan(4);
     }
 
-    for (const query of ["@jeremy", "@rowan", "#organization", "#support", "place-value", "regrouping"]) {
-      const result = await getEvidenceFeedPageForWorkspace(
-        workspaceId,
-        { page: 1, query },
-        database
-      );
-      expect(result.totalMatches).toBeGreaterThan(0);
+    for (const text of ["@jeremy", "@rowan", "#organization", "#support", "place-value", "regrouping"]) {
+      expect((await explore({ text })).counts.evidence).toBeGreaterThan(0);
     }
-    const owen = await getEvidenceFeedPageForWorkspace(
-      workspaceId,
-      { page: 1, query: "@owen" },
-      database
-    );
-    expect(owen.totalMatches).toBe(1);
-    const studySkills = await getEvidenceFeedPageForWorkspace(
-      workspaceId,
-      { page: 1, query: "8th Grade Study Skills" },
-      database
-    );
-    expect(studySkills.totalMatches).toBe(13);
-    const support = await getEvidenceFeedPageForWorkspace(
-      workspaceId,
-      { page: 1, query: "#support" },
-      database
-    );
+    expect((await explore({ text: "@owen" })).counts.evidence).toBe(1);
+    expect((await explore({ text: "8th Grade Study Skills" })).counts.evidence).toBe(13);
+    const support = await explore({ text: "#support" });
     expect(new Set(support.records.map((record) => record.classGroupName)).size).toBe(3);
   });
 
   it.each(students)("preserves $displayName's own notes in timeline, report, and export", async (student) => {
     const expected = DEMO_DATASET.evidence.filter((record) => record.studentId === student.id);
-    const timeline = await getStudentTimelineRecordsForWorkspace(
-      workspaceId,
-      student.id,
-      { page: 1, query: "", tags: [] },
-      database
-    );
-    const report = await getStudentReportRecordsForWorkspace(
-      workspaceId,
-      student.id,
-      {
-        query: "", tags: [],
-        from: "2026-08-31", to: "2026-09-15", fromOffsetMinutes: 240, toOffsetMinutes: 240,
-      },
-      database
-    );
+    const overview = await getStudentEvidenceOverview(workspaceId, student.id, database);
+    const timeline = await explore(studentEvidenceQuery(student.id));
+    const printed = await report(student.id, {
+      date: { rule: "range", startDate: "2026-08-31", endDate: "2026-09-15" },
+    });
     const exported = await exportStudentEvidenceForWorkspace({
       workspaceId, input: { studentId: student.id },
     }, database);
 
-    expect(timeline.student.displayName).toBe(student.displayName);
-    expect(timeline.results.records.map((record) => record.id)).toEqual(
+    expect(overview.student.displayName).toBe(student.displayName);
+    expect(overview.evidenceCount).toBe(expected.length);
+    expect(timeline.records.map((record) => record.id)).toEqual(
       expected.map((record) => record.id).reverse()
     );
-    expect(report.evidenceRecords.map((record) => record.id)).toEqual(
+    expect(printed.map((record) => record.id)).toEqual(
       expected.map((record) => record.id)
     );
     expect(exported).toMatchObject({ success: true, recordCount: expected.length });
@@ -254,49 +192,27 @@ describe("canonical demo data in product read models", () => {
   });
 
   it("gives Jeremy a shorter September report, including September 15", async () => {
-    const result = await getStudentReportRecordsForWorkspace(
-      workspaceId,
-      "demo_student_jeremy_2026",
-      {
-        query: "", tags: [],
-        from: "2026-09-01", to: "2026-09-15", fromOffsetMinutes: 240, toOffsetMinutes: 240,
-      },
-      database
-    );
-    expect(result.evidenceRecords).toHaveLength(16);
-    expect(result.evidenceRecords[0].id).toBe("demo_evidence_jeremy_02");
-    expect(result.evidenceRecords.at(-1).id).toBe("demo_evidence_jeremy_17");
-    expect(result.totalEvidenceCount).toBe(17);
+    const records = await report("demo_student_jeremy_2026", {
+      date: { rule: "range", startDate: "2026-09-01", endDate: "2026-09-15" },
+    });
+    expect(records).toHaveLength(16);
+    expect(records[0].id).toBe("demo_evidence_jeremy_02");
+    expect(records.at(-1).id).toBe("demo_evidence_jeremy_17");
   });
 
   it("narrows Jeremy's report to one tag or topic without leaving his records", async () => {
-    const tagged = await getStudentReportRecordsForWorkspace(
-      workspaceId,
-      "demo_student_jeremy_2026",
-      { query: "", tags: ["focus"] },
-      database
+    const his = DEMO_DATASET.evidence.filter(
+      (record) => record.studentId === "demo_student_jeremy_2026"
     );
-    const expectedTagged = DEMO_DATASET.evidence.filter(
-      (record) => record.studentId === "demo_student_jeremy_2026" && record.tags.includes("focus")
-    );
-    expect(expectedTagged.length).toBeGreaterThan(0);
-    expect(tagged.evidenceRecords.map((record) => record.id)).toEqual(
-      expectedTagged.map((record) => record.id)
-    );
+    const focused = his.filter((record) => record.tags.includes("focus"));
+    expect(focused.length).toBeGreaterThan(0);
+    const tagged = await report("demo_student_jeremy_2026", { tags: ["focus"] });
+    expect(tagged.map((record) => record.id)).toEqual(focused.map((record) => record.id));
 
-    const topic = DEMO_DATASET.evidence.find(
-      (record) => record.studentId === "demo_student_jeremy_2026" && record.topic
-    ).topic;
-    const byTopic = await getStudentReportRecordsForWorkspace(
-      workspaceId,
-      "demo_student_jeremy_2026",
-      { query: "", tags: [], topic: topic.toUpperCase() },
-      database
+    const { topic } = his.find((record) => record.topic);
+    const byTopic = await report("demo_student_jeremy_2026", { topics: [topic.toUpperCase()] });
+    expect(byTopic.map((record) => record.id)).toEqual(
+      his.filter((record) => record.topic?.toLowerCase() === topic.toLowerCase()).map((record) => record.id)
     );
-    expect(byTopic.evidenceRecords.length).toBeGreaterThan(0);
-    expect(byTopic.evidenceRecords.every(
-      (record) => record.topic.toLowerCase() === topic.toLowerCase()
-    )).toBe(true);
-    expect(byTopic.options.topics).toContain(topic);
   });
 });

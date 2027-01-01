@@ -103,7 +103,7 @@ describe("SavedEvidenceRow management", () => {
     fireEvent.click(screen.getByRole("button", { name: /Delete evidence for/ }));
 
     expect(
-      screen.getByText(/Permanently delete this evidence record/)
+      screen.getByText(/Delete this observation for good/)
     ).toBeTruthy();
     expect(mocks.deleteEvidence).not.toHaveBeenCalled();
 

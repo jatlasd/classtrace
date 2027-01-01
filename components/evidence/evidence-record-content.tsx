@@ -55,6 +55,19 @@ function Detail({
   );
 }
 
+/** A word that is also a tag, or already said, does not need saying again. */
+function distinctDetails(record: EvidenceRecordContentData): string[] {
+  const plain = (value: string) => value.toLowerCase().replace(/[-_\s]+/g, " ");
+  const said = new Set(record.tags.map(plain));
+  return [record.topic, record.performance, record.behavior].filter(
+    (value): value is string => {
+      if (!value || said.has(plain(value))) return false;
+      said.add(plain(value));
+      return true;
+    }
+  );
+}
+
 export function EvidenceRecordContent({
   record,
   compact = false,
@@ -112,9 +125,9 @@ export function EvidenceRecordContent({
           {includeClassGroup && record.classGroupName ? (
             <Detail>{record.classGroupName}</Detail>
           ) : null}
-          {record.topic ? <Detail>{record.topic}</Detail> : null}
-          {record.performance ? <Detail>{record.performance}</Detail> : null}
-          {record.behavior ? <Detail>{record.behavior}</Detail> : null}
+          {distinctDetails(record).map((detail) => (
+            <Detail key={detail}>{detail}</Detail>
+          ))}
           {record.tags.map((tag) => (
             <Detail key={tag} variant="tag">
               {formatTagLabel(tag)}

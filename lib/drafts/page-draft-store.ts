@@ -5,7 +5,7 @@ import {
 import { DraftStore } from "@/lib/drafts/draft-store";
 import { createDraftTransport } from "@/lib/drafts/draft-transport";
 import { SealingDraftVault } from "@/lib/drafts/draft-vault";
-import { clearStudentReportFilterHandoff } from "@/lib/evidence/student-report-filter-handoff";
+import { forgetEverySearch } from "@/lib/evidence/remembered-search";
 
 const SIGNED_OUT_KEY = "classtrace:temporary-draft-cleanup";
 /** Where earlier versions kept a tab's notes. Nothing reads it any more. */
@@ -52,7 +52,7 @@ function clearFromTab(clear: (storage: Storage) => void): void {
 }
 
 async function clearThisPage(): Promise<void> {
-  clearFromTab(clearStudentReportFilterHandoff);
+  forgetEverySearch();
   await open?.store.close();
   await clearDeviceDrafts();
 }
@@ -75,7 +75,7 @@ export function clearWhenAnotherTabSignsOut(): () => void {
   function handleStorage(event: StorageEvent): void {
     if (event.key === SIGNED_OUT_KEY && event.newValue) {
       // Only the initiating tab deletes the shared database.
-      clearFromTab(clearStudentReportFilterHandoff);
+      forgetEverySearch();
       void open?.store.close();
     }
   }

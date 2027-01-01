@@ -1,49 +1,35 @@
 // @vitest-environment jsdom
 
-import { StrictMode } from "react";
 import { renderToString } from "react-dom/server";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { StudentReportPage } from "@/components/students/student-report-page";
-import {
-  saveStudentReportFilterHandoff,
-  STUDENT_REPORT_FILTER_HANDOFF_KEY,
-} from "@/lib/evidence/student-report-filter-handoff";
-import type { StudentReportRecordsResult } from "@/lib/evidence/student-report-records";
-import { normalizeStudentTimelineFilters, type StudentTimelineFilters } from "@/lib/evidence/student-timeline-query";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  push: vi.fn(),
-  queryStudentReport: vi.fn(),
-  saveValidatedEvidence: vi.fn(),
+  exportStudentEvidence: vi.fn(),
+  runExploreReportQuery: vi.fn(),
 }));
 
 vi.mock("@/actions/evidence", () => ({
-  queryStudentReport: mocks.queryStudentReport,
-  saveValidatedEvidence: mocks.saveValidatedEvidence,
+  exportStudentEvidence: mocks.exportStudentEvidence,
 }));
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: mocks.push }),
+vi.mock("@/actions/explore-evidence", () => ({
+  runExploreReportQuery: mocks.runExploreReportQuery,
 }));
 
-afterEach(() => {
-  cleanup();
-  vi.resetAllMocks();
-  window.sessionStorage.clear();
-});
+import { StudentReportPage } from "@/components/students/student-report-page";
+import { studentEvidenceQuery } from "@/lib/evidence/explore-evidence-contract";
+import {
+  forgetEverySearch,
+  recallSearch,
+  rememberSearch,
+} from "@/lib/evidence/remembered-search";
+import type { StudentEvidenceOverview } from "@/lib/evidence/student-evidence-overview";
 
-const student = {
-  id: "student_mary",
-  displayName: "Mary",
-  mentionHandle: "mary",
-  classGroupName: "Reading",
-};
-
-const workspaceId = "workspace_1";
-const noFilters = { query: "", tags: [] };
-const options = { tags: ["math", "reading"], topics: ["reading"] };
 const record = {
   id: "evidence_1",
+  rosterStudentId: "student_mary",
+  studentDisplayName: "Mary",
+  studentMentionHandle: "mary",
   evidenceDate: "2026-06-16T14:00:00.000Z",
   evidenceNote: "Read the passage with one prompt.",
   hasPhoto: false,
@@ -53,288 +39,172 @@ const record = {
   createdAt: "2026-06-16T14:06:00.000Z",
 };
 
-const initialReport: StudentReportRecordsResult = {
-  student, options, totalEvidenceCount: 1, evidenceRecords: [record],
+const overview: StudentEvidenceOverview = {
+  student: {
+    id: "student_mary",
+    displayName: "Mary",
+    mentionHandle: "mary",
+    classGroupName: "Reading",
+  },
+  evidenceCount: 8,
+  followUpCount: 0,
+  photoCount: 0,
+  types: [],
+  topics: [],
+  tags: [
+    { label: "reading", count: 8 },
+    { label: "fluency", count: 3 },
+  ],
 };
 
-function page(report: Partial<StudentReportRecordsResult> = {}) {
+const everything = studentEvidenceQuery("student_mary");
+const filtered = { ...everything, tags: ["fluency"] };
+
+function page(
+  records: (typeof record)[] = [record],
+  facts: Partial<StudentEvidenceOverview> = {},
+  totalCount = records.length
+) {
   return (
     <StudentReportPage
-      workspaceId={workspaceId}
-      initialReport={{ ...initialReport, ...report }}
-      capture={{ isReady: true, tagSuggestions: [] }}
+      workspaceId="workspace_1"
+      overview={{ ...overview, ...facts }}
+      initialReport={{ records, totalCount }}
     />
   );
 }
 
-function response(filters: StudentTimelineFilters, report = initialReport) {
-  return { success: true, report, appliedFilters: normalizeStudentTimelineFilters(filters) };
+const printButton = () =>
+  screen.getByRole<HTMLButtonElement>("button", { name: "Print or save as PDF" });
+
+async function settle() {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(400);
+  });
 }
 
-function openFilters(): void {
-  fireEvent.click(screen.getByRole("button", { name: "Filters", expanded: false }));
-}
-
-function printButton(): HTMLButtonElement {
-  return screen.getByRole<HTMLButtonElement>("button", { name: "Print / Save as PDF" });
-}
-
-async function renderReport(report: Partial<StudentReportRecordsResult> = {}) {
-  render(page(report));
-  await waitFor(() => expect(printButton().disabled).toBe(false));
-}
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("StudentReportPage", () => {
-  it("renders teacher-approved evidence without repeating structured context", async () => {
-    Element.prototype.scrollIntoView = vi.fn();
-    const longEvidence = `Used ${"strategy".repeat(40)} after one prompt.`;
-
-    await renderReport({
-      evidenceRecords: [{
-        ...record,
-        evidenceNote: longEvidence,
-        summary: "Mary - reading - Academic check-in",
-        evidenceType: "Academic check-in",
-        topic: "reading",
-        followUpNeeded: true,
-        followUpNotes: "Review comprehension tomorrow",
-        classGroupName: "Reading",
-      }],
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.resetAllMocks();
+    forgetEverySearch();
+    mocks.runExploreReportQuery.mockResolvedValue({
+      success: true,
+      records: [record],
+      totalCount: 3,
     });
-
-    const evidence = screen.getByText(longEvidence);
-    expect(evidence.className).toContain("overflow-wrap:anywhere");
-    expect(screen.queryByText("Structured details:")).toBeNull();
-    const evidenceSection = screen.getByRole("region", { name: "Evidence" });
-    expect(within(evidenceSection).getByText("Academic check-in")).toBeTruthy();
-    expect(
-      within(evidenceSection).getByText("Review comprehension tomorrow")
-    ).toBeTruthy();
-    expect(
-      within(screen.getByRole("region", { name: "Summary" })).getByText(
-        "Review comprehension tomorrow"
-      )
-    ).toBeTruthy();
-    expect(screen.getByText("All dates")).toBeTruthy();
-    expect(screen.getByText("Covers 1 entry")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Capture something" }));
-    expect(screen.getByRole("dialog", { name: "Capture for Mary" })).toBeTruthy();
   });
 
-  it("includes evidence approved from the report once its filters are settled", async () => {
-    Element.prototype.scrollIntoView = vi.fn();
-    mocks.saveValidatedEvidence.mockResolvedValue({ success: true });
-    const saved = { ...record, id: "evidence_2", evidenceNote: "read two pages" };
-    mocks.queryStudentReport.mockImplementation(async ({ filters }) =>
-      response(filters, {
-        ...initialReport,
-        totalEvidenceCount: 2,
-        evidenceRecords: [record, saved],
-      })
+  it("is ready to print as soon as it opens, without claiming anything changed", () => {
+    const markup = renderToString(page());
+    expect(markup).not.toContain("This report was not printed.");
+    expect(markup).toContain("Read the passage with one prompt.");
+
+    render(page());
+    expect(printButton().disabled).toBe(false);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Mary");
+    expect(screen.getByRole("link", { name: "Mary" }).getAttribute("href")).toBe(
+      "/app/students/student_mary"
     );
-    await renderReport();
-    openFilters();
-    const searchText = screen.getByLabelText("Search text");
-    fireEvent.change(searchText, { target: { value: "pages" } });
-
-    fireEvent.click(screen.getByRole("button", { name: "Capture something" }));
-    fireEvent.change(screen.getByLabelText("What happened with Mary?"), {
-      target: { value: "read two pages" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Approve and save" }));
-    expect(await screen.findByText("Saved to Mary’s trace.")).toBeTruthy();
-    // Loading now would throw away the filter being typed.
-    expect(mocks.queryStudentReport).not.toHaveBeenCalled();
-    expect(printButton().disabled).toBe(true);
-
-    fireEvent.change(searchText, { target: { value: "" } });
-    await waitFor(() => expect(screen.getByText("Covers all 2 entries")).toBeTruthy());
-    expect(screen.getByText("read two pages")).toBeTruthy();
-    expect(mocks.queryStudentReport).toHaveBeenCalledExactlyOnceWith({
-      studentId: student.id,
-      filters: noFilters,
-    });
+    expect(mocks.runExploreReportQuery).not.toHaveBeenCalled();
   });
 
-  it("applies the handoff once in StrictMode, deletes it immediately, and blocks printing until the response", async () => {
-    const filters = {
-      query: "warmup",
-      evidenceType: "Behavior observation",
-      topic: "decimal addition",
-      tags: ["math", "focus"],
-      from: "2026-09-01",
-      to: "2026-09-30",
-      fromOffsetMinutes: 240,
-      toOffsetMinutes: 240,
-    };
-    const deferred = Promise.withResolvers<ReturnType<typeof response>>();
-    mocks.queryStudentReport.mockReturnValueOnce(deferred.promise);
-    saveStudentReportFilterHandoff(window.sessionStorage, workspaceId, student.id, filters);
-
-    const view = render(<StrictMode>{page()}</StrictMode>);
-    expect(window.sessionStorage.getItem(STUDENT_REPORT_FILTER_HANDOFF_KEY)).toBeNull();
+  it("prints nothing while a filter is still loading, then says what it holds", async () => {
+    const answer = Promise.withResolvers<unknown>();
+    mocks.runExploreReportQuery.mockReturnValueOnce(answer.promise);
+    render(page());
+    fireEvent.click(screen.getByRole("button", { name: /^#fluency/ }));
     expect(printButton().disabled).toBe(true);
     expect(screen.getByText("This report was not printed.")).toBeTruthy();
     expect(document.querySelector("style")?.textContent ?? "").not.toContain("Mary");
-    expect(await screen.findByText("Applying report filters…")).toBeTruthy();
-    expect(mocks.queryStudentReport).toHaveBeenCalledExactlyOnceWith({ studentId: student.id, filters });
-    expect((screen.getByLabelText("Search text") as HTMLInputElement).value).toBe("warmup");
 
-    await act(async () => deferred.resolve(response(filters, { ...initialReport, totalEvidenceCount: 40, evidenceRecords: [] })));
+    await act(async () =>
+      answer.resolve({ success: true, records: [record], totalCount: 3 })
+    );
+    expect(mocks.runExploreReportQuery).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ query: filtered })
+    );
     expect(printButton().disabled).toBe(false);
     expect(screen.queryByText("This report was not printed.")).toBeNull();
-    expect(screen.getByText("Sep 1 to Sep 30, 2026")).toBeTruthy();
-    expect(screen.getByText("Behavior observation · Topic: decimal addition · #math or #focus · Matching “warmup”")).toBeTruthy();
-    expect(screen.getByText(/0 of 40 entries match/)).toBeTruthy();
-    expect(screen.getByText("No evidence matches these filters.")).toBeTruthy();
+    expect(
+      screen.getByText("Evidence for Mary tagged #fluency. 3 of 8 entries.")
+    ).toBeTruthy();
     expect(window.location.search).toBe("");
-    expect(mocks.push).not.toHaveBeenCalled();
-
-    view.unmount();
-    await renderReport();
-    expect(mocks.queryStudentReport).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(record.evidenceNote)).toBeTruthy();
   });
 
-  it("states the applied period and match count for date-only reports", async () => {
-    const filters = { ...noFilters, from: "2026-06-01", fromOffsetMinutes: 240 };
-    saveStudentReportFilterHandoff(window.sessionStorage, workspaceId, student.id, filters);
-    mocks.queryStudentReport.mockResolvedValueOnce(
-      response(filters, { ...initialReport, totalEvidenceCount: 8 })
+  it("opens with the search from the student’s page, and leaves it for the way back", async () => {
+    rememberSearch(filtered, "workspace_1", "student_mary");
+    render(page());
+    expect(printButton().disabled).toBe(true);
+    await settle();
+    expect(mocks.runExploreReportQuery).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ query: filtered })
     );
+    expect(printButton().disabled).toBe(false);
 
-    await renderReport();
-    expect(screen.getByText("From Jun 1, 2026")).toBeTruthy();
-    expect(screen.getByText(/1 of 8 entries match/)).toBeTruthy();
-    expect(screen.getByText("1 validated entry")).toBeTruthy();
-    expect(screen.queryByText("All dates")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    await settle();
+    expect(recallSearch("workspace_1", "student_mary")).toEqual(everything);
   });
 
-  it("includes the print guard before the mount can check for a handoff", () => {
-    const markup = renderToString(page());
-    expect(markup).toContain("evidence-report-unapplied-print");
-    expect(markup).toContain("This report was not printed.");
-  });
-
-  it("keeps a rejected handoff in the draft and blocks printing until an exact retry succeeds", async () => {
-    const filters = { query: "fluency", tags: ["reading"], from: "2026-03-08", fromOffsetMinutes: 300 };
-    saveStudentReportFilterHandoff(window.sessionStorage, workspaceId, student.id, filters);
-    mocks.queryStudentReport
-      .mockResolvedValueOnce({ success: false, error: "Try again." })
-      .mockResolvedValueOnce(response(filters));
-
+  it("does not print the old evidence after a search fails", async () => {
+    mocks.runExploreReportQuery.mockResolvedValueOnce({
+      success: false,
+      error: "Not now.",
+    });
     render(page());
-    expect((await screen.findByRole("alert")).textContent).toBe("Try again.");
-    expect(window.sessionStorage.getItem(STUDENT_REPORT_FILTER_HANDOFF_KEY)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^#fluency/ }));
+    await settle();
+    expect(screen.getByRole("alert").textContent).toContain("Not now.");
     expect(printButton().disabled).toBe(true);
     expect(screen.getByText("This report was not printed.")).toBeTruthy();
-    expect((screen.getByLabelText("Search text") as HTMLInputElement).value).toBe("fluency");
-    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
 
-    await waitFor(() => expect(printButton().disabled).toBe(false));
-    expect(mocks.queryStudentReport).toHaveBeenNthCalledWith(2, { studentId: student.id, filters });
-    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await settle();
+    expect(printButton().disabled).toBe(false);
   });
 
-  it("unblocks printing after clearing a failed handoff", async () => {
-    saveStudentReportFilterHandoff(window.sessionStorage, workspaceId, student.id, { query: "fluency", tags: [] });
-    mocks.queryStudentReport
-      .mockRejectedValueOnce(new Error("Network unavailable"))
-      .mockResolvedValueOnce(response(noFilters));
+  it("says when a report is too long to hold everything", () => {
+    render(page([record], { evidenceCount: 412 }, 412));
+    expect(screen.getByText(/first 1 of 412 entries/)).toBeTruthy();
+  });
+
+  it("explains an empty report instead of printing a blank one", async () => {
+    render(page([], { evidenceCount: 0 }));
+    expect(screen.getByText("Nothing to print yet")).toBeTruthy();
+    expect(printButton().disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /^Export/ })).toBeNull();
+    cleanup();
+
+    mocks.runExploreReportQuery.mockResolvedValueOnce({
+      success: true,
+      records: [],
+      totalCount: 0,
+    });
     render(page());
-    expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(printButton().disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
-    await waitFor(() => expect(printButton().disabled).toBe(false));
-    expect(mocks.queryStudentReport).toHaveBeenLastCalledWith({ studentId: student.id, filters: noFilters });
-    expect((screen.getByLabelText("Search text") as HTMLInputElement).value).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: /^#fluency/ }));
+    await settle();
+    expect(screen.getByText("Nothing matches")).toBeTruthy();
+    // The export is always everything, whatever the report shows.
+    expect(screen.getByRole("button", { name: "Export all 8 as CSV" })).toBeTruthy();
   });
 
-  it("opens the unfiltered report when session storage is unavailable", async () => {
-    const storage = vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
-      throw new Error("blocked");
-    });
-    try {
-      await renderReport();
-      expect(screen.getByText(record.evidenceNote)).toBeTruthy();
-      expect(mocks.queryStudentReport).not.toHaveBeenCalled();
-    } finally {
-      storage.mockRestore();
-    }
-  });
-
-  it("blocks printing for unapplied edits and resets selection when applied filters change", async () => {
-    mocks.queryStudentReport.mockImplementation(async ({ filters }) => response(filters));
-    await renderReport();
-    expect(screen.queryByRole("form", { name: "Filter this report" })).toBeNull();
-    openFilters();
-    expect(screen.getByRole("button", { name: "Filters", expanded: true })).toBeTruthy();
-    fireEvent.click(screen.getByRole("checkbox", { name: /^Include entry from/ }));
-    expect(screen.getByText("0 of 1 entries included")).toBeTruthy();
-
-    fireEvent.change(screen.getByLabelText("Search text"), { target: { value: "decimal" } });
-    expect(printButton().disabled).toBe(true);
-    expect(screen.getByText("This report was not printed.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Filters", expanded: true }));
-    expect(printButton().disabled).toBe(true);
-    openFilters();
-
-    fireEvent.change(screen.getByLabelText("Search text"), { target: { value: " " } });
-    expect(printButton().disabled).toBe(false);
-
-    fireEvent.change(screen.getByRole("combobox", { name: "Topic" }), { target: { value: "reading" } });
-    fireEvent.change(screen.getByLabelText("Type"), { target: { value: "Academic check-in" } });
-    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
-    expect(printButton().disabled).toBe(true);
-    expect(await screen.findByText("1 of 1 entries included")).toBeTruthy();
-    expect(printButton().disabled).toBe(false);
-    expect(mocks.queryStudentReport).toHaveBeenLastCalledWith({
-      studentId: student.id,
-      filters: expect.objectContaining({ query: "", tags: [], topic: "reading", evidenceType: "Academic check-in" }),
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
-    await waitFor(() => expect((screen.getByRole("combobox", { name: "Topic" }) as HTMLSelectElement).value).toBe(""));
-    expect(mocks.queryStudentReport).toHaveBeenLastCalledWith({ studentId: student.id, filters: noFilters });
-    expect(printButton().disabled).toBe(false);
-    expect(window.location.search).toBe("");
-    expect(mocks.push).not.toHaveBeenCalled();
-  });
-
-  it("repeats an escaped student identity and page number on printed pages", async () => {
-    await renderReport({ student: { ...student, displayName: 'Mary "M" </style>' }, evidenceRecords: [] });
-
+  it("repeats an escaped student identity and page number on printed pages", () => {
+    render(
+      page([record], {
+        student: { ...overview.student, displayName: 'Mary "M" </style>' },
+      })
+    );
     const css = document.querySelector("style")?.textContent ?? "";
     expect(css).toContain(
-      'content: "Mary \\22 M\\22  \\3c \\2f style\\3e  \\b7  Evidence report";'
+      'content: "Mary \\22 M\\22  \\3c \\2f style\\3e , evidence report";'
     );
     expect(css).toContain('content: "Page " counter(page) " of " counter(pages);');
     expect(css).not.toContain("</style>");
-  });
-
-  it("renders a useful empty state instead of an empty report", async () => {
-    await renderReport({ evidenceRecords: [] });
-
-    expect(screen.getByText("No validated evidence yet.")).toBeTruthy();
-  });
-
-  it("renders photo-only evidence eagerly within the printable entry", async () => {
-    await renderReport({
-      evidenceRecords: [{
-        ...record,
-        evidenceNote: undefined,
-        id: "evidence_photo",
-        tags: [],
-        hasPhoto: true,
-        classGroupName: "Reading",
-      }],
-    });
-
-    const photo = screen.getByRole("img", {
-      name: "Photo evidence from June 16, 2026",
-    });
-    expect(photo.getAttribute("src")).toBe("/app/evidence/evidence_photo/photo");
-    expect(photo.getAttribute("loading")).toBe("eager");
-    expect(photo.className).toContain("print:max-h-[6.5in]");
   });
 });
