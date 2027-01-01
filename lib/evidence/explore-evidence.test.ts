@@ -595,7 +595,7 @@ describe("Explore Evidence query domain", () => {
       {
         id: "student_mary",
         label: "Mary",
-        description: "@mary · Reading Support",
+        description: "@mary, Reading Support",
       },
     ]);
     expect(options.classes[1]).toMatchObject({ description: "Archived class" });

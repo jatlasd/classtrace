@@ -728,7 +728,7 @@ describe("EvidenceFeed capture review", () => {
     expect(
       screen.getByRole("button", { name: /Mary reviewed.*Progress monitoring/ })
         .textContent
-    ).toContain("Progress monitoring · fractions");
+    ).toContain("Progress monitoring, fractions");
 
     fireEvent.click(queueRows(dialog)[1]);
     expect(queueRows(dialog)[1].getAttribute("aria-expanded")).toBe("true");

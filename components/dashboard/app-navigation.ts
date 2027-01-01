@@ -59,15 +59,3 @@ export function appNavigationItemLabel(
 export function formatDraftCount(draftCount: number): string {
   return draftCount > 99 ? "99+" : String(draftCount);
 }
-
-export function getAppRouteLabel(pathname: string): string {
-  if (pathname === routes.feed) return "Capture";
-  if (pathname === routes.explore) return "Explore";
-  if (pathname === routes.roster) return "Students";
-  if (pathname === routes.settings) return "Settings";
-  if (isStudentProfilePath(pathname)) {
-    return pathname.endsWith("/report") ? "Student report" : "Student timeline";
-  }
-
-  return "Workspace";
-}

@@ -69,7 +69,7 @@ export function formatFiling(fields: InterpretationFields): string {
     ...fields.tags.map((tag) => formatTagLabel(tag).toLowerCase()),
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 
 /** Whether a draft's photo can be reviewed on this device. */

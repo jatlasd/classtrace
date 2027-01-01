@@ -1,7 +1,6 @@
 "use client";
 
 import * as Sentry from "@sentry/nextjs";
-import { MessageCircleQuestion, RefreshCw, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { registerUnexpectedErrorReference } from "@/actions/error-reporting";
 import { Button } from "@/components/ui/button";
@@ -66,72 +65,40 @@ export function UnexpectedErrorFallback({
   }
 
   return (
-    <div className="mx-auto w-full max-w-[760px] px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
-      <section
-        aria-labelledby="unexpected-error-heading"
-        className="plate p-5 sm:p-8"
+    <section
+      aria-labelledby="unexpected-error-heading"
+      className="mx-auto w-full max-w-[680px] px-4 py-12 sm:px-6 sm:py-20"
+    >
+      <h1
+        id="unexpected-error-heading"
+        className="font-editorial text-4xl leading-tight sm:text-5xl"
       >
-        <div className="flex items-center gap-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-danger-soft text-danger">
-            <TriangleAlert
-              className="size-5"
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-          </span>
-          <div className="min-w-0">
-            <h1
-              id="unexpected-error-heading"
-              className="font-editorial text-3xl leading-tight sm:text-4xl"
-            >
-              Something went wrong
-            </h1>
-          </div>
-        </div>
-
-        <div className="mt-5 space-y-3 text-[16px] leading-relaxed text-fg-2">
-          <p>
-            We can&apos;t confirm whether your latest work was saved. Retry, then
-            check the page before repeating a save or other change.
-          </p>
-          <p>
-            If the problem continues, report it using the button below. The feedback form will include this reference.
-          </p>
-        </div>
-
-        <div className="well mt-5 p-4">
-          <p className="label text-fg-3">
-            Reference ID
-          </p>
-          <code className="mt-1 block select-all break-all font-mono text-sm font-semibold text-fg">
-            {referenceId}
-          </code>
-        </div>
-
-        <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:items-center">
-          <Button
-            type="button"
-            size="lg"
-            className="rounded-full px-4"
-            onClick={handleRetry}
-            disabled={retrying}
-          >
-            <RefreshCw aria-hidden="true" />
-            {retrying ? "Retrying…" : "Retry"}
-          </Button>
-          <Button
-            asChild
-            variant="outline"
-            size="lg"
-            className="rounded-full px-4"
-          >
-            <a href={reportHref}>
-              <MessageCircleQuestion aria-hidden="true" />
-              Report this problem
-            </a>
-          </Button>
-        </div>
-      </section>
-    </div>
+        This page stopped working
+      </h1>
+      <p className="mt-4 max-w-[52ch] text-pretty leading-relaxed text-fg-2">
+        Try it again first. If you had just saved or changed something, check
+        whether it is there before you repeat it. We can’t tell from here.
+      </p>
+      <div className="mt-6 flex flex-wrap gap-3">
+        <Button
+          type="button"
+          variant="solid"
+          className="rounded-full"
+          onClick={handleRetry}
+          disabled={retrying}
+        >
+          {retrying ? "Trying again…" : "Try again"}
+        </Button>
+        <Button asChild variant="outline" className="rounded-full">
+          <a href={reportHref}>Report this problem</a>
+        </Button>
+      </div>
+      <p className="mt-6 text-sm text-fg-2">
+        Reference for your report:{" "}
+        <code className="select-all break-all font-mono font-semibold text-fg">
+          {referenceId}
+        </code>
+      </p>
+    </section>
   );
 }

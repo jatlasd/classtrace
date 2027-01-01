@@ -84,8 +84,33 @@ describe("StudentQuickJump", () => {
     const listbox = screen.getByRole("listbox", { name: "Students" });
     expect(within(listbox).getByRole("option", { name: /Mary/ })).toBeTruthy();
     expect(within(listbox).queryByRole("option", { name: /Stacy/ })).toBeNull();
-    expect(within(listbox).getByText(/@mary · Reading · Local ID R-104/)).toBeTruthy();
+    expect(within(listbox).getByText(/@mary, Reading, Local ID R-104/)).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("1 student found.");
+  });
+
+  it("opens the first match on Enter, and names that start that way come first", () => {
+    render(
+      <StudentQuickJumpProvider
+        students={[{ ...students[1], displayName: "Rosemary" }, students[0]]}
+      >
+        <StudentQuickJump />
+      </StudentQuickJumpProvider>
+    );
+    const input = screen.getByRole("combobox", { name: "Find a student" });
+
+    fireEvent.click(input);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(mocks.push).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: "mary" } });
+    expect(
+      screen.getAllByRole("option").map((option) => option.textContent)
+    ).toEqual([
+      "Mary@mary, Reading, Local ID R-104",
+      "Rosemary@stacy, Math",
+    ]);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(mocks.push).toHaveBeenCalledWith("/app/students/student_mary");
   });
 
   it("supports arrow-key selection and navigates to the chosen timeline", () => {
@@ -142,7 +167,7 @@ describe("StudentQuickJump", () => {
     fireEvent.click(trigger);
     const input = screen.getByRole("combobox", { name: "Find a student" });
     await waitFor(() => expect(document.activeElement).toBe(input));
-    expect(screen.queryByRole("listbox", { name: "Students" })).toBeNull();
+    expect(screen.getByRole("option", { name: /Stacy/ })).toBeTruthy();
 
     fireEvent.change(input, { target: { value: "Stacy" } });
     expect(screen.queryByRole("option", { name: /Mary/ })).toBeNull();

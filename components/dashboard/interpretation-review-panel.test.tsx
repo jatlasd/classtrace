@@ -372,7 +372,7 @@ describe("InterpretationReviewPanel", () => {
     expect(screen.getByText("finished one paragraph")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Choose a student" }));
-    const match = screen.getByRole("button", { name: "Jeremy · Math" });
+    const match = screen.getByRole("button", { name: "Jeremy, Math" });
     expect(document.activeElement).toBe(match);
     expect(onConfirm).not.toHaveBeenCalled();
 
@@ -470,7 +470,7 @@ describe("InterpretationReviewPanel", () => {
       student: roster[0],
       preview: {
         note: "struggled with fractions #math",
-        filing: "Academic check-in · fractions · struggling · #math",
+        filing: "Academic check-in, fractions, struggling, #math",
         attention: "",
       },
     });

@@ -372,7 +372,7 @@ describe("DraftReviewQueue", () => {
 
     const dialog = openQueue();
     expect(
-      within(dialog).getByText("Only on this device for now · Expires Sat, Jan 2")
+      within(dialog).getByText("Only on this device for now. Expires Sat, Jan 2")
     ).toBeTruthy();
   });
 

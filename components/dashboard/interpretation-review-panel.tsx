@@ -313,7 +313,7 @@ export function InterpretationReviewPanel({
           {student
             ? [`@${student.mentionHandle}`, student.classGroupName]
                 .filter(Boolean)
-                .join(" · ")
+                .join(", ")
             : unmatchedMention
               ? "No one on your roster has that @ name."
               : draftStudent.status === "unavailable"
@@ -520,7 +520,7 @@ export function InterpretationReviewPanel({
             {review.suggestedFollowUps.length > 0 ? (
               <p className="mt-2 text-[13px] leading-relaxed text-fg-2">
                 <span className="font-semibold">Suggestion, not saved:</span>{" "}
-                {review.suggestedFollowUps.join(" · ")}
+                {review.suggestedFollowUps.join(". ")}.
               </p>
             ) : null}
             <p role="status" className="sr-only">

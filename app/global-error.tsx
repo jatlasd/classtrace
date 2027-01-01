@@ -14,7 +14,7 @@ export default function GlobalError({
   return (
     <html lang="en" className="h-full antialiased">
       <body className="flex min-h-dvh flex-col bg-base font-sans text-fg">
-        <title>Something went wrong | ClassTrace</title>
+        <title>This page stopped working | ClassTrace</title>
         <main
           id="main-content"
           tabIndex={-1}

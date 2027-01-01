@@ -68,7 +68,7 @@ describe("formatFiling", () => {
         tags: ["Math"],
         followUpNotes: ["Not part of filing"],
       })
-    ).toBe("Academic check-in · fractions · careful · persistent · #math");
+    ).toBe("Academic check-in, fractions, careful, persistent, #math");
   });
 });
 

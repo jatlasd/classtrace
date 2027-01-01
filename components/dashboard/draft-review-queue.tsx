@@ -347,7 +347,7 @@ export function DraftReviewQueue({
               ? "Some drafts have unsaved changes on this device"
               : items.some((item) => item.isWaiting)
                 ? "Some drafts are only on this device for now"
-                : "Synced · Kept for seven days"}
+                : "Synced. Kept for seven days."}
           </p>
         )}
       </div>
@@ -465,7 +465,7 @@ export function DraftReviewQueue({
                 </div>
                 {notification ? null : (
                   <p className="truncate">
-                    {[active.sync, active.expiry].filter(Boolean).join(" · ")}
+                    {[active.sync, active.expiry].filter(Boolean).join(". ")}
                   </p>
                 )}
               </div>

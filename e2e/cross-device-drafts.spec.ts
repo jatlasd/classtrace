@@ -159,7 +159,7 @@ test("a phone draft waits on the laptop, and the server cannot read it", async (
   await note.fill(`@Mary @Jeff ${groupNote}`);
   await phone
     .getByRole("combobox", { name: "Add another student" })
-    .selectOption({ label: "Nina · @nina · Reading" });
+    .selectOption({ label: "Nina (@nina), Reading" });
   await expect(note).toBeFocused();
   await phone.keyboard.type(" #music");
   await expect(note).toHaveValue(`@Mary @Jeff @nina ${groupNote} #music`);

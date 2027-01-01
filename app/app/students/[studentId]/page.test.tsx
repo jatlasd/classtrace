@@ -77,7 +77,7 @@ describe("student profile route", () => {
     mocks.getStudentEvidenceOverview.mockResolvedValue(null);
     render(await Route({ params: Promise.resolve({ studentId: "student_archived" }) }));
     expect(
-      screen.getByRole("heading", { name: "Student not found on your roster." })
+      screen.getByRole("heading", { name: "Student not found" })
     ).toBeTruthy();
   });
 });

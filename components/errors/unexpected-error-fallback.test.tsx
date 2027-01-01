@@ -47,10 +47,10 @@ describe("UnexpectedErrorFallback", () => {
     );
 
     expect(
-      screen.getByRole("heading", { name: "Something went wrong" })
+      screen.getByRole("heading", { name: "This page stopped working" })
     ).toBeTruthy();
     expect(
-      screen.getByText(/can.t confirm whether your latest work was saved/i)
+      screen.getByText(/check whether it is there before you repeat it/i)
     ).toBeTruthy();
     expect(screen.queryByText("SENTINEL_ERROR")).toBeNull();
     expect(screen.getByText("CT-S-digest_123").className).toContain(
@@ -81,8 +81,8 @@ describe("UnexpectedErrorFallback", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    const pendingButton = screen.getByRole("button", { name: "Retrying…" });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    const pendingButton = screen.getByRole("button", { name: "Trying again…" });
     fireEvent.click(pendingButton);
 
     expect((pendingButton as HTMLButtonElement).disabled).toBe(true);

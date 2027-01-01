@@ -74,12 +74,12 @@ const options = {
     {
       id: "student_mary",
       label: "Mary",
-      description: "@mary · Reading Support",
+      description: "@mary, Reading Support",
     },
     {
       id: "student_jeremy",
       label: "Jeremy",
-      description: "@jeremy · Math Support",
+      description: "@jeremy, Math Support",
     },
   ],
   classes: [

@@ -4,23 +4,12 @@ import { LogOut } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSignOut } from "@/components/auth/use-sign-out";
-import { getAppRouteLabel } from "@/components/dashboard/app-navigation";
 import { AppPrimaryNavigation } from "@/components/dashboard/app-primary-navigation";
 import { AppTabBar } from "@/components/dashboard/app-tab-bar";
 import { useDraftSync, usePageDrafts } from "@/components/dashboard/use-page-drafts";
 import { BrandLockup } from "@/components/layout/brand-lockup";
 import { StudentQuickJump } from "@/components/students/student-quick-jump";
 import { routes } from "@/lib/routes";
-
-function routeContextFor(pathname: string): string | null {
-  if (pathname === routes.feed) return "Saved evidence";
-  if (pathname === routes.explore) return "Saved evidence";
-  if (pathname === routes.roster) return "All classes";
-  if (pathname === routes.settings) return "Account";
-  if (pathname.endsWith("/report")) return "Printable evidence";
-  if (pathname.startsWith(`${routes.studentsPrefix}/`)) return "Evidence";
-  return null;
-}
 
 type AppShellNavigationProps = {
   workspaceId: string;
@@ -31,9 +20,6 @@ export function AppShellNavigation({ workspaceId }: AppShellNavigationProps) {
   const { isSigningOut, requestSignOut, notice } = useSignOut();
   const draftCount = usePageDrafts(workspaceId).drafts.length;
   useDraftSync(workspaceId);
-
-  const isFeed = pathname === routes.feed;
-  const routeContext = routeContextFor(pathname);
 
   return (
     <div className="app-shell-navigation sticky top-0 z-50">
@@ -52,7 +38,7 @@ export function AppShellNavigation({ workspaceId }: AppShellNavigationProps) {
 
           <div className="flex shrink-0 items-center gap-2">
             <div className="w-52 xl:w-64">
-              <StudentQuickJump label="Student quick-jump" showLabel={false} />
+              <StudentQuickJump showLabel={false} />
             </div>
             <button
               type="button"
@@ -66,16 +52,12 @@ export function AppShellNavigation({ workspaceId }: AppShellNavigationProps) {
           </div>
         </div>
         {notice ? (
-          <div className="mx-auto max-w-[1240px] px-8 pb-3">{notice}</div>
+          <div className="mx-auto max-w-[1240px] px-8 pb-3">
+            <div className="ml-auto max-w-md">{notice}</div>
+          </div>
         ) : null}
       </header>
       <AppTabBar draftCount={draftCount} pathname={pathname} />
-
-      {!isFeed && routeContext ? (
-        <p className="app-shell-route-header sr-only">
-          {getAppRouteLabel(pathname)} <span>{routeContext}</span>
-        </p>
-      ) : null}
     </div>
   );
 }

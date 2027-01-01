@@ -64,6 +64,11 @@ function matchesStudent(student: StudentQuickJumpOption, query: string): boolean
   );
 }
 
+/** Someone whose name starts this way is the likelier one. */
+function startsWithQuery(student: StudentQuickJumpOption, query: string): boolean {
+  return student.displayName.toLocaleLowerCase().startsWith(query);
+}
+
 export function StudentQuickJump({
   currentStudentId,
   label = "Find a student",
@@ -92,9 +97,13 @@ export function StudentQuickJump({
   );
   const matchingStudents = useMemo(
     () =>
-      availableStudents.filter((student) =>
-        matchesStudent(student, normalizedQuery)
-      ),
+      availableStudents
+        .filter((student) => matchesStudent(student, normalizedQuery))
+        .sort(
+          (left, right) =>
+            Number(startsWithQuery(right, normalizedQuery)) -
+            Number(startsWithQuery(left, normalizedQuery))
+        ),
     [availableStudents, normalizedQuery]
   );
   const visibleStudents = matchingStudents.slice(0, MAX_VISIBLE_RESULTS);
@@ -244,7 +253,8 @@ export function StudentQuickJump({
         value={query}
         onChange={(event) => {
           setQuery(event.target.value);
-          setActiveIndex(-1);
+          // Typing a name and pressing Enter opens the first match.
+          setActiveIndex(event.target.value.trim() ? 0 : -1);
           openResults();
         }}
         onKeyDown={handleKeyDown}
@@ -283,9 +293,9 @@ export function StudentQuickJump({
                   {student.displayName}
                 </span>
                 <span className="mt-0.5 block break-words text-xs text-fg-2 [overflow-wrap:anywhere]">
-                  @{student.mentionHandle} · {student.classGroupName}
+                  @{student.mentionHandle}, {student.classGroupName}
                   {student.schoolLocalId
-                    ? ` · Local ID ${student.schoolLocalId}`
+                    ? `, Local ID ${student.schoolLocalId}`
                     : ""}
                 </span>
               </li>
@@ -329,6 +339,7 @@ export function StudentQuickJump({
                 closeResults();
               } else {
                 setTriggerOpen(true);
+                setFieldOpen(true);
               }
             }}
             className="inline-flex h-11 items-center gap-1.5 rounded-full border border-line-2 px-3 text-[13px] font-semibold text-fg outline-none transition-colors hover:bg-plate aria-expanded:bg-plate focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base lg:h-8"

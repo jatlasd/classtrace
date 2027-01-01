@@ -4,9 +4,9 @@ import { routes } from "@/lib/routes";
 export default function AppNotFound() {
   return (
     <MissingPage
-      description="Open Capture to see your evidence feed or find a student on your roster."
-      primary={{ href: routes.feed, label: "Capture" }}
-      secondary={{ href: routes.roster, label: "Students" }}
+      description="The link may be out of date, or what it opened may have been deleted."
+      primary={{ href: routes.feed, label: "Go to Capture" }}
+      secondary={{ href: routes.roster, label: "Go to Students" }}
     />
   );
 }

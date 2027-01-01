@@ -700,7 +700,7 @@ export function QuickCaptureCard({
                   </option>
                   {unnamedStudents.map((student) => (
                     <option key={student.id} value={student.id}>
-                      {student.displayName} · @{student.mentionHandle} ·{" "}
+                      {student.displayName} (@{student.mentionHandle}),{" "}
                       {student.classGroupName}
                     </option>
                   ))}

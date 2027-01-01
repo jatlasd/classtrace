@@ -637,7 +637,7 @@ export async function getExploreEvidenceOptionsForWorkspace(
         student.classGroup?.name.trim(),
       ]
         .filter(Boolean)
-        .join(" · "),
+        .join(", "),
     })),
     classes: classes.map(
       (classGroup): ExploreClassOption => ({

@@ -40,9 +40,10 @@ export function MissingPage({
 export function MissingStudent() {
   return (
     <MissingPage
-      title="Student not found on your roster."
-      description="Choose an active student to see their timeline and report."
-      primary={{ href: routes.roster, label: "Back to roster" }}
+      title="Student not found"
+      description="They may have been archived or deleted. Students you archived can be restored from the Archive."
+      primary={{ href: routes.roster, label: "Go to Students" }}
+      secondary={{ href: `${routes.roster}?view=archived`, label: "Open Archive" }}
     />
   );
 }

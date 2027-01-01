@@ -4,8 +4,8 @@ import { DEFAULT_EXPLORE_QUERY } from "@/lib/evidence/explore-evidence-contract"
 
 const options = {
   students: [
-    { id: "student_mary", label: "Mary", description: "@mary · Reading Support" },
-    { id: "student_rowan", label: "Rowan", description: "@rowan · Reading Support" },
+    { id: "student_mary", label: "Mary", description: "@mary, Reading Support" },
+    { id: "student_rowan", label: "Rowan", description: "@rowan, Reading Support" },
   ],
   classes: [{ id: "class_reading", label: "Reading Support" }],
   tags: [{ id: "reading", label: "#reading" }],

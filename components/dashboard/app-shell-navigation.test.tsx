@@ -101,7 +101,7 @@ describe("AppShellNavigation", () => {
     renderNavigation();
 
     const quickJump = screen.getByRole("combobox", {
-      name: "Student quick-jump",
+      name: "Find a student",
     });
     const label = document.querySelector(`label[for="${quickJump.id}"]`);
 
@@ -117,27 +117,6 @@ describe("AppShellNavigation", () => {
     expect(
       screen.getAllByRole("link", { name: "Capture, 2 drafts to review" })
     ).toHaveLength(2);
-  });
-
-  it("pairs authenticated routes with truthful compact context labels", () => {
-    mocks.pathname = "/app/explore";
-    const exploreRender = renderNavigation();
-    expect(screen.getByText("Saved evidence")).toBeTruthy();
-    exploreRender.unmount();
-
-    mocks.pathname = "/app/roster";
-    const rosterRender = renderNavigation();
-    expect(screen.getByText("All classes")).toBeTruthy();
-    rosterRender.unmount();
-
-    mocks.pathname = "/app/settings";
-    const settingsRender = renderNavigation();
-    expect(screen.getByText("Account")).toBeTruthy();
-    settingsRender.unmount();
-
-    mocks.pathname = "/app/students/student_mary/report";
-    renderNavigation();
-    expect(screen.getByText("Printable evidence")).toBeTruthy();
   });
 
   it("keeps every destination in the tab bar, one tap away", () => {

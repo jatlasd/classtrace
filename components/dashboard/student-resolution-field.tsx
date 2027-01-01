@@ -278,10 +278,10 @@ export function StudentResolutionField({
                     onClick={() => handleRosterStudentChoice(student)}
                   >
                     <span className="truncate">
-                      {student.displayName}{" "}
+                      {student.displayName}
                       {student.classGroupName ? (
                         <span className="font-normal text-fg-2">
-                          · {student.classGroupName}
+                          , {student.classGroupName}
                         </span>
                       ) : null}
                     </span>
