@@ -230,3 +230,19 @@ export function parseRosterImport(
     error: invalidRows.length > 0 ? "Fix the highlighted rows before saving." : null,
   };
 }
+
+const MAX_DESCRIBED_ERRORS = 3;
+
+/** What to fix, by line, in a list that cannot be saved. */
+export function describeRosterImportErrors({
+  invalidRows,
+  error,
+}: RosterImportPreview): string {
+  if (invalidRows.length === 0) return error ?? "Check the student names.";
+  const lines = invalidRows
+    .slice(0, MAX_DESCRIBED_ERRORS)
+    .map(({ rowNumber, errors }) => `Line ${rowNumber}: ${errors[0]}`);
+  const more = invalidRows.length - lines.length;
+  if (more > 0) lines.push(`${more} more to fix.`);
+  return lines.join("\n");
+}

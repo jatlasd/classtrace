@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 import { updateRosterStudent } from "@/actions/roster";
-import { ROSTER_INPUT_CLASS_NAME } from "@/components/roster/form-styles";
 import { RosterFormMessage } from "@/components/roster/roster-form-message";
 import { Button } from "@/components/ui/button";
 import { deriveMentionHandle } from "@/lib/students/derive-mention-handle";
@@ -90,7 +89,7 @@ export function RosterStudentEditForm({
             id={`student-name-${student.id}`}
             value={displayName}
             onChange={(event) => handleDisplayNameChange(event.target.value)}
-            className={ROSTER_INPUT_CLASS_NAME}
+            className="field"
             aria-invalid={Boolean(error)}
             aria-describedby={error ? `student-edit-error-${student.id}` : undefined}
             disabled={isPending}
@@ -98,10 +97,13 @@ export function RosterStudentEditForm({
         </div>
         <div className="space-y-1.5">
           <label htmlFor={`student-handle-${student.id}`} className="label block text-fg-2">
-            Mention handle
+            @ name
           </label>
-          <div className="flex min-h-11 rounded-md border border-line-2 bg-well focus-within:border-live-bright focus-within:ring-4 focus-within:ring-live-soft lg:min-h-10">
-            <span className="flex items-center border-r border-line px-3 text-sm text-fg-2">
+          <div className="relative">
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-fg-2"
+            >
               @
             </span>
             <input
@@ -112,7 +114,8 @@ export function RosterStudentEditForm({
                 setHandleWasEdited(true);
                 setError("");
               }}
-              className="min-w-0 flex-1 bg-transparent px-3 text-base lg:text-[15px] text-fg outline-none placeholder:text-fg-2 disabled:cursor-not-allowed disabled:opacity-50"
+              autoComplete="off"
+              className="field pl-8!"
               aria-invalid={Boolean(error)}
               aria-describedby={error ? `student-edit-error-${student.id}` : undefined}
               disabled={isPending}
@@ -130,7 +133,7 @@ export function RosterStudentEditForm({
               setClassGroupId(event.target.value);
               setError("");
             }}
-            className={ROSTER_INPUT_CLASS_NAME}
+            className="field"
             aria-invalid={Boolean(error)}
             aria-describedby={error ? `student-edit-error-${student.id}` : undefined}
             disabled={isPending}
@@ -145,7 +148,7 @@ export function RosterStudentEditForm({
         </div>
         <div className="space-y-1.5">
           <label htmlFor={`student-local-id-${student.id}`} className="label block text-fg-2">
-            School/local ID
+            Local ID, if you use one
           </label>
           <input
             id={`student-local-id-${student.id}`}
@@ -154,7 +157,7 @@ export function RosterStudentEditForm({
               setSchoolLocalId(event.target.value);
               setError("");
             }}
-            className={ROSTER_INPUT_CLASS_NAME}
+            className="field"
             aria-invalid={Boolean(error)}
             aria-describedby={error ? `student-edit-error-${student.id}` : undefined}
             disabled={isPending}
@@ -168,14 +171,19 @@ export function RosterStudentEditForm({
       />
 
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" className="rounded-full" disabled={isPending}>
-          {isPending ? "Saving…" : "Save student"}
+        <Button
+          type="submit"
+          variant="solid"
+          className="rounded-full"
+          disabled={isPending}
+        >
+          {isPending ? "Saving…" : "Save changes"}
         </Button>
         {onClose ? (
           <Button
             type="button"
             variant="ghost"
-            size="sm"
+            className="rounded-full"
             onClick={onClose}
             disabled={isPending}
           >

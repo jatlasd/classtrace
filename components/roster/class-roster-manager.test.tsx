@@ -4,7 +4,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  createRosterStudent: vi.fn(),
   refresh: vi.fn(),
   importRosterStudents: vi.fn(),
   archiveRosterStudent: vi.fn(),
@@ -17,7 +16,6 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: mocks.refresh }),
 }));
 vi.mock("@/actions/roster", () => ({
-  createRosterStudent: mocks.createRosterStudent,
   importRosterStudents: mocks.importRosterStudents,
   archiveRosterStudent: mocks.archiveRosterStudent,
   deleteRosterStudent: mocks.deleteRosterStudent,
@@ -39,57 +37,12 @@ afterEach(() => {
 });
 
 describe("ClassRosterManager", () => {
-  it("shows a newly created student immediately and refreshes authoritative data", async () => {
-    const createdStudent = {
-      id: "student_mary",
-      displayName: "Mary",
-      mentionHandle: "mary",
-      schoolLocalId: null,
-      classGroupId: "class_reading",
-      classGroupName: "Reading",
-      hasActiveClass: true,
-      createdAt: new Date("2026-07-20T14:00:00.000Z"),
-    };
-    mocks.createRosterStudent.mockResolvedValue({
-      success: true,
-      student: createdStudent,
-    });
-
-    render(
-      <ClassRosterManager
-        classGroupId="class_reading"
-        className="Reading"
-        initialStudents={[]}
-        activeClasses={[{ id: "class_reading", name: "Reading" }]}
-        existingImportStudents={[]}
-      />
-    );
-
-    expect(screen.getByText("No students in this class yet.")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Student name"), {
-      target: { value: "Mary" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Add student" }));
-
-    await waitFor(() => {
-      expect(screen.getByRole("link", { name: "Open Mary timeline" })).toBeTruthy();
-    });
-    expect(screen.queryByText("No students in this class yet.")).toBeNull();
-    expect(mocks.createRosterStudent).toHaveBeenCalledWith({
-      displayName: "Mary",
-      mentionHandle: "mary",
-      classGroupId: "class_reading",
-      schoolLocalId: undefined,
-    });
-    expect(mocks.refresh).toHaveBeenCalledTimes(1);
-  });
-
   function renderClass() {
     render(
       <ClassRosterManager
         classGroupId="reading"
         className="Reading"
-        initialStudents={[
+        students={[
           {
             id: "student_mary",
             displayName: "Mary",
@@ -102,45 +55,73 @@ describe("ClassRosterManager", () => {
           },
         ]}
         activeClasses={[{ id: "reading", name: "Reading" }]}
-        existingImportStudents={[{ mentionHandle: "mary", schoolLocalId: null }]}
+        existingStudents={[{ mentionHandle: "mary", schoolLocalId: null }]}
       />
     );
   }
 
-  it("keeps unfinished entries across tools and requires a fresh, valid preview to import", async () => {
+  const names = () =>
+    screen.getByLabelText("Students, one per line") as HTMLTextAreaElement;
+  const write = (value: string) =>
+    fireEvent.change(names(), { target: { value } });
+  const add = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Add to class" }));
+
+  it("adds one student or several from the same box, and refreshes the list", async () => {
+    mocks.importRosterStudents.mockResolvedValue({ success: true });
     renderClass();
-    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
-    click("Add student form");
-    fireEvent.change(screen.getByLabelText("Student name"), { target: { value: "Nina" } });
-    click("Paste list");
-    const list = screen.getByLabelText("Roster list");
-    fireEvent.change(list, { target: { value: "Mary" } });
-    click("Preview");
-    expect(list.getAttribute("aria-invalid")).toBe("true");
-    expect(screen.queryByRole("button", { name: "Save import" })).toBeNull();
-    fireEvent.change(list, { target: { value: "Rowan" } });
-    click("Preview");
-    expect(screen.getByText("1 student ready to save.")).toBeTruthy();
-    click("Add student form");
-    expect((screen.getByLabelText("Student name") as HTMLInputElement).value).toBe("Nina");
-    click("Paste list");
-    expect((list as HTMLTextAreaElement).value).toBe("Rowan");
-    fireEvent.change(list, { target: { value: "Rowan\nStacy" } });
-    expect(screen.queryByRole("button", { name: "Save import" })).toBeNull();
+
+    write("Rowan");
+    expect(screen.getByText("In notes you’ll write @rowan.")).toBeTruthy();
+    add();
+    await screen.findByText("Rowan was added.");
+    expect(names().value).toBe("");
+
+    write("Stacy\nTessa, tess, T-9");
+    expect(screen.queryByText("Rowan was added.")).toBeNull();
+    add();
+    await screen.findByText("2 students were added.");
+    expect(mocks.importRosterStudents.mock.calls).toEqual([
+      [{ rosterText: "Rowan", classGroupId: "reading" }],
+      [{ rosterText: "Stacy\nTessa, tess, T-9", classGroupId: "reading" }],
+    ]);
+    expect(mocks.refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("says which line to fix before saving anything, and keeps what was written", () => {
+    renderClass();
+    add();
+    expect(screen.getByRole("alert").textContent).toBe("Write at least one name.");
+
+    write("Rowan\nMary");
+    expect(screen.queryByRole("alert")).toBeNull();
+    add();
+    expect(screen.getByRole("alert").textContent).toMatch(/^Line 2: @mary/);
+    expect(names().getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(names());
+    expect(names().value).toBe("Rowan\nMary");
     expect(mocks.importRosterStudents).not.toHaveBeenCalled();
-    mocks.importRosterStudents.mockResolvedValue({ success: true, importedCount: 2 });
-    click("Preview");
-    click("Save import");
-    await screen.findByText("2 students added to Reading.");
-    expect(mocks.importRosterStudents).toHaveBeenCalledExactlyOnceWith({
-      rosterText: "Rowan\nStacy",
-      classGroupId: "reading",
+  });
+
+  it("explains a student the server turned down", async () => {
+    mocks.importRosterStudents.mockResolvedValue({
+      success: false,
+      error: "This class is archived.",
+      preview: { hasErrors: false, invalidRows: [] },
     });
+    renderClass();
+    write("Rowan");
+    add();
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "This class is archived."
+    );
+    expect(names().value).toBe("Rowan");
+    expect(mocks.refresh).not.toHaveBeenCalled();
   });
 
   it("returns focus after cancellation and only deletes the named student on confirmation", async () => {
     renderClass();
-    fireEvent.click(screen.getByRole("button", { name: "Manage student Mary" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit Mary" }));
     const archive = screen.getByRole("button", { name: "Archive student Mary" });
     fireEvent.click(archive);
     fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
@@ -169,7 +150,7 @@ describe("ClassRosterManager", () => {
   it("deletes the drafts about a deleted student from this browser", async () => {
     mocks.lockedDrafts = 2;
     renderClass();
-    fireEvent.click(screen.getByRole("button", { name: "Manage student Mary" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit Mary" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete student Mary" }));
     expect(screen.getByRole("alertdialog").textContent).toContain(
       "Drafts this browser can’t open are not deleted."

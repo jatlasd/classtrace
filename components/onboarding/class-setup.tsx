@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 import { createClassWithStudents } from "@/actions/classes";
 import { importRosterStudents } from "@/actions/roster";
+import { StudentNamesField } from "@/components/roster/student-names-field";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { parseRosterImport } from "@/lib/import/parse-roster-import";
+import { describeRosterImportErrors } from "@/lib/import/parse-roster-import";
 import { routes } from "@/lib/routes";
 
 const PRACTICE_CLASS = {
@@ -32,9 +32,6 @@ export function ClassSetup({ emptyClass, hasArchive }: ClassSetupProps) {
   const [practiceError, setPracticeError] = useState("");
   const [pending, setPending] = useState<"practice" | "own" | null>(null);
   const [isPending, startTransition] = useTransition();
-  const handles = parseRosterImport(rosterText)
-    .rows.map((row) => row.mentionHandle)
-    .filter(Boolean);
   // An archived student keeps their @ name, so the practice names may be taken.
   const offersPractice = !emptyClass && !hasArchive;
 
@@ -64,14 +61,6 @@ export function ClassSetup({ emptyClass, hasArchive }: ClassSetupProps) {
       ?.focus();
   }
 
-  function fieldError(field: SetupError["field"]) {
-    return error?.field === field ? (
-      <p id="setup-error" role="alert" className="text-sm text-danger [overflow-wrap:anywhere]">
-        {error.message}
-      </p>
-    ) : null;
-  }
-
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     setError(null);
@@ -93,11 +82,10 @@ export function ClassSetup({ emptyClass, hasArchive }: ClassSetupProps) {
         });
         if (result.success) openCapture();
         else {
-          const [row] = result.preview.invalidRows;
           showError({
             field: "students",
-            message: row
-              ? `Line ${row.rowNumber}: ${row.errors[0]}`
+            message: result.preview.hasErrors
+              ? describeRosterImportErrors(result.preview)
               : result.error,
           });
         }
@@ -214,42 +202,27 @@ export function ClassSetup({ emptyClass, hasArchive }: ClassSetupProps) {
                   }
                   className="field"
                 />
-                {fieldError("name")}
+                {error?.field === "name" ? (
+                  <p
+                    id="setup-error"
+                    role="alert"
+                    className="text-sm text-danger [overflow-wrap:anywhere]"
+                  >
+                    {error.message}
+                  </p>
+                ) : null}
               </div>
             )}
-            <div className="space-y-1.5">
-              <label htmlFor="setup-students" className="label block text-fg-2">
-                Students, one per line
-              </label>
-              <Textarea
-                id="setup-students"
-                value={rosterText}
-                onChange={(event) => {
-                  setRosterText(event.target.value);
-                  setError(null);
-                }}
-                placeholder={"Stacy\nRowan\nTessa"}
-                autoComplete="off"
-                disabled={isPending}
-                aria-invalid={error?.field === "students"}
-                aria-describedby={
-                  error?.field === "students" ? "setup-error" : "setup-handles"
-                }
-                className="min-h-32! max-h-64 py-2.5! leading-7"
-              />
-              <p
-                id="setup-handles"
-                className="text-[13px] leading-relaxed text-fg-2 [overflow-wrap:anywhere]"
-              >
-                {handles.length > 0
-                  ? `In notes you’ll write ${handles
-                      .slice(0, 4)
-                      .map((handle) => `@${handle}`)
-                      .join(", ")}${handles.length > 4 ? ` and ${handles.length - 4} more` : ""}.`
-                  : "Each one gets a short @ name to use in notes."}
-              </p>
-              {fieldError("students")}
-            </div>
+            <StudentNamesField
+              id="setup-students"
+              value={rosterText}
+              onChange={(value) => {
+                setRosterText(value);
+                setError(null);
+              }}
+              error={error?.field === "students" ? error.message : undefined}
+              disabled={isPending}
+            />
             <Button
               type="submit"
               size="lg"

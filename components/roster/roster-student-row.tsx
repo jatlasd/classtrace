@@ -31,10 +31,10 @@ export function RosterStudentRow({
 
   const metaParts = [`@${student.mentionHandle}`];
   if (showClassName) {
-    metaParts.push(classGroupName || "Needs class");
+    metaParts.push(classGroupName || "no class yet");
   }
   if (schoolLocalId) {
-    metaParts.push(`ID ${schoolLocalId}`);
+    metaParts.push(`local ID ${schoolLocalId}`);
   }
 
   return (
@@ -43,7 +43,7 @@ export function RosterStudentRow({
         <Link
           href={routes.student(student.id)}
           aria-label={`Open ${student.displayName} timeline`}
-          className="-m-1.5 flex min-w-0 flex-1 items-center gap-3 rounded-sm p-1.5 outline-none transition-colors hover:bg-well focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+          className="-m-1.5 flex min-w-0 flex-1 items-center gap-3 rounded-sm p-1.5 outline-none hover:bg-well focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
         >
           <StudentInitial name={student.displayName} />
           <span className="min-w-0">
@@ -51,7 +51,7 @@ export function RosterStudentRow({
               {student.displayName}
             </span>
             <span className="mt-0.5 block break-words text-[13px] text-fg-2 [overflow-wrap:anywhere]">
-              {metaParts.join(" · ")}
+              {metaParts.join(", ")}
             </span>
           </span>
         </Link>
@@ -64,9 +64,9 @@ export function RosterStudentRow({
           onClick={() => setIsManaging((current) => !current)}
           aria-expanded={isManaging}
           aria-controls={managementId}
-          aria-label={`Manage student ${student.displayName}`}
+          aria-label={`Edit ${student.displayName}`}
         >
-          Manage
+          Edit
           <ChevronDown aria-hidden className={isManaging ? "rotate-180" : ""} />
         </Button>
       </div>

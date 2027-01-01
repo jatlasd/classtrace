@@ -2,7 +2,6 @@
 
 import { useId, useMemo, useState } from "react";
 import { UserPlus } from "lucide-react";
-import { ROSTER_INPUT_CLASS_NAME } from "@/components/roster/form-styles";
 import { Button } from "@/components/ui/button";
 import type { CaptureRosterStudent } from "@/lib/students/resolve-capture-students";
 import { suggestRosterMatches } from "@/lib/students/suggest-roster-matches";
@@ -226,7 +225,7 @@ export function StudentResolutionField({
                 maxLength={INPUT_LIMITS.displayName}
                 onChange={(event) => setDisplayName(event.target.value)}
                 disabled={disabled || isCreating}
-                className={ROSTER_INPUT_CLASS_NAME}
+                className="field"
               />
             </div>
             <div className="space-y-1">
@@ -243,7 +242,7 @@ export function StudentResolutionField({
                   setSelectedClassGroupId(event.target.value)
                 }
                 disabled={disabled || isCreating}
-                className={ROSTER_INPUT_CLASS_NAME}
+                className="field"
               >
                 <option value="">Choose a class</option>
                 {classGroups.map((classGroup) => (
@@ -343,7 +342,7 @@ export function StudentResolutionField({
                   setActiveResultIndex(-1);
                 }}
                 onKeyDown={handleRosterSearchKeyDown}
-                className={ROSTER_INPUT_CLASS_NAME}
+                className="field"
               />
               {isSearchOpen ? (
                 <div

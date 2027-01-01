@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { StudentQuickJumpProvider } from "@/components/students/student-quick-jump";
 import RosterPage from "./page";
 
 const mocks = vi.hoisted(() => ({
@@ -14,10 +13,15 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 vi.mock("@/actions/classes", () => ({
+  archiveClassGroup: vi.fn(),
+  createClassGroup: vi.fn(),
   createClassWithStudents: vi.fn(),
+  renameClassGroup: vi.fn(),
   restoreClassGroup: mocks.restoreClass,
 }));
 vi.mock("@/actions/roster", () => ({
+  archiveRosterStudent: vi.fn(),
+  deleteRosterStudent: vi.fn(),
   importRosterStudents: vi.fn(),
   restoreRosterStudent: mocks.restoreStudent,
 }));
@@ -33,7 +37,12 @@ vi.mock("@/lib/students/roster-students", () => ({
 }));
 vi.mock("@/lib/students/student-evidence-activity", () => ({
   listStudentEvidenceActivityForWorkspace: async () => new Map([
-    ["student_mary", { evidenceCount: 3, lastEvidenceDate: "2026-06-15T12:00:00Z" }],
+    ["student_mary", {
+      evidenceCount: 3,
+      lastEvidenceDate: "2026-06-15T12:00:00Z",
+      lastEvidence: "read a full page",
+      isQuiet: true,
+    }],
   ]),
 }));
 vi.mock("@/lib/students/archived-roster-students", () => ({
@@ -48,24 +57,36 @@ afterEach(() => {
 });
 
 describe("Students", () => {
-  it("labels the saved count and most recent observation for each student", async () => {
+  it("shows each student with what was last saved about them", async () => {
     mocks.groups.mockResolvedValue([{ id: "one", name: "Reading" }]);
-    mocks.students.mockResolvedValueOnce([{
-      id: "student_mary", displayName: "Mary", mentionHandle: "mary",
-      classGroupId: "one", hasActiveClass: true,
-    }]);
-    render(
-      <StudentQuickJumpProvider
-        students={[{ id: "student_mary", displayName: "Mary", mentionHandle: "mary", classGroupName: "Reading", schoolLocalId: null }]}
-      >
-        {await RosterPage({})}
-      </StudentQuickJumpProvider>
-    );
-    expect(screen.getByText("Saved observations")).toBeTruthy();
-    expect(screen.getByText("Last observation")).toBeTruthy();
-    const row = screen.getByRole("link", { name: /Mary.*3 saved observations.*Last noted/ });
+    mocks.students.mockResolvedValueOnce([
+      {
+        id: "student_mary",
+        displayName: "Mary",
+        mentionHandle: "mary",
+        classGroupId: "one",
+        hasActiveClass: true,
+      },
+      {
+        id: "student_jeff",
+        displayName: "Jeff",
+        mentionHandle: "jeff",
+        classGroupId: null,
+        hasActiveClass: false,
+      },
+    ]);
+    render(await RosterPage({}));
+
+    const row = screen.getByRole("link", { name: /Mary.*read a full page.*3 saved/ });
+    expect(row.getAttribute("href")).toBe("/app/students/student_mary");
     expect(row.querySelector("time")?.dateTime).toBe("2026-06-15T12:00:00Z");
-    expect(screen.getByRole("combobox", { name: "Find a student" })).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "These students need a class" })
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Edit Jeff" })).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Archived classes and students" })
+    ).toBeTruthy();
   });
 
   it("shows only the selected class but checks import conflicts across the entire roster", async () => {
@@ -98,11 +119,10 @@ describe("Students", () => {
     expect(
       screen.queryByRole("link", { name: "Open Stacy timeline" })
     ).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Paste list" }));
-    const list = screen.getByLabelText("Roster list");
+    const list = screen.getByLabelText("Students, one per line");
     for (const value of ["Stacy", "Nina", "Iris, iris, N-1"]) {
       fireEvent.change(list, { target: { value } });
-      fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+      fireEvent.click(screen.getByRole("button", { name: "Add to class" }));
       expect(list.getAttribute("aria-invalid")).toBe("true");
     }
   });
@@ -114,7 +134,7 @@ describe("Students", () => {
     );
     expect(screen.getByText("This class could not be opened.")).toBeTruthy();
     expect(
-      screen.queryByRole("button", { name: "Add student form" })
+      screen.queryByRole("button", { name: "Add to class" })
     ).toBeNull();
   });
 

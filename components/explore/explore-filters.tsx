@@ -17,6 +17,7 @@ import {
 } from "@/components/explore/explore-query-summary";
 import { suggestFilters } from "@/components/explore/suggest-filters";
 import { Button } from "@/components/ui/button";
+import { FILTER_ROW_CLASS_NAME, FilterPill } from "@/components/ui/filter-pill";
 import { dateKeyAtOffset, shiftDateKey } from "@/lib/evidence/date-key";
 import { SAVED_EVIDENCE_CLASSIFICATION_LABELS } from "@/lib/evidence/evidence-classifications";
 import type {
@@ -44,10 +45,6 @@ const EVIDENCE_TYPES = SAVED_EVIDENCE_CLASSIFICATION_LABELS.map((label) => ({
 /** A list this short is quicker to read than to search. */
 const SEARCHABLE_LENGTH = 9;
 const PANEL_WIDTH = 352;
-const PILL =
-  "flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-line-2 bg-plate px-3.5 text-sm font-semibold text-fg outline-none transition-colors hover:bg-well focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base lg:h-10";
-const PILL_ON = "border-fg bg-fg text-night-fg hover:bg-fg-2";
-
 type Choice = { id: string; label: string; description?: string };
 
 function Choices({
@@ -339,22 +336,18 @@ export function ExploreFilters({
         <div
           role="group"
           aria-label="Filters"
-          className="-mx-4 flex gap-2 overflow-x-auto px-4 py-3 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+          className={cn(FILTER_ROW_CLASS_NAME, "py-3")}
         >
           {FILTERS.map(({ key, label }) => (
-            <button
+            <FilterPill
               key={key}
               id={`${id}-${key}`}
-              type="button"
+              on={Boolean(labels[key])}
               aria-haspopup="dialog"
               aria-expanded={openKey === key}
               aria-controls={openKey === key ? `${id}-panel` : undefined}
               onClick={(event) => toggle(key, event.currentTarget)}
-              className={cn(
-                PILL,
-                "max-w-72 aria-expanded:bg-well",
-                labels[key] && `${PILL_ON} aria-expanded:bg-fg`
-              )}
+              className={cn("max-w-72", !labels[key] && "aria-expanded:bg-well")}
             >
               <span className="truncate">
                 {labels[key] ? (
@@ -370,7 +363,7 @@ export function ExploreFilters({
                 aria-hidden="true"
                 className={cn("size-4 shrink-0", openKey === key && "rotate-180")}
               />
-            </button>
+            </FilterPill>
           ))}
           {(
             [
@@ -378,17 +371,16 @@ export function ExploreFilters({
               ["withPhoto", "Photo", Camera],
             ] as const
           ).map(([key, label, Icon]) => (
-            <button
+            <FilterPill
               key={key}
-              type="button"
+              on={query[key]}
               aria-pressed={query[key]}
               aria-label={`Has a ${label.toLowerCase()}`}
               onClick={() => onChange({ ...query, [key]: !query[key] })}
-              className={cn(PILL, query[key] && PILL_ON)}
             >
               <Icon aria-hidden="true" className="size-4" />
               {label}
-            </button>
+            </FilterPill>
           ))}
         </div>
 
@@ -490,7 +482,7 @@ export function ExploreFilters({
       </div>
 
       {suggestions.length > 0 ? (
-        <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-3 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+        <div className={cn(FILTER_ROW_CLASS_NAME, "items-center pb-3")}>
           <span
             id={`${id}-suggestions`}
             className="shrink-0 text-sm text-fg-2"

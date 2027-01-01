@@ -6,6 +6,7 @@ import { isUniqueConstraintError } from "@/lib/db/prisma-error";
 import { withSerializableTransactionRetry } from "@/lib/db/serializable-transaction";
 import { Prisma } from "@/lib/generated/prisma/client";
 import {
+  describeRosterImportErrors,
   parseRosterImport,
   type ExistingRosterImportStudent,
 } from "@/lib/import/parse-roster-import";
@@ -75,13 +76,10 @@ export async function createClassWithStudentsForWorkspace(
     await database.listExistingStudents(input.workspaceId)
   );
   if (roster.hasErrors) {
-    const [row] = roster.invalidRows;
     return {
       success: false,
       field: "students",
-      error: row
-        ? `Line ${row.rowNumber}: ${row.errors[0]}`
-        : (roster.error ?? "Check the student names."),
+      error: describeRosterImportErrors(roster),
     };
   }
 

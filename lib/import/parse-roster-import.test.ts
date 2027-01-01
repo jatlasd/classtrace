@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseRosterImport } from "@/lib/import/parse-roster-import";
+import { describeRosterImportErrors, parseRosterImport } from "@/lib/import/parse-roster-import";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 describe("parseRosterImport", () => {
@@ -125,6 +125,31 @@ describe("parseRosterImport", () => {
     );
     expect(longName.rows[0].errors).toContain(
       `Student name must be ${INPUT_LIMITS.displayName} characters or fewer.`
+    );
+  });
+});
+
+describe("describeRosterImportErrors", () => {
+  it("names each line to fix, and counts the rest", () => {
+    const existing = ["mary", "jeff", "nina", "owen"].map((mentionHandle) => ({
+      mentionHandle,
+      schoolLocalId: null,
+    }));
+    const message = describeRosterImportErrors(
+      parseRosterImport("Mary\nTessa\nJeff\nNina\nOwen", existing)
+    );
+
+    expect(message.split("\n")).toEqual([
+      expect.stringMatching(/^Line 1: @mary /),
+      expect.stringMatching(/^Line 3: @jeff /),
+      expect.stringMatching(/^Line 4: @nina /),
+      "1 more to fix.",
+    ]);
+  });
+
+  it("explains a list that could not be read at all", () => {
+    expect(describeRosterImportErrors(parseRosterImport(" "))).toMatch(
+      /^No students found/
     );
   });
 });

@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 import { createClassGroup } from "@/actions/classes";
-import { ROSTER_INPUT_CLASS_NAME } from "@/components/roster/form-styles";
 import { RosterFormMessage } from "@/components/roster/roster-form-message";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/lib/routes";
@@ -33,12 +32,13 @@ export function ClassGroupForm() {
   }
 
   return (
-    <form className="space-y-2" onSubmit={handleSubmit}>
-      <div className="space-y-1.5">
-        <label htmlFor="class-name" className="label block text-fg-2">
-          Class name
-        </label>
+    <form onSubmit={handleSubmit}>
+      <label htmlFor="class-name" className="label block text-fg-2">
+        Class name
+      </label>
+      <div className="mt-1.5 flex max-w-xl flex-wrap gap-2">
         <input
+          autoFocus
           id="class-name"
           name="className"
           value={name}
@@ -46,21 +46,27 @@ export function ClassGroupForm() {
             setName(event.target.value);
             setError("");
           }}
-          className={ROSTER_INPUT_CLASS_NAME}
+          placeholder="3rd period reading"
+          className="field min-w-0 flex-1 basis-56"
           aria-invalid={Boolean(error)}
           aria-describedby={error ? "class-name-error" : undefined}
           autoComplete="off"
           disabled={isPending}
         />
+        <Button
+          type="submit"
+          variant="solid"
+          className="rounded-full"
+          disabled={isPending}
+        >
+          {isPending ? "Saving…" : "Create class"}
+        </Button>
       </div>
-      <RosterFormMessage id="class-name-error" message={error} />
-      <Button
-        type="submit"
-        className="rounded-full"
-        disabled={isPending}
-      >
-        {isPending ? "Saving…" : "Create class"}
-      </Button>
+      <RosterFormMessage
+        id="class-name-error"
+        message={error}
+        className="mt-2 text-sm"
+      />
     </form>
   );
 }
