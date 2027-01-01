@@ -8,10 +8,8 @@ import {
   type DeleteEvidenceResult,
 } from "@/lib/evidence/delete-evidence";
 import {
-  getEvidenceFeedPageForWorkspace,
-  normalizeEvidenceFeedQuery,
-  type EvidenceFeedInput,
-  type EvidenceFeedPage,
+  getRecentEvidenceForWorkspace,
+  type RecentEvidence,
 } from "@/lib/evidence/evidence-feed-records";
 import {
   exportStudentEvidenceForWorkspace,
@@ -43,8 +41,8 @@ import { routes } from "@/lib/routes";
 import { isObject } from "@/lib/validation/is-object";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
-export type QueryEvidenceFeedActionResult =
-  | { success: true; feed: EvidenceFeedPage }
+export type RecentEvidenceActionResult =
+  | { success: true; recent: RecentEvidence }
   | { success: false; error: string };
 
 function stringValue(value: unknown): string | undefined {
@@ -214,33 +212,19 @@ export async function exportStudentEvidence(
   }
 }
 
-export async function queryEvidenceFeed(
-  input: EvidenceFeedInput
-): Promise<QueryEvidenceFeedActionResult> {
-  const failure = {
-    success: false,
-    error: "We could not load saved evidence. Try again.",
-  } as const;
-
+export async function loadRecentEvidence(): Promise<RecentEvidenceActionResult> {
   try {
     const workspace = await getCurrentWorkspace();
-    if (
-      !isObject(input) ||
-      typeof input.query !== "string" ||
-      typeof input.page !== "number" ||
-      !Number.isFinite(input.page)
-    ) {
-      return failure;
-    }
-
-    const feed = await getEvidenceFeedPageForWorkspace(workspace.workspaceId, {
-      page: input.page,
-      query: normalizeEvidenceFeedQuery(input.query),
-    });
-    return { success: true, feed };
+    return {
+      success: true,
+      recent: await getRecentEvidenceForWorkspace(workspace.workspaceId),
+    };
   } catch (error) {
     captureOperationalError("evidence.feed", error);
-    return failure;
+    return {
+      success: false,
+      error: "We could not load saved evidence. Try again.",
+    };
   }
 }
 

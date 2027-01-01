@@ -10,15 +10,15 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { QueryEvidenceFeedActionResult } from "@/actions/evidence";
-import type { EvidenceFeedPage } from "@/lib/evidence/evidence-feed-records";
+import type { RecentEvidenceActionResult } from "@/actions/evidence";
+import type { RecentEvidence } from "@/lib/evidence/evidence-feed-records";
 
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   refresh: vi.fn(),
   saveValidatedEvidence: vi.fn(),
   deleteEvidence: vi.fn(),
-  queryEvidenceFeed: vi.fn(),
+  loadRecentEvidence: vi.fn(),
 }));
 /** The page's store, which the app shell opens and keeps in step. */
 const page = vi.hoisted(() => ({ store: null as DraftStore | null }));
@@ -30,7 +30,7 @@ vi.mock("next/link", () => ({ default: "a" }));
 
 vi.mock("@/actions/evidence", () => ({
   deleteEvidence: mocks.deleteEvidence,
-  queryEvidenceFeed: mocks.queryEvidenceFeed,
+  loadRecentEvidence: mocks.loadRecentEvidence,
   saveValidatedEvidence: mocks.saveValidatedEvidence,
 }));
 
@@ -84,20 +84,10 @@ const fractionsRecord = {
 };
 
 function feedResult(
-  records: EvidenceFeedPage["records"] = [],
-  pagination: Partial<Omit<EvidenceFeedPage, "records">> = {}
-): Extract<QueryEvidenceFeedActionResult, { success: true }> {
-  return {
-    success: true,
-    feed: {
-      records,
-      page: 1,
-      totalMatches: records.length,
-      hasNewer: false,
-      hasOlder: false,
-      ...pagination,
-    },
-  };
+  records: RecentEvidence["records"] = [],
+  totalCount = records.length
+): Extract<RecentEvidenceActionResult, { success: true }> {
+  return { success: true, recent: { records, totalCount } };
 }
 
 let server: ReturnType<typeof createDraftServer>;
@@ -122,7 +112,7 @@ beforeEach(() => {
     isFirstWorkspaceEvidence: false,
   });
   mocks.deleteEvidence.mockResolvedValue({ success: true });
-  mocks.queryEvidenceFeed.mockReset().mockResolvedValue(feedResult());
+  mocks.loadRecentEvidence.mockReset().mockResolvedValue(feedResult());
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
     configurable: true,
     value: vi.fn(),
@@ -137,7 +127,7 @@ afterEach(async () => {
 
 describe("EvidenceFeed capture review", () => {
   function feedElement(
-    initialFeed = feedResult().feed,
+    initialFeed = feedResult().recent,
     rosterStudents = roster,
     requestedDraftId?: string
   ) {
@@ -154,21 +144,8 @@ describe("EvidenceFeed capture review", () => {
     );
   }
 
-  function renderFeed(records: EvidenceFeedPage["records"] = []) {
-    return render(feedElement(feedResult(records).feed));
-  }
-
-  function submitSearch(query: string) {
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: query } });
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
-  }
-
-  function expectResultsAnnouncement(message: string) {
-    const heading = screen.getByRole("heading", { name: "Saved evidence" });
-    expect(document.activeElement).toBe(heading);
-    const status = screen.getByRole("status");
-    expect(status.getAttribute("aria-live")).toBe("polite");
-    expect(status.textContent).toBe(message);
+  function renderFeed(records: RecentEvidence["records"] = []) {
+    return render(feedElement(feedResult(records).recent));
   }
 
   function deleteSavedEvidence() {
@@ -306,7 +283,7 @@ describe("EvidenceFeed capture review", () => {
       JSON.parse(mocks.saveValidatedEvidence.mock.calls[call][0].get("evidence"));
 
     it("queues one draft for each and opens the first for review", async () => {
-      render(feedElement(feedResult().feed, group));
+      render(feedElement(feedResult().recent, group));
       await capture("@Mary @Jeff @Nina @Tessa used tiles #math");
       expect(screen.getByText("4 drafts saved.")).toBeTruthy();
 
@@ -325,7 +302,7 @@ describe("EvidenceFeed capture review", () => {
     });
 
     it("approves each on its own, as separate evidence", async () => {
-      render(feedElement(feedResult().feed, group));
+      render(feedElement(feedResult().recent, group));
       await capture("@Mary, @Jeff and @Nina used tiles");
       await syncDrafts();
       const ids = page.store!.getSnapshot().drafts.map(({ id }) => id);
@@ -417,7 +394,7 @@ describe("EvidenceFeed capture review", () => {
       expect(screen.getByText("Open trace").getAttribute("href")).toBe(
         "/app/students/student_mary"
       );
-      expect(mocks.queryEvidenceFeed).toHaveBeenCalledOnce();
+      expect(mocks.loadRecentEvidence).toHaveBeenCalledOnce();
       expect(server.saves).not.toHaveBeenCalled();
       expect(screen.queryByRole("button", { name: /^Drafts to review/ })).toBeNull();
     });
@@ -474,7 +451,7 @@ describe("EvidenceFeed capture review", () => {
   it("does not treat a teacher who deletes their only evidence as new", async () => {
     renderFeed([savedRecord]);
     deleteSavedEvidence();
-    expect(await screen.findByRole("heading", { name: "No saved evidence yet" })).toBeTruthy();
+    expect(await screen.findByText(/^No saved evidence\./)).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Write your first note" })).toBeNull();
   });
 
@@ -941,11 +918,11 @@ describe("EvidenceFeed capture review", () => {
       await act(async () => answer());
       await waitFor(() => expect(server.rows.size).toBe(2));
       await waitFor(() =>
-        expect(mocks.queryEvidenceFeed).toHaveBeenCalledTimes(index + 1)
+        expect(mocks.loadRecentEvidence).toHaveBeenCalledTimes(index + 1)
       );
     }
     await syncDrafts();
-    expect(mocks.queryEvidenceFeed).toHaveBeenCalledTimes(2);
+    expect(mocks.loadRecentEvidence).toHaveBeenCalledTimes(2);
   });
 
   it("reuses the draft ID when a save response is lost, even after a refresh", async () => {
@@ -993,7 +970,7 @@ describe("EvidenceFeed capture review", () => {
       error: "This draft was already approved.",
       draft: { status: "ended", as: "approved" },
     });
-    mocks.queryEvidenceFeed.mockResolvedValue(feedResult([savedRecord]));
+    mocks.loadRecentEvidence.mockResolvedValue(feedResult([savedRecord]));
     renderFeed();
     await syncDrafts();
     await capture("@Mary used a reading strategy independently.");
@@ -1300,19 +1277,13 @@ describe("EvidenceFeed capture review", () => {
     expect(document.activeElement).not.toBe(screen.getByLabelText("What happened?"));
   });
 
-  it("reports a save, refreshes the active search and page, and restores composer focus", async () => {
+  it("reports a save, shows it among the latest evidence, and restores composer focus", async () => {
     const savedUpdate = {
       ...savedRecord,
       evidenceNote: "Teacher-approved note, exactly as reviewed.",
     };
     renderFeed([savedRecord]);
-    mocks.queryEvidenceFeed
-      .mockResolvedValueOnce(feedResult([savedRecord], { totalMatches: 21, hasOlder: true }))
-      .mockResolvedValueOnce(feedResult([savedRecord], { page: 2, totalMatches: 21, hasNewer: true }))
-      .mockResolvedValueOnce(feedResult([savedUpdate], { page: 2, totalMatches: 22, hasNewer: true }));
-    submitSearch("reading");
-    fireEvent.click((await screen.findAllByRole("button", { name: "Older evidence, page 2" }))[0]);
-    await screen.findAllByText("Page 2");
+    mocks.loadRecentEvidence.mockResolvedValueOnce(feedResult([savedUpdate], 22));
 
     await syncDrafts();
     await capture("@Mary used a reading strategy independently #reading");
@@ -1342,11 +1313,9 @@ describe("EvidenceFeed capture review", () => {
     });
     expect(saveInput).not.toHaveProperty("rawNote");
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
-    expect(mocks.queryEvidenceFeed).toHaveBeenNthCalledWith(3, {
-      page: 2,
-      query: "reading",
-    });
+    expect(mocks.loadRecentEvidence).toHaveBeenCalledOnce();
     expect(await screen.findByText(savedUpdate.evidenceNote)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Search all 22" })).toBeTruthy();
 
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByLabelText("What happened?"))
@@ -1365,232 +1334,87 @@ describe("EvidenceFeed capture review", () => {
     expect(document.activeElement).toBe(trigger);
   });
 
-  it("searches on submit, updates results, and announces them without changing the URL", async () => {
-    window.history.replaceState(null, "", "/app/feed?from=elsewhere");
-    renderFeed([savedRecord]);
-    mocks.queryEvidenceFeed.mockResolvedValueOnce(feedResult([fractionsRecord]));
+  it("shows the latest evidence and leaves searching to Explore", () => {
+    render(feedElement(feedResult([savedRecord], 21).recent));
 
-    const search = screen.getByRole("searchbox", { name: "Search all saved evidence" });
-    fireEvent.change(search, { target: { value: "  fractions  " } });
-    expect(mocks.queryEvidenceFeed).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "Latest evidence" })).toBeTruthy();
     expect(screen.getByText(savedRecord.evidenceNote)).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
-
-    expect(mocks.queryEvidenceFeed).toHaveBeenCalledExactlyOnceWith({
-      page: 1,
-      query: "fractions",
-    });
-    expect(await screen.findByText(fractionsRecord.evidenceNote)).toBeTruthy();
-    expect(screen.queryByText(savedRecord.evidenceNote)).toBeNull();
-    expect(screen.getByText(/^1 matching observation.*Newest first$/)).toBeTruthy();
-    expectResultsAnnouncement("1 matching observation. Page 1.");
-    expect(mocks.push).not.toHaveBeenCalled();
-    expect(window.location.search).toBe("?from=elsewhere");
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    for (const name of ["Search all 21", "See older evidence in Explore"]) {
+      expect(screen.getByRole("link", { name }).getAttribute("href")).toBe(
+        "/app/explore"
+      );
+    }
   });
 
-  it("distinguishes an empty feed from no matches and clears the applied search", async () => {
+  it("does not offer older evidence when everything is already shown", () => {
     renderFeed([savedRecord]);
 
-    submitSearch("fractions");
-    expect(await screen.findByRole("heading", { name: "No saved evidence matches" })).toBeTruthy();
-    expectResultsAnnouncement("0 matching observations. Page 1.");
-
-    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
-
-    expect(mocks.queryEvidenceFeed).toHaveBeenNthCalledWith(2, { page: 1, query: "" });
-    expect(await screen.findByRole("heading", { name: "No saved evidence yet" })).toBeTruthy();
-    expect(screen.getByRole("searchbox")).toHaveProperty("value", "");
-    expectResultsAnnouncement("0 saved observations. Page 1.");
-    expect(mocks.push).not.toHaveBeenCalled();
-    expect(window.location.search).toBe("");
+    expect(screen.getByRole("link", { name: "Open in Explore" })).toBeTruthy();
+    expect(
+      screen.queryByRole("link", { name: "See older evidence in Explore" })
+    ).toBeNull();
   });
 
-  it("paginates from both controls using the applied search and announces the new page", async () => {
-    const firstPage = feedResult([fractionsRecord], { totalMatches: 21, hasOlder: true });
-    const secondPage = feedResult([fractionsRecord], { page: 2, totalMatches: 21, hasNewer: true });
-    mocks.queryEvidenceFeed
-      .mockResolvedValueOnce(firstPage)
-      .mockResolvedValueOnce(secondPage)
-      .mockResolvedValueOnce(firstPage);
-    renderFeed([savedRecord]);
-    submitSearch("fractions");
-
-    const headingPager = await screen.findByRole("navigation", {
-      name: "Evidence pages by results heading",
-    });
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "draft edit" } });
-    fireEvent.click(within(headingPager).getByRole("button", { name: "Older evidence, page 2" }));
-
-    await screen.findAllByText("Page 2");
-    expect(mocks.queryEvidenceFeed).toHaveBeenNthCalledWith(2, { page: 2, query: "fractions" });
-    expectResultsAnnouncement("21 matching observations. Page 2.");
-
-    const footerPager = screen.getByRole("navigation", {
-      name: "Evidence pages after results",
-    });
-    fireEvent.click(within(footerPager).getByRole("button", { name: "Newer evidence, page 1" }));
-
-    await screen.findAllByText("Page 1");
-    expect(mocks.queryEvidenceFeed).toHaveBeenNthCalledWith(3, { page: 1, query: "fractions" });
-    expectResultsAnnouncement("21 matching observations. Page 1.");
-    expect(screen.getByRole("searchbox")).toHaveProperty("value", "draft edit");
-    expect(mocks.push).not.toHaveBeenCalled();
-    expect(window.location.search).toBe("");
-  });
-
-  it.each([true, false])(
-    "hides a deleted result while refreshing the active page (refresh succeeds: %s)",
-    async (refreshSucceeds) => {
-      const firstPage = feedResult([fractionsRecord], { totalMatches: 21, hasOlder: true });
-      const secondPage = feedResult([savedRecord], { page: 2, totalMatches: 21, hasNewer: true });
-      const refresh = Promise.withResolvers<QueryEvidenceFeedActionResult>();
-      mocks.queryEvidenceFeed
-        .mockResolvedValueOnce(firstPage)
-        .mockResolvedValueOnce(secondPage)
-        .mockReturnValueOnce(refresh.promise);
+  it.each(["succeeds", "fails"])(
+    "hides deleted evidence at once, and keeps it hidden when the refresh %s",
+    async (outcome) => {
+      const refresh = Promise.withResolvers<RecentEvidenceActionResult>();
+      mocks.loadRecentEvidence.mockReturnValueOnce(refresh.promise);
       renderFeed([savedRecord]);
-      submitSearch("reading");
-      fireEvent.click((await screen.findAllByRole("button", { name: "Older evidence, page 2" }))[0]);
-      await screen.findAllByText("Page 2");
-      expect(screen.getByText(savedRecord.evidenceNote)).toBeTruthy();
 
       deleteSavedEvidence();
 
-      await waitFor(() => expect(screen.queryByText(savedRecord.evidenceNote)).toBeNull());
-      expect(mocks.deleteEvidence).toHaveBeenCalledWith({ evidenceId: savedRecord.id });
-      expect(mocks.queryEvidenceFeed).toHaveBeenNthCalledWith(3, { page: 2, query: "reading" });
+      await waitFor(() =>
+        expect(screen.queryByText(savedRecord.evidenceNote)).toBeNull()
+      );
+      expect(mocks.deleteEvidence).toHaveBeenCalledWith({
+        evidenceId: savedRecord.id,
+      });
       expect(mocks.refresh).toHaveBeenCalledTimes(1);
 
       await act(async () => {
-        refresh.resolve(
-          refreshSucceeds
-            ? feedResult([fractionsRecord], { totalMatches: 20 })
-            : { success: false, error: "We could not load saved evidence. Try again." }
-        );
+        if (outcome === "succeeds") refresh.resolve(feedResult([fractionsRecord]));
+        else refresh.reject(new Error("Unexpected failure"));
       });
 
       expect(screen.queryByText(savedRecord.evidenceNote)).toBeNull();
-      expect(screen.getByRole("searchbox")).toHaveProperty("value", "reading");
-      if (refreshSucceeds) {
-        expect(screen.queryByText("Page 2")).toBeNull();
-        expect(screen.getByText(/20 matching observations/)).toBeTruthy();
+      if (outcome === "succeeds") {
         expect(screen.getByText(fractionsRecord.evidenceNote)).toBeTruthy();
-      } else {
-        expect(screen.getByRole("alert").textContent).toBe("We could not load saved evidence. Try again.");
-        expect(screen.getAllByText("Page 2")).toHaveLength(2);
+        expect(screen.queryByRole("alert")).toBeNull();
+        return;
       }
-    }
-  );
 
-  it("keeps the applied search and page when refreshed route props arrive", async () => {
-    const view = renderFeed([savedRecord]);
-    mocks.queryEvidenceFeed
-      .mockResolvedValueOnce(feedResult([fractionsRecord], { totalMatches: 21, hasOlder: true }))
-      .mockResolvedValueOnce(feedResult([fractionsRecord], { page: 2, totalMatches: 21, hasNewer: true }));
-    submitSearch("fractions");
-    fireEvent.click((await screen.findAllByRole("button", { name: "Older evidence, page 2" }))[0]);
-    await screen.findAllByText("Page 2");
-
-    view.rerender(feedElement(feedResult([savedRecord]).feed));
-
-    expect(screen.getByRole("searchbox")).toHaveProperty("value", "fractions");
-    expect(screen.getAllByText("Page 2")).toHaveLength(2);
-    expect(screen.getByText(fractionsRecord.evidenceNote)).toBeTruthy();
-    expect(screen.queryByText(savedRecord.evidenceNote)).toBeNull();
-  });
-
-  it("keeps a pending search when a delete commits and ignores the pre-delete result", async () => {
-    const deletion = Promise.withResolvers<{ success: true }>();
-    const search = Promise.withResolvers<QueryEvidenceFeedActionResult>();
-    const refreshedSearch = Promise.withResolvers<QueryEvidenceFeedActionResult>();
-    mocks.deleteEvidence.mockReturnValueOnce(deletion.promise);
-    mocks.queryEvidenceFeed
-      .mockReturnValueOnce(search.promise)
-      .mockReturnValueOnce(refreshedSearch.promise);
-    renderFeed([savedRecord]);
-
-    deleteSavedEvidence();
-    submitSearch("fractions");
-
-    await act(async () => {
-      deletion.resolve({ success: true });
-    });
-    expect(mocks.queryEvidenceFeed).toHaveBeenNthCalledWith(2, {
-      page: 1,
-      query: "fractions",
-    });
-    expect(screen.queryByText(savedRecord.evidenceNote)).toBeNull();
-
-    await act(async () => {
-      search.resolve(feedResult([savedRecord]));
-    });
-    expect(screen.queryByText(savedRecord.evidenceNote)).toBeNull();
-    expect(screen.getByRole("button", { name: "Searching…" })).toHaveProperty(
-      "disabled",
-      true
-    );
-
-    const composer = screen.getByLabelText("What happened?");
-    composer.focus();
-    await act(async () => {
-      refreshedSearch.resolve(feedResult([fractionsRecord]));
-    });
-    expect(screen.getByText(fractionsRecord.evidenceNote)).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toBe(
-      "1 matching observation. Page 1."
-    );
-    expect(document.activeElement).toBe(composer);
-  });
-
-  it.each(["failure result", "rejected promise"])(
-    "preserves results and the applied query on a %s",
-    async (failureMode) => {
-      const appliedFeed = feedResult([fractionsRecord], { totalMatches: 21, hasOlder: true });
-      const error = "We could not load saved evidence. Try again.";
-      renderFeed([savedRecord]);
-      mocks.queryEvidenceFeed.mockResolvedValueOnce(appliedFeed);
-      submitSearch("fractions");
-      await screen.findByText(fractionsRecord.evidenceNote);
-
-      if (failureMode === "failure result") {
-        mocks.queryEvidenceFeed.mockResolvedValueOnce({ success: false, error });
-      } else {
-        mocks.queryEvidenceFeed.mockRejectedValueOnce(new Error("Unexpected failure"));
-      }
-      submitSearch("reading");
-
-      expect((await screen.findByRole("alert")).textContent).toBe(error);
-      expect(screen.getByText(fractionsRecord.evidenceNote)).toBeTruthy();
-      expect(screen.getByText(/21 matching observations/)).toBeTruthy();
-
-      mocks.queryEvidenceFeed.mockResolvedValueOnce(
-        feedResult([fractionsRecord], { page: 2, totalMatches: 21, hasNewer: true })
+      const alert = screen.getByRole("alert");
+      expect(alert.textContent).toContain(
+        "We could not load saved evidence. Try again."
       );
-      fireEvent.click(screen.getAllByRole("button", { name: "Older evidence, page 2" })[0]);
-      expect(mocks.queryEvidenceFeed).toHaveBeenNthCalledWith(3, { page: 2, query: "fractions" });
-      await screen.findAllByText("Page 2");
+      mocks.loadRecentEvidence.mockResolvedValueOnce(feedResult([fractionsRecord]));
+      fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+      expect(await screen.findByText(fractionsRecord.evidenceNote)).toBeTruthy();
       expect(screen.queryByRole("alert")).toBeNull();
     }
   );
 
-  it("ignores an older page response that arrives after a newer search", async () => {
-    const older = Promise.withResolvers<QueryEvidenceFeedActionResult>();
-    mocks.queryEvidenceFeed
-      .mockReturnValueOnce(older.promise)
+  it("ignores an answer that is older than the latest change", async () => {
+    const beforeDelete = Promise.withResolvers<RecentEvidenceActionResult>();
+    mocks.loadRecentEvidence
+      .mockReturnValueOnce(beforeDelete.promise)
       .mockResolvedValueOnce(feedResult([fractionsRecord]));
-    render(feedElement(feedResult([savedRecord], { totalMatches: 21, hasOlder: true }).feed));
+    renderFeed([savedRecord]);
+    await syncDrafts();
+    await capture("@Mary used a reading strategy independently #reading");
+    const dialog = await openQueueFromToast();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Approve and save" })
+    );
+    await waitFor(() => expect(mocks.loadRecentEvidence).toHaveBeenCalledOnce());
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Older evidence, page 2" })[0]);
-    submitSearch("fractions");
-    await screen.findByText(fractionsRecord.evidenceNote);
-
-    await act(async () => {
-      older.resolve(feedResult([savedRecord], { page: 2, totalMatches: 21, hasNewer: true }));
-    });
+    deleteSavedEvidence();
+    expect(await screen.findByText(fractionsRecord.evidenceNote)).toBeTruthy();
+    await act(async () => beforeDelete.resolve(feedResult([savedRecord])));
 
     expect(screen.queryByText(savedRecord.evidenceNote)).toBeNull();
-    expect(screen.queryByText("Page 2")).toBeNull();
-    expectResultsAnnouncement("1 matching observation. Page 1.");
+    expect(screen.getByText(fractionsRecord.evidenceNote)).toBeTruthy();
   });
 });

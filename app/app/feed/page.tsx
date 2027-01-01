@@ -7,7 +7,7 @@ import {
   listArchivedClassGroupsForWorkspace,
 } from "@/lib/classes/class-groups";
 import { isDraftIdentifier } from "@/lib/drafts/draft-sync";
-import { getEvidenceFeedPageForWorkspace } from "@/lib/evidence/evidence-feed-records";
+import { getRecentEvidenceForWorkspace } from "@/lib/evidence/evidence-feed-records";
 import { listExistingEvidenceTagsForWorkspace } from "@/lib/evidence/explore-evidence";
 import { routes } from "@/lib/routes";
 import { listArchivedRosterStudentsForWorkspace } from "@/lib/students/archived-roster-students";
@@ -27,17 +27,14 @@ export default async function FeedPage({ searchParams }: FeedPageProps) {
   const [
     classGroups,
     { students: activeStudents, readyForCapture },
-    evidencePage,
+    recentEvidence,
     tagSuggestions,
   ] = await Promise.all([
     listActiveClassGroupsForWorkspace(workspace.workspaceId).then((groups) =>
       groups.map((group) => ({ id: group.id, name: group.name }))
     ),
     getActiveRosterForWorkspace(workspace.workspaceId),
-    getEvidenceFeedPageForWorkspace(workspace.workspaceId, {
-      page: 1,
-      query: "",
-    }),
+    getRecentEvidenceForWorkspace(workspace.workspaceId),
     listExistingEvidenceTagsForWorkspace(workspace.workspaceId),
   ]);
 
@@ -72,7 +69,7 @@ export default async function FeedPage({ searchParams }: FeedPageProps) {
       workspaceCreatedAt={workspace.workspaceCreatedAt.toISOString()}
       rosterStudents={rosterStudents}
       classGroups={classGroups}
-      initialFeed={evidencePage}
+      initialFeed={recentEvidence}
       requestedDraftId={isDraftIdentifier(draft) ? draft : undefined}
       tagSuggestions={tagSuggestions}
     />

@@ -31,6 +31,10 @@ import {
   isTimezoneOffset,
   startOfDateKey,
 } from "@/lib/evidence/date-key";
+import {
+  evidenceWordWhere,
+  searchWords,
+} from "@/lib/evidence/evidence-text-search";
 import { getSavedEvidenceClassificationByLabel } from "@/lib/evidence/evidence-classifications";
 import {
   presentText,
@@ -261,11 +265,6 @@ function normalizeDateCondition(value: unknown): ExploreDateCondition | null {
       ? ({ rule: value.rule } as ExploreDateCondition)
       : null;
   }
-  if (value.rule === "exact") {
-    return hasOnlyKeys(value, ["rule", "date"]) && validDateKey(value.date)
-      ? { rule: "exact", date: value.date }
-      : null;
-  }
   if (value.rule === "range") {
     return hasOnlyKeys(value, ["rule", "startDate", "endDate"]) &&
       validDateKey(value.startDate) &&
@@ -290,19 +289,24 @@ function normalizeExploreRequest(input: unknown): ValidationResult {
     !hasOnlyKeys(input.query, [
       "version",
       "resultView",
+      "text",
       "studentIds",
       "tags",
+      "tagMatch",
       "evidenceTypes",
       "topics",
       "date",
       "classIds",
-      "photo",
+      "withPhoto",
+      "withFollowUp",
     ]) ||
     input.query.version !== EXPLORE_QUERY_VERSION ||
     !["evidence", "students"].includes(String(input.query.resultView)) ||
-    !["either", "with", "without"].includes(String(input.query.photo)) ||
-    !isObject(input.query.tags) ||
-    !hasOnlyKeys(input.query.tags, ["includeAny", "includeAll", "exclude"]) ||
+    typeof input.query.text !== "string" ||
+    input.query.text.length > INPUT_LIMITS.evidenceSearch ||
+    !["all", "any"].includes(String(input.query.tagMatch)) ||
+    typeof input.query.withPhoto !== "boolean" ||
+    typeof input.query.withFollowUp !== "boolean" ||
     !isObject(input.dateContext) ||
     !hasOnlyKeys(input.dateContext, [
       "currentOffsetMinutes",
@@ -315,13 +319,7 @@ function normalizeExploreRequest(input: unknown): ValidationResult {
 
   const studentIds = normalizeStringList(input.query.studentIds);
   const classIds = normalizeStringList(input.query.classIds);
-  const includeAny = normalizeStringList(input.query.tags.includeAny, {
-    tags: true,
-  });
-  const includeAll = normalizeStringList(input.query.tags.includeAll, {
-    tags: true,
-  });
-  const exclude = normalizeStringList(input.query.tags.exclude, { tags: true });
+  const tags = normalizeStringList(input.query.tags, { tags: true });
   const evidenceTypes = normalizeStringList(input.query.evidenceTypes, {
     text: true,
   });
@@ -338,9 +336,7 @@ function normalizeExploreRequest(input: unknown): ValidationResult {
   if (
     !studentIds ||
     !classIds ||
-    !includeAny ||
-    !includeAll ||
-    !exclude ||
+    !tags ||
     !evidenceTypes ||
     evidenceTypes.some(
       (label) => getSavedEvidenceClassificationByLabel(label) === undefined
@@ -360,13 +356,16 @@ function normalizeExploreRequest(input: unknown): ValidationResult {
       query: {
         version: EXPLORE_QUERY_VERSION,
         resultView: input.query.resultView as ExploreEvidenceQuery["resultView"],
+        text: input.query.text.trim(),
         studentIds,
-        tags: { includeAny, includeAll, exclude },
+        tags,
+        tagMatch: input.query.tagMatch as ExploreEvidenceQuery["tagMatch"],
         evidenceTypes,
         topics,
         date,
         classIds,
-        photo: input.query.photo as ExploreEvidenceQuery["photo"],
+        withPhoto: input.query.withPhoto,
+        withFollowUp: input.query.withFollowUp,
       },
       page:
         typeof input.page === "number" &&
@@ -405,9 +404,7 @@ export function buildExploreEvidenceWhere(
   dateContext: ExploreDateExecutionContext,
   now = new Date()
 ): EvidenceWhere {
-  const tags: Prisma.StringNullableListFilter = {};
-  if (query.tags.includeAny.length > 0) tags.hasSome = query.tags.includeAny;
-  if (query.tags.includeAll.length > 0) tags.hasEvery = query.tags.includeAll;
+  const words = searchWords(query.text);
   const dateRange = resolveExploreDateRange(query.date, dateContext, now);
 
   return {
@@ -422,9 +419,16 @@ export function buildExploreEvidenceWhere(
     ...(query.classIds.length > 0
       ? { classGroupId: { in: query.classIds } }
       : {}),
-    ...(Object.keys(tags).length > 0 ? { tags } : {}),
-    ...(query.tags.exclude.length > 0
-      ? { NOT: { tags: { hasSome: query.tags.exclude } } }
+    ...(words.length > 0
+      ? { AND: words.map((word) => evidenceWordWhere(workspaceId, word)) }
+      : {}),
+    ...(query.tags.length > 0
+      ? {
+          tags:
+            query.tagMatch === "all"
+              ? { hasEvery: query.tags }
+              : { hasSome: query.tags },
+        }
       : {}),
     ...(query.evidenceTypes.length > 0
       ? { evidenceType: { in: query.evidenceTypes } }
@@ -437,11 +441,8 @@ export function buildExploreEvidenceWhere(
         }
       : {}),
     ...(dateRange ? { evidenceDate: dateRange } : {}),
-    ...(query.photo === "with"
-      ? { photo: { isNot: null } }
-      : query.photo === "without"
-        ? { photo: { is: null } }
-        : {}),
+    ...(query.withPhoto ? { photo: { isNot: null } } : {}),
+    ...(query.withFollowUp ? { followUpNeeded: true } : {}),
   };
 }
 

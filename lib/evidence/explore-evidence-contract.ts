@@ -1,6 +1,6 @@
 import type { StudentSavedEvidenceRecord } from "@/lib/evidence/saved-evidence-record";
 
-export const EXPLORE_QUERY_VERSION = 2 as const;
+export const EXPLORE_QUERY_VERSION = 3 as const;
 
 export const EXPLORE_EVIDENCE_PAGE_SIZE = 25;
 export const EXPLORE_STUDENT_PAGE_SIZE = 20;
@@ -9,11 +9,11 @@ export const MAX_EXPLORE_PAGE = 10_000;
 export const EXPLORE_REPORT_MAX_RECORDS = 300;
 
 export type ExploreResultView = "evidence" | "students";
-export type ExplorePhotoRule = "either" | "with" | "without";
+/** Whether a record needs every chosen tag, or any one of them. */
+export type ExploreTagMatch = "all" | "any";
 
 export type ExploreDateCondition =
   | { rule: "all" }
-  | { rule: "exact"; date: string }
   | { rule: "range"; startDate: string; endDate: string }
   | { rule: "last7" }
   | { rule: "last30" }
@@ -22,17 +22,17 @@ export type ExploreDateCondition =
 export type ExploreEvidenceQuery = {
   version: typeof EXPLORE_QUERY_VERSION;
   resultView: ExploreResultView;
+  /** Words to find in the note, filing, student or class. */
+  text: string;
   studentIds: string[];
-  tags: {
-    includeAny: string[];
-    includeAll: string[];
-    exclude: string[];
-  };
+  tags: string[];
+  tagMatch: ExploreTagMatch;
   evidenceTypes: string[];
   topics: string[];
   date: ExploreDateCondition;
   classIds: string[];
-  photo: ExplorePhotoRule;
+  withPhoto: boolean;
+  withFollowUp: boolean;
 };
 
 export type ExploreDateExecutionContext = {
@@ -149,15 +149,14 @@ export type ExploreEvidenceOptions = {
 export const DEFAULT_EXPLORE_QUERY: ExploreEvidenceQuery = {
   version: EXPLORE_QUERY_VERSION,
   resultView: "evidence",
+  text: "",
   studentIds: [],
-  tags: {
-    includeAny: [],
-    includeAll: [],
-    exclude: [],
-  },
+  tags: [],
+  tagMatch: "all",
   evidenceTypes: [],
   topics: [],
   date: { rule: "all" },
   classIds: [],
-  photo: "either",
+  withPhoto: false,
+  withFollowUp: false,
 };

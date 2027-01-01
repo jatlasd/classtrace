@@ -13,10 +13,6 @@ export function exploreDateBounds(
   switch (condition.rule) {
     case "all":
       return undefined;
-    case "exact":
-      start = condition.date;
-      end = condition.date;
-      break;
     case "range":
       start = condition.startDate;
       end = condition.endDate;

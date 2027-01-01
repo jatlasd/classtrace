@@ -2,6 +2,7 @@ import { formatTagLabel } from "@/lib/format-tag";
 import type { ReactNode } from "react";
 import { EvidenceClassification } from "@/components/evidence/evidence-classification";
 import { EvidencePhoto } from "@/components/evidence/evidence-photo";
+import { HighlightedText } from "@/components/evidence/highlighted-text";
 
 export type EvidenceRecordContentData = {
   evidenceNote?: string;
@@ -30,6 +31,8 @@ type EvidenceRecordContentProps = {
   textClassName?: string;
   showPhoto?: boolean;
   photoLoading?: "eager" | "lazy";
+  /** Words the teacher searched for, marked where they appear. */
+  highlight?: readonly string[];
 };
 
 function Detail({
@@ -62,6 +65,7 @@ export function EvidenceRecordContent({
   textClassName = "mt-1",
   showPhoto = true,
   photoLoading = "lazy",
+  highlight = [],
 }: EvidenceRecordContentProps) {
   const journal = presentation === "journal";
   const primaryEvidenceText = record.evidenceNote ?? record.summary;
@@ -86,7 +90,7 @@ export function EvidenceRecordContent({
                 : "text-[16px] leading-[1.55]"
           }`}
         >
-          {primaryEvidenceText}
+          <HighlightedText text={primaryEvidenceText} words={highlight} />
         </p>
       ) : null}
       {record.evidenceNote && record.summary && showStructuredSummary ? (
@@ -133,7 +137,7 @@ export function EvidenceRecordContent({
       {record.followUpNotes ? (
         <p className={`evidence-follow-up ${compact ? "mt-2.5" : "mt-3"} break-words border-l-2 border-live-bright pl-3 text-[13px] leading-relaxed text-fg-2 [overflow-wrap:anywhere]`}>
           <span className="label mr-2 text-live">Follow up</span>
-          {record.followUpNotes}
+          <HighlightedText text={record.followUpNotes} words={highlight} />
         </p>
       ) : null}
     </>

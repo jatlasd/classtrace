@@ -29,18 +29,16 @@ async function renderedContrast(foreground: Locator, background: Locator): Promi
   );
 }
 
-test("opens on evidence and applies optional filters on desktop", async ({ page }) => {
+test("searches and filters evidence as the teacher works on desktop", async ({ page }) => {
   test.setTimeout(60_000);
   await page.goto("/app/explore", { waitUntil: "domcontentloaded" });
 
   await expect(page.getByRole("heading", { name: "Explore" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Filter by student/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "All evidence" })).toBeAttached();
   await expect(page.getByRole("button", { name: "Evidence", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true"
   );
-  await expect(page.getByRole("region", { name: "Filter evidence" })).toBeHidden();
-  await expect(page.getByRole("heading", { name: "All evidence", exact: true })).toBeAttached();
   expect(
     await renderedContrast(
       page.getByRole("link", { name: "Capture", exact: true }),
@@ -55,35 +53,36 @@ test("opens on evidence and applies optional filters on desktop", async ({ page 
     fullPage: false,
   });
 
-  const studentFilter = page.getByRole("button", { name: "Filter by student" });
-  expect(
-    await renderedContrast(studentFilter, page.getByRole("group", { name: "Filters", exact: true }))
-  ).toBeGreaterThanOrEqual(4.5);
+  const filters = page.getByRole("group", { name: "Filters", exact: true });
+  const studentFilter = filters.getByRole("button", { name: /^Student/ });
+  expect(await renderedContrast(studentFilter, studentFilter)).toBeGreaterThanOrEqual(4.5);
   await studentFilter.click();
-  await expect(page.getByLabel("Student", { exact: true })).toBeFocused();
-  await page.getByRole("button", { name: "Filter by class" }).click();
-  await expect(page.getByLabel("Class at capture", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Filter by tags" }).click();
-  await expect(page.getByLabel("Tags", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Filter by photo" }).click();
-  await expect(page.getByRole("radio", { name: "Any evidence" })).toBeChecked();
-  await page
-    .getByRole("region", { name: "Filter evidence" })
-    .screenshot({ path: "output/playwright/explore-filters-desktop.png" });
-  await expect(page.getByRole("button", { name: "Show results" })).toBeEnabled();
+  await expect(page.getByRole("dialog", { name: "Filter by student" })).toBeVisible();
+  await page.screenshot({ path: "output/playwright/explore-filters-desktop.png" });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(studentFilter).toBeFocused();
 
-  await page.getByRole("radio", { name: "With a photo" }).check();
-  await expect(page.getByRole("button", { name: "Update results" })).toBeEnabled();
-  await page.getByRole("button", { name: "Update results" }).click();
-  await expect(page.getByRole("region", { name: "Filter evidence" })).toBeHidden();
-  await expect(page.getByRole("list", { name: "Applied filters" })).toContainText("With a photo");
-  await expect(page.getByRole("heading", { name: "Matching evidence" })).toBeFocused();
+  const photoFilter = filters.getByRole("button", { name: "Has a photo" });
+  await photoFilter.click();
+  await expect(photoFilter).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { name: "Matching evidence" })).toBeAttached();
+
   await page.getByRole("button", { name: "By student", exact: true }).click();
   await expect(page.getByRole("button", { name: "By student", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true"
   );
-  await expect(page.getByRole("list", { name: "Applied filters" })).toContainText("With a photo");
+  await expect(photoFilter).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "Clear all" }).click();
+  await expect(photoFilter).toHaveAttribute("aria-pressed", "false");
+
+  await page.getByLabel("Search saved evidence").fill("no note says zyzzyva");
+  await expect(page.getByRole("heading", { name: "Nothing matches" })).toBeVisible();
+  expect(new URL(page.url()).search).toBe("");
+  await page.getByRole("button", { name: "Show everything" }).click();
+  await expect(page.getByRole("heading", { name: "Nothing matches" })).toBeHidden();
 });
 
 test("keeps Explore Evidence in one overflow-free mobile column", async ({ page }) => {
@@ -91,12 +90,16 @@ test("keeps Explore Evidence in one overflow-free mobile column", async ({ page 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/app/explore", { waitUntil: "domcontentloaded" });
 
+  const expectNoOverflow = () =>
+    expect
+      .poll(() =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth
+        )
+      )
+      .toBe(true);
+
   await expect(page.getByRole("heading", { name: "Explore" })).toBeAttached();
-  await expect(page.getByRole("button", { name: "More", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Filter evidence" })).toBeHidden();
-  expect(
-    await renderedContrast(page.getByRole("heading", { name: "Explore" }), page.locator("body"))
-  ).toBeGreaterThanOrEqual(4.5);
   const tabBar = page.getByRole("navigation", { name: "Primary" });
   await expect(tabBar.getByRole("link")).toHaveCount(4);
   for (const link of await tabBar.getByRole("link").all()) {
@@ -108,40 +111,28 @@ test("keeps Explore Evidence in one overflow-free mobile column", async ({ page 
   expect(
     await renderedContrast(tabBar.getByRole("link", { name: "Students" }), tabBar)
   ).toBeGreaterThanOrEqual(4.5);
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth
-      )
-    )
-    .toBe(true);
-
+  await expectNoOverflow();
   await page.screenshot({
     path: "output/playwright/explore-mobile.png",
     fullPage: false,
   });
-  await page.getByRole("button", { name: "More", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Filter by photo" })).toBeVisible();
-  const buttons = page.getByRole("group", { name: "Filters", exact: true }).getByRole("button");
-  await expect(buttons).toHaveCount(8);
-  for (const button of await buttons.all()) {
-    const bounds = await button.boundingBox();
+
+  const filters = page.getByRole("group", { name: "Filters", exact: true }).getByRole("button");
+  await expect(filters).toHaveCount(8);
+  for (const filter of await filters.all()) {
+    const bounds = await filter.boundingBox();
     expect(bounds?.width).toBeGreaterThanOrEqual(44);
     expect(bounds?.height).toBeGreaterThanOrEqual(44);
   }
-  await page.getByRole("button", { name: /^Filter by date/ }).click();
-  await expect(page.getByRole("radio", { name: "All time" })).toBeFocused();
-  await page.getByRole("radio", { name: "Custom date range" }).check();
-  await expect(page.getByLabel("Start date")).toHaveAttribute("aria-invalid", "true");
-  await expect(page.getByRole("button", { name: "Update results" })).toBeDisabled();
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth
-      )
-    )
-    .toBe(true);
-  await page
-    .getByRole("region", { name: "Filter evidence" })
-    .screenshot({ path: "output/playwright/explore-filters-mobile.png" });
+
+  await filters.filter({ hasText: "Date" }).click();
+  const dates = page.getByRole("dialog", { name: "Filter by date" });
+  await expect(dates.getByRole("radio", { name: "Any time" })).toBeFocused();
+  await dates.getByRole("radio", { name: "Choose dates" }).check();
+  await expect(dates.getByLabel("From")).toHaveAttribute("aria-invalid", "false");
+  await dates.getByLabel("From").fill("2100-01-01");
+  await expect(dates.getByLabel("From")).toHaveAttribute("aria-invalid", "true");
+  await expect(dates).toBeInViewport({ ratio: 1 });
+  await expectNoOverflow();
+  await page.screenshot({ path: "output/playwright/explore-filters-mobile.png" });
 });

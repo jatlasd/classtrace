@@ -31,7 +31,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/link", () => ({ default: "a" }));
 vi.mock("@/actions/evidence", () => ({
   deleteEvidence: mocks.action,
-  queryEvidenceFeed: mocks.action,
+  loadRecentEvidence: mocks.action,
   saveValidatedEvidence: mocks.action,
 }));
 vi.mock("@/actions/roster", () => ({ createRosterStudent: mocks.action }));
@@ -68,13 +68,7 @@ const PRIVATE = {
 };
 
 const WORKSPACE = "workspace_1";
-const EMPTY_FEED = {
-  records: [],
-  page: 1,
-  totalMatches: 0,
-  hasNewer: false,
-  hasOlder: false,
-};
+const EMPTY_FEED = { records: [], totalCount: 0 };
 let server: ReturnType<typeof createWireServer>;
 let browser: ReturnType<typeof installBrowserStorage>;
 let otherChannels: ReturnType<typeof vi.fn>;
@@ -234,10 +228,10 @@ beforeEach(async () => {
   );
 
   mocks.action.mockReset().mockResolvedValue({
+    recent: EMPTY_FEED,
     success: true,
     evidenceId: "evidence_1",
     isFirstWorkspaceEvidence: true,
-    feed: EMPTY_FEED,
   });
   const blob = new Blob([PRIVATE["the photo"]], { type: "image/webp" });
   mocks.photo.mockResolvedValue({

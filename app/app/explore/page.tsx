@@ -15,6 +15,8 @@ const INITIAL_DATE_CONTEXT: ExploreDateExecutionContext = {
   endOffsetMinutes: 0,
 };
 
+export const metadata = { title: "Explore | ClassTrace" };
+
 export default async function ExplorePage() {
   const workspace = await getCurrentAppWorkspace();
   const [initialResponse, options] = await Promise.all([
@@ -35,7 +37,8 @@ export default async function ExplorePage() {
 
   return (
     <ExploreEvidencePage
-      initialQuery={DEFAULT_EXPLORE_QUERY}
+      key={workspace.workspaceId}
+      workspaceId={workspace.workspaceId}
       initialResults={initialResponse.results}
       options={options}
     />

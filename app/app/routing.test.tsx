@@ -2,7 +2,7 @@
 
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { EvidenceFeedPage } from "@/lib/evidence/evidence-feed-records";
+import type { RecentEvidence } from "@/lib/evidence/evidence-feed-records";
 
 const mocks = vi.hoisted(() => ({
   redirect: vi.fn((href: string) => {
@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   listArchivedClassGroupsForWorkspace: vi.fn(),
   listArchivedRosterStudentsForWorkspace: vi.fn(),
   getActiveRosterForWorkspace: vi.fn(),
-  getEvidenceFeedPageForWorkspace: vi.fn(),
+  getRecentEvidenceForWorkspace: vi.fn(),
   listExistingEvidenceTagsForWorkspace: vi.fn(),
 }));
 
@@ -42,7 +42,7 @@ vi.mock("@/lib/students/roster-students", () => ({
   getActiveRosterForWorkspace: mocks.getActiveRosterForWorkspace,
 }));
 vi.mock("@/lib/evidence/evidence-feed-records", () => ({
-  getEvidenceFeedPageForWorkspace: mocks.getEvidenceFeedPageForWorkspace,
+  getRecentEvidenceForWorkspace: mocks.getRecentEvidenceForWorkspace,
 }));
 vi.mock("@/lib/evidence/explore-evidence", () => ({
   listExistingEvidenceTagsForWorkspace:
@@ -53,7 +53,7 @@ vi.mock("@/components/dashboard/evidence-feed", () => ({
     workspaceId: string;
     rosterStudents: unknown[];
     classGroups: unknown[];
-    initialFeed: EvidenceFeedPage;
+    initialFeed: RecentEvidence;
     requestedDraftId?: string;
     tagSuggestions: string[];
   }) => (
@@ -63,8 +63,7 @@ vi.mock("@/components/dashboard/evidence-feed", () => ({
       data-roster-count={props.rosterStudents.length}
       data-class-count={props.classGroups.length}
       data-evidence-count={props.initialFeed.records.length}
-      data-page={props.initialFeed.page}
-      data-total-matches={props.initialFeed.totalMatches}
+      data-total-count={props.initialFeed.totalCount}
       data-requested-draft-id={props.requestedDraftId}
       data-tag-suggestions={props.tagSuggestions.join(",")}
     />
@@ -100,12 +99,9 @@ describe("authenticated app routing", () => {
     ]);
     mocks.listArchivedClassGroupsForWorkspace.mockResolvedValue([]);
     mocks.listArchivedRosterStudentsForWorkspace.mockResolvedValue([]);
-    mocks.getEvidenceFeedPageForWorkspace.mockResolvedValue({
+    mocks.getRecentEvidenceForWorkspace.mockResolvedValue({
       records: [{ id: "evidence_1" }],
-      page: 1,
-      totalMatches: 1,
-      hasNewer: false,
-      hasOlder: false,
+      totalCount: 1,
     });
     mocks.listExistingEvidenceTagsForWorkspace.mockResolvedValue([
       "reading",
@@ -157,7 +153,7 @@ describe("authenticated app routing", () => {
   });
 
   it.each(["?q=sensitive", "?q=sensitive&page=4"])(
-    "opens an unfiltered first page with roster data for legacy Feed URL %s",
+    "ignores the search in a legacy Feed URL %s",
     async (search) => {
       const searchParams = {
         draft: undefined,
@@ -171,16 +167,14 @@ describe("authenticated app routing", () => {
       expect(feed.getAttribute("data-roster-count")).toBe("1");
       expect(feed.getAttribute("data-class-count")).toBe("1");
       expect(feed.getAttribute("data-evidence-count")).toBe("1");
-      expect(feed.getAttribute("data-page")).toBe("1");
-      expect(feed.getAttribute("data-total-matches")).toBe("1");
+      expect(feed.getAttribute("data-total-count")).toBe("1");
       expect(JSON.stringify(page.props)).not.toContain("sensitive");
       expect(feed.outerHTML).not.toContain("sensitive");
       expect(feed.getAttribute("data-tag-suggestions")).toBe(
         "reading,independent"
       );
-      expect(mocks.getEvidenceFeedPageForWorkspace).toHaveBeenCalledWith(
-        "workspace_1",
-        { page: 1, query: "" }
+      expect(mocks.getRecentEvidenceForWorkspace).toHaveBeenCalledWith(
+        "workspace_1"
       );
       expect(mocks.listExistingEvidenceTagsForWorkspace).toHaveBeenCalledWith(
         "workspace_1"
@@ -196,9 +190,8 @@ describe("authenticated app routing", () => {
 
     const feed = screen.getByTestId("evidence-feed");
     expect(feed.getAttribute("data-requested-draft-id")).toBe("draft_1");
-    expect(mocks.getEvidenceFeedPageForWorkspace).toHaveBeenCalledWith(
-      "workspace_1",
-      { page: 1, query: "" }
+    expect(mocks.getRecentEvidenceForWorkspace).toHaveBeenCalledWith(
+      "workspace_1"
     );
     expect(JSON.stringify(page.props)).not.toContain("sensitive");
   });

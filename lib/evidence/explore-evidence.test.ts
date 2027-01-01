@@ -27,6 +27,7 @@ import {
   resolveExploreDateRange,
   type ExploreEvidenceDatabase,
 } from "@/lib/evidence/explore-evidence";
+import { evidenceWordWhere } from "@/lib/evidence/evidence-text-search";
 import { exploreDateContext } from "./explore-dates";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
@@ -167,41 +168,52 @@ describe("Explore Evidence query domain", () => {
     }
   });
 
-  it("builds exact any, all, exclude, class, student, and photo predicates", () => {
+  it("builds exact student, class, tag, photo, and follow-up predicates", () => {
     const query: ExploreEvidenceQuery = {
       ...DEFAULT_EXPLORE_QUERY,
       studentIds: ["student_mary", "student_jeremy"],
       classIds: ["class_reading"],
-      tags: {
-        includeAny: ["reading", "writing"],
-        includeAll: ["independent", "progress"],
-        exclude: ["assessment"],
-      },
-      photo: "with",
+      tags: ["reading", "writing"],
+      withPhoto: true,
+      withFollowUp: true,
     };
-
-    expect(
-      buildExploreEvidenceWhere("workspace_1", query, dateContext)
-    ).toEqual({
+    const where = {
       workspaceId: "workspace_1",
       rosterStudent: { workspaceId: "workspace_1", archivedAt: null },
       rosterStudentId: { in: ["student_mary", "student_jeremy"] },
       classGroupId: { in: ["class_reading"] },
-      tags: {
-        hasSome: ["reading", "writing"],
-        hasEvery: ["independent", "progress"],
-      },
-      NOT: { tags: { hasSome: ["assessment"] } },
+      tags: { hasEvery: ["reading", "writing"] },
       photo: { isNot: null },
-    });
+      followUpNeeded: true,
+    };
 
+    expect(buildExploreEvidenceWhere("workspace_1", query, dateContext)).toEqual(
+      where
+    );
     expect(
       buildExploreEvidenceWhere(
         "workspace_1",
-        { ...DEFAULT_EXPLORE_QUERY, photo: "without" },
+        { ...query, tagMatch: "any" },
         dateContext
       )
-    ).toMatchObject({ photo: { is: null } });
+    ).toEqual({ ...where, tags: { hasSome: ["reading", "writing"] } });
+  });
+
+  it("requires every word of a search inside the workspace boundary", () => {
+    const where = buildExploreEvidenceWhere(
+      "workspace_1",
+      { ...DEFAULT_EXPLORE_QUERY, text: " decimal @mary " },
+      dateContext
+    );
+
+    expect(where).toEqual({
+      workspaceId: "workspace_1",
+      rosterStudent: { workspaceId: "workspace_1", archivedAt: null },
+      AND: [
+        evidenceWordWhere("workspace_1", "decimal"),
+        evidenceWordWhere("workspace_1", "@mary"),
+      ],
+    });
   });
 
   it("matches saved evidence types exactly and topics case-insensitively without substring search", async () => {
@@ -230,7 +242,7 @@ describe("Explore Evidence query domain", () => {
     expect(JSON.stringify(calls.countEvidence[0])).not.toContain("contains");
   });
 
-  it("rejects unknown evidence types, oversized topics, and the previous query version", async () => {
+  it("rejects malformed or oversized filters, and the previous query version", async () => {
     const { database, calls } = buildDatabase();
     const invalidInputs = [
       request({ ...DEFAULT_EXPLORE_QUERY, evidenceTypes: ["Unclear"] }),
@@ -240,17 +252,20 @@ describe("Explore Evidence query domain", () => {
         ...DEFAULT_EXPLORE_QUERY,
         topics: Array.from({ length: 51 }, (_, index) => `topic ${index}`),
       }),
-      { ...request(), query: { ...DEFAULT_EXPLORE_QUERY, version: 1 } },
+      { ...request(), query: { ...DEFAULT_EXPLORE_QUERY, version: 2 } },
+      { ...request(), query: { ...DEFAULT_EXPLORE_QUERY, tagMatch: "none" } },
+      { ...request(), query: { ...DEFAULT_EXPLORE_QUERY, withPhoto: "yes" } },
+      { ...request(), query: { ...DEFAULT_EXPLORE_QUERY, withFollowUp: 1 } },
+      { ...request(), query: { ...DEFAULT_EXPLORE_QUERY, text: ["decimal"] } },
+      request({
+        ...DEFAULT_EXPLORE_QUERY,
+        text: "r".repeat(INPUT_LIMITS.evidenceSearch + 1),
+      }),
       {
         ...request(),
         query: {
-          version: DEFAULT_EXPLORE_QUERY.version,
-          resultView: "evidence",
-          studentIds: [],
-          tags: DEFAULT_EXPLORE_QUERY.tags,
-          date: { rule: "all" },
-          classIds: [],
-          photo: "either",
+          ...DEFAULT_EXPLORE_QUERY,
+          date: { rule: "exact", date: "2026-03-09" },
         },
       },
     ];
@@ -270,7 +285,7 @@ describe("Explore Evidence query domain", () => {
     const query: ExploreEvidenceQuery = {
       ...DEFAULT_EXPLORE_QUERY,
       classIds: ["class_reading"],
-      tags: { includeAny: ["reading"], includeAll: [], exclude: [] },
+      tags: ["reading"],
     };
 
     const response = await queryExploreReportForWorkspace(
@@ -314,27 +329,22 @@ describe("Explore Evidence query domain", () => {
         workspaceId: "workspace_1",
         input: request({
           ...DEFAULT_EXPLORE_QUERY,
-          tags: {
-            includeAny: [" #Reading "],
-            includeAll: ["#Independent"],
-            exclude: ["#Assessment"],
-          },
+          tags: [" #Reading ", "#Independent", "reading"],
         }),
       },
       database
     );
 
     expect(calls.countEvidence[0]).toMatchObject({
-      tags: { hasSome: ["reading"], hasEvery: ["independent"] },
-      NOT: { tags: { hasSome: ["assessment"] } },
+      tags: { hasEvery: ["reading", "independent"] },
     });
     expect(JSON.stringify(calls.countEvidence[0])).not.toContain("contains");
   });
 
-  it("resolves exact, inclusive custom, relative, and month date rules in local calendar time", () => {
+  it("resolves single-day, inclusive custom, relative, and month date rules in local calendar time", () => {
     expect(
       resolveExploreDateRange(
-        { rule: "exact", date: "2026-03-09" },
+        { rule: "range", startDate: "2026-03-09", endDate: "2026-03-09" },
         dateContext
       )
     ).toEqual({
@@ -503,10 +513,7 @@ describe("Explore Evidence query domain", () => {
       {
         workspaceId: "workspace_1",
         input: {
-          query: {
-            ...DEFAULT_EXPLORE_QUERY,
-            tags: { ...DEFAULT_EXPLORE_QUERY.tags, includeAll: ["reading"] },
-          },
+          query: { ...DEFAULT_EXPLORE_QUERY, tags: ["reading"] },
           studentId: "student_mary",
           page: 2,
           dateContext,

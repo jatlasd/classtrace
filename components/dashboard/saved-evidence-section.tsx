@@ -1,252 +1,111 @@
-"use client";
-
-import { Fragment, type RefObject } from "react";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import {
-  EvidenceSearchControl,
-  FeedEmptyState,
-} from "@/components/dashboard/evidence-feed-controls";
-import { RecentCapturesLabel } from "@/components/dashboard/evidence-feed-header";
+import { Fragment } from "react";
+import Link from "next/link";
 import { SavedEvidenceRow } from "@/components/dashboard/saved-evidence-row";
-import {
-  feedResultCountLabel,
-  type SavedEvidence,
-} from "@/components/dashboard/use-saved-evidence";
+import type { SavedEvidence } from "@/components/dashboard/use-saved-evidence";
 import { Button } from "@/components/ui/button";
 import {
   evidenceCalendarDayKey,
   formatEvidenceDayLabel,
 } from "@/lib/evidence/evidence-calendar-date";
+import { routes } from "@/lib/routes";
 
-type EvidenceDayProps = {
+type SavedEvidenceSectionProps = {
+  evidence: SavedEvidence;
   evidenceTimeZone: string;
   useRelativeDays: boolean;
 };
 
-type SavedEvidenceSectionProps = EvidenceDayProps & {
-  sectionRef: RefObject<HTMLElement | null>;
-  evidence: SavedEvidence;
-};
-
-function EvidencePager({
-  evidence: { page, hasNewer, hasOlder, isUserRequestPending, goToPage },
-  placement,
-}: {
-  evidence: SavedEvidence;
-  placement: "heading" | "footer";
-}) {
-  if (!hasNewer && !hasOlder) return null;
-
-  const headingPlacement = placement === "heading";
-  return (
-    <nav
-      aria-label={
-        headingPlacement
-          ? "Evidence pages by results heading"
-          : "Evidence pages after results"
-      }
-      className={
-        headingPlacement
-          ? "flex shrink-0 items-center gap-1.5"
-          : "mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4"
-      }
-    >
-      <div>
-        {hasNewer ? (
-          <Button
-            type="button"
-            variant="outline"
-            size={headingPlacement ? "icon-xs" : "sm"}
-            className="rounded-full"
-            onClick={() => goToPage(page - 1)}
-            disabled={isUserRequestPending}
-            aria-label={`Newer evidence, page ${page - 1}`}
-          >
-            {headingPlacement ? (
-              <ChevronLeft aria-hidden="true" />
-            ) : (
-              "Newer evidence"
-            )}
-          </Button>
-        ) : null}
-      </div>
-      <p className="label whitespace-nowrap text-fg-3">Page {page}</p>
-      <div>
-        {hasOlder ? (
-          <Button
-            type="button"
-            variant="outline"
-            size={headingPlacement ? "icon-xs" : "sm"}
-            className="rounded-full"
-            onClick={() => goToPage(page + 1)}
-            disabled={isUserRequestPending}
-            aria-label={`Older evidence, page ${page + 1}`}
-          >
-            {headingPlacement ? (
-              <ChevronRight aria-hidden="true" />
-            ) : (
-              "Older evidence"
-            )}
-          </Button>
-        ) : null}
-      </div>
-    </nav>
-  );
-}
-
-function EvidenceDays({
-  evidence: { records, hideDeleted },
+export function SavedEvidenceSection({
+  evidence: { records, totalCount, error, refreshAfterMutation, hideDeleted },
   evidenceTimeZone,
   useRelativeDays,
-}: EvidenceDayProps & { evidence: SavedEvidence }) {
-  if (records.length === 0) return null;
-
-  return (
-    <div>
-      {records.map((record, index) => {
-        const newDay =
-          index === 0 ||
-          evidenceCalendarDayKey(record.evidenceDate, evidenceTimeZone) !==
-            evidenceCalendarDayKey(
-              records[index - 1].evidenceDate,
-              evidenceTimeZone
-            );
-        return (
-          <Fragment key={record.id}>
-            {newDay ? (
-              <div
-                className={`sticky top-[env(safe-area-inset-top)] z-10 flex items-center gap-3 bg-base py-2 lg:top-[calc(4rem+1px)] ${index === 0 ? "" : "mt-4"}`}
-              >
-                <h3>
-                  <time
-                    dateTime={record.evidenceDate}
-                    className="text-[15px] font-semibold text-fg-2"
-                  >
-                    {formatEvidenceDayLabel(
-                      record.evidenceDate,
-                      evidenceTimeZone,
-                      useRelativeDays
-                    )}
-                  </time>
-                </h3>
-                <span className="h-px flex-1 bg-line-2" />
-              </div>
-            ) : null}
-            <SavedEvidenceRow
-              record={record}
-              evidenceTimeZone={evidenceTimeZone}
-              onDeleted={hideDeleted}
-            />
-          </Fragment>
-        );
-      })}
-    </div>
-  );
-}
-
-function EmptyResults({
-  evidence: { appliedQuery, clearSearch, isUserRequestPending },
-}: {
-  evidence: SavedEvidence;
-}) {
-  if (appliedQuery) {
-    return (
-      <FeedEmptyState
-        title="No saved evidence matches"
-        body="Try another term, student handle, or exact tag."
-        action={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="rounded-full"
-            onClick={clearSearch}
-            disabled={isUserRequestPending}
-          >
-            Clear search
-          </Button>
-        }
-      />
-    );
-  }
-
-  return (
-    <FeedEmptyState
-      title="No saved evidence yet"
-      body="Capture an observation, then approve it to see it here."
-    />
-  );
-}
-
-export function SavedEvidenceSection({
-  sectionRef,
-  evidence,
-  ...dayProps
 }: SavedEvidenceSectionProps) {
-  const { appliedQuery, totalMatches } = evidence;
-
   return (
-    <section
-      ref={sectionRef}
-      className="min-w-0"
-      aria-labelledby="evidence-inbox-heading"
-    >
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <RecentCapturesLabel />
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <p className="text-[13px] text-fg-2">
-              {feedResultCountLabel(totalMatches, Boolean(appliedQuery))}
-              <span aria-hidden="true"> · </span>
-              Newest first
-            </p>
-            <EvidencePager evidence={evidence} placement="heading" />
-          </div>
-        </div>
-
-        <EvidenceSearchControl
-          key={appliedQuery}
-          query={appliedQuery}
-          isPending={evidence.isSearching}
-          onSearch={evidence.search}
-        />
+    <section className="min-w-0" aria-labelledby="latest-evidence-heading">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2
+          id="latest-evidence-heading"
+          className="font-editorial text-[1.875rem] leading-none sm:text-[2rem]"
+        >
+          Latest evidence
+        </h2>
+        {totalCount > 0 ? (
+          <Link
+            href={routes.explore}
+            className="focus-ring rounded-sm text-sm font-semibold text-fg-2 underline decoration-line-2 underline-offset-4 hover:text-fg hover:decoration-fg"
+          >
+            {totalCount === 1 ? "Open in Explore" : `Search all ${totalCount}`}
+          </Link>
+        ) : null}
       </div>
 
-      {appliedQuery && totalMatches > 0 && (
-        <div className="mt-3 flex items-center gap-2 text-sm">
-          <span className="min-w-0 break-words [overflow-wrap:anywhere]">
-            Results for “{appliedQuery}”
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={evidence.clearSearch}
-            disabled={evidence.isUserRequestPending}
-          >
-            <X aria-hidden="true" /> Clear search
-          </Button>
-        </div>
-      )}
-
-      <p className="sr-only" role="status" aria-live="polite">
-        {evidence.announcement}
-      </p>
-
       <div className="pt-4">
-        {evidence.error ? (
+        {error ? (
           <div
             role="alert"
-            className="mb-4 rounded-lg border border-danger/40 bg-danger-soft px-4 py-3 text-sm text-danger"
+            className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-danger-soft px-4 py-2.5 text-sm font-medium text-danger"
           >
-            {evidence.error}
+            {error}
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={refreshAfterMutation}
+            >
+              Try again
+            </Button>
           </div>
         ) : null}
-        {totalMatches === 0 ? (
-          <EmptyResults evidence={evidence} />
-        ) : (
-          <EvidenceDays evidence={evidence} {...dayProps} />
-        )}
-        <EvidencePager evidence={evidence} placement="footer" />
+
+        {totalCount === 0 ? (
+          <p className="border-t border-line-2 py-6 text-[15px] text-fg-2">
+            No saved evidence. What you approve next appears here.
+          </p>
+        ) : null}
+
+        {records.map((record, index) => {
+          const newDay =
+            index === 0 ||
+            evidenceCalendarDayKey(record.evidenceDate, evidenceTimeZone) !==
+              evidenceCalendarDayKey(
+                records[index - 1].evidenceDate,
+                evidenceTimeZone
+              );
+          return (
+            <Fragment key={record.id}>
+              {newDay ? (
+                <div
+                  className={`sticky top-[env(safe-area-inset-top)] z-10 flex items-center gap-3 bg-base py-2 lg:top-[calc(4rem+1px)] ${index === 0 ? "" : "mt-4"}`}
+                >
+                  <h3>
+                    <time
+                      dateTime={record.evidenceDate}
+                      className="text-[15px] font-semibold text-fg-2"
+                    >
+                      {formatEvidenceDayLabel(
+                        record.evidenceDate,
+                        evidenceTimeZone,
+                        useRelativeDays
+                      )}
+                    </time>
+                  </h3>
+                  <span className="h-px flex-1 bg-line-2" />
+                </div>
+              ) : null}
+              <SavedEvidenceRow
+                record={record}
+                evidenceTimeZone={evidenceTimeZone}
+                onDeleted={hideDeleted}
+              />
+            </Fragment>
+          );
+        })}
+
+        {totalCount > records.length && records.length > 0 ? (
+          <Button asChild variant="outline" className="mt-6 rounded-full">
+            <Link href={routes.explore}>See older evidence in Explore</Link>
+          </Button>
+        ) : null}
       </div>
     </section>
   );

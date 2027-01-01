@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   getCurrentWorkspace: vi.fn(),
   saveValidatedEvidenceForWorkspace: vi.fn(),
   deleteEvidenceForWorkspace: vi.fn(),
-  getEvidenceFeedPageForWorkspace: vi.fn(),
+  getRecentEvidenceForWorkspace: vi.fn(),
   getStudentTimelinePageForWorkspace: vi.fn(),
   getStudentReportRecordsForWorkspace: vi.fn(),
   exportStudentEvidenceForWorkspace: vi.fn(),
@@ -27,7 +27,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db/prisma", () => ({ prisma: {} }));
 vi.mock("@/lib/evidence/evidence-feed-records", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/evidence/evidence-feed-records")>()),
-  getEvidenceFeedPageForWorkspace: mocks.getEvidenceFeedPageForWorkspace,
+  getRecentEvidenceForWorkspace: mocks.getRecentEvidenceForWorkspace,
 }));
 vi.mock("@/lib/evidence/student-timeline-records", () => ({
   getStudentTimelinePageForWorkspace: mocks.getStudentTimelinePageForWorkspace,
@@ -43,7 +43,7 @@ vi.mock("@/lib/evidence/export-student-evidence", () => ({
 import {
   deleteEvidence,
   exportStudentEvidence,
-  queryEvidenceFeed,
+  loadRecentEvidence,
   queryStudentReport,
   queryStudentTimeline,
   saveValidatedEvidence,
@@ -257,88 +257,42 @@ describe("evidence Server Actions", () => {
     }
   });
 
-  describe("queryEvidenceFeed", () => {
-    const safeFailure = {
-      success: false,
-      error: "We could not load saved evidence. Try again.",
-    };
+  describe("loadRecentEvidence", () => {
+    it("reads only the authenticated workspace, without revalidating", async () => {
+      const recent = { records: [], totalCount: 0 };
+      mocks.getRecentEvidenceForWorkspace.mockResolvedValueOnce(recent);
 
-    it("uses the authenticated workspace and bounds the query without revalidating", async () => {
-      const feed = {
-        records: [],
-        page: 1,
-        totalMatches: 0,
-        hasNewer: false,
-        hasOlder: false,
-      };
-      const boundedQuery = "r".repeat(INPUT_LIMITS.evidenceSearch);
-      const input = {
-        page: 2,
-        query: `  ${boundedQuery}extra  `,
-        workspaceId: "workspace_outside",
-      };
-      mocks.getEvidenceFeedPageForWorkspace.mockResolvedValueOnce(feed);
-
-      await expect(queryEvidenceFeed(input)).resolves.toEqual({ success: true, feed });
-      expect(mocks.getCurrentWorkspace).toHaveBeenCalledWith();
-      expect(mocks.getEvidenceFeedPageForWorkspace).toHaveBeenCalledWith(
-        workspace.workspaceId,
-        { page: 2, query: boundedQuery }
+      await expect(loadRecentEvidence()).resolves.toEqual({
+        success: true,
+        recent,
+      });
+      expect(mocks.getRecentEvidenceForWorkspace).toHaveBeenCalledExactlyOnceWith(
+        workspace.workspaceId
       );
       expect(mocks.revalidatePath).not.toHaveBeenCalled();
     });
 
-    it.each([
-      null,
-      "fractions",
-      { query: 1, page: 1 },
-      { query: "fractions", page: "1" },
-      { query: "fractions", page: NaN },
-      { query: "fractions", page: Infinity },
-    ])("rejects malformed input %j before reading evidence", async (input) => {
-      await expect(
-        queryEvidenceFeed(input as Parameters<typeof queryEvidenceFeed>[0])
-      ).resolves.toEqual(safeFailure);
-      expect(mocks.getEvidenceFeedPageForWorkspace).not.toHaveBeenCalled();
-      expect(mocks.revalidatePath).not.toHaveBeenCalled();
-    });
-
     it.each(["AUTH_REQUIRED", "BETA_AGREEMENT_REQUIRED"])(
-      "fails closed for %s",
+      "fails closed for %s and reports only the operation",
       async (code) => {
         const failure = Object.assign(new Error("workspace unavailable"), { code });
         mocks.getCurrentWorkspace.mockRejectedValueOnce(failure);
         const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
         try {
-          await expect(queryEvidenceFeed({ page: 1, query: "fractions" }))
-            .resolves.toEqual(safeFailure);
-          expect(mocks.getEvidenceFeedPageForWorkspace).not.toHaveBeenCalled();
+          await expect(loadRecentEvidence()).resolves.toEqual({
+            success: false,
+            error: "We could not load saved evidence. Try again.",
+          });
+          expect(mocks.getRecentEvidenceForWorkspace).not.toHaveBeenCalled();
+          expect(captureOperationalError).toHaveBeenCalledExactlyOnceWith(
+            "evidence.feed",
+            failure
+          );
         } finally {
           consoleError.mockRestore();
         }
       }
     );
-
-    it("reports the feed operation and omits search text from logs and the response", async () => {
-      const query = "sentinel search query";
-      const failure = new Error(`Read failed for ${query}`);
-      mocks.getEvidenceFeedPageForWorkspace.mockRejectedValueOnce(failure);
-      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-      try {
-        await expect(queryEvidenceFeed({ page: 1, query })).resolves.toEqual(safeFailure);
-        expect(captureOperationalError).toHaveBeenCalledExactlyOnceWith(
-          "evidence.feed",
-          failure
-        );
-        expect(consoleError).toHaveBeenCalledWith(
-          expect.any(String),
-          expect.objectContaining({ operation: "evidence.feed" })
-        );
-        expect(JSON.stringify(consoleError.mock.calls)).not.toContain(query);
-      } finally {
-        consoleError.mockRestore();
-      }
-    });
   });
 });
 

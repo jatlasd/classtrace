@@ -27,7 +27,6 @@ import type {
   CreateStudentFromReviewResult,
   StudentResolutionClassOption,
 } from "@/components/dashboard/student-resolution-field";
-import { EvidenceFeedHeader } from "@/components/dashboard/evidence-feed-header";
 import {
   QuickCaptureCard,
   type Capture,
@@ -48,7 +47,7 @@ import {
   isExpiringSoon,
 } from "@/lib/drafts/format-draft-time";
 import { getPageDraftStore } from "@/lib/drafts/page-draft-store";
-import type { EvidenceFeedPage } from "@/lib/evidence/evidence-feed-records";
+import type { RecentEvidence } from "@/lib/evidence/evidence-feed-records";
 import type {
   ReviewedEvidenceInput,
   SaveValidatedEvidenceResult,
@@ -62,7 +61,7 @@ type EvidenceFeedProps = {
   workspaceCreatedAt: string;
   rosterStudents: CaptureRosterStudent[];
   classGroups: StudentResolutionClassOption[];
-  initialFeed: EvidenceFeedPage;
+  initialFeed: RecentEvidence;
   tagSuggestions: string[];
   /** A draft captured on another page that the teacher asked to review. */
   requestedDraftId?: string;
@@ -104,8 +103,7 @@ export function EvidenceFeed({
   requestedDraftId,
 }: EvidenceFeedProps) {
   const router = useRouter();
-  const resultsSectionRef = useRef<HTMLElement>(null);
-  const savedEvidence = useSavedEvidence(initialFeed, resultsSectionRef);
+  const savedEvidence = useSavedEvidence(initialFeed);
   const [locallyCreatedRosterStudents, setLocallyCreatedRosterStudents] =
     useState<CaptureRosterStudent[]>([]);
   const [composerFocusRequestKey, setComposerFocusRequestKey] = useState(0);
@@ -137,7 +135,7 @@ export function EvidenceFeed({
   } = usePageDrafts(workspaceId);
   const isInteractive = useIsInteractive();
   // Deleting the only evidence later does not make a teacher new again.
-  const [isFirstVisit] = useState(initialFeed.totalMatches === 0);
+  const [isFirstVisit] = useState(initialFeed.totalCount === 0);
   // Set on arrival, so the names stay where a teacher last tapped them.
   const [recentStudentIds] = useState(() => [
     ...new Set(initialFeed.records.map(({ rosterStudentId }) => rosterStudentId)),
@@ -556,7 +554,7 @@ export function EvidenceFeed({
 
   return (
     <div className="evidence-journal mx-auto grid w-full max-w-[44rem] items-start gap-9 px-4 py-5 sm:px-6 sm:py-8 lg:max-w-[1240px] lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-12 lg:px-8 lg:py-10 xl:gap-16">
-      <EvidenceFeedHeader />
+      <h1 className="sr-only">Capture</h1>
 
       <section aria-label="Capture desk" className="min-w-0 lg:sticky lg:top-[calc(4rem+1px+1.5rem)]">
         <QuickCaptureCard
@@ -644,7 +642,7 @@ export function EvidenceFeed({
         ) : null}
       </section>
 
-      {isFirstVisit && savedEvidence.totalMatches === 0 ? (
+      {isFirstVisit && savedEvidence.totalCount === 0 ? (
         <FirstNotes
           workspaceId={workspaceId}
           rosterStudents={activeRosterStudents}
@@ -652,7 +650,6 @@ export function EvidenceFeed({
         />
       ) : (
         <SavedEvidenceSection
-          sectionRef={resultsSectionRef}
           evidence={savedEvidence}
           evidenceTimeZone={evidenceTimeZone}
           useRelativeDays={isInteractive}
