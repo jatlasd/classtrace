@@ -174,7 +174,7 @@ test("a phone draft waits on the laptop, and the server cannot read it", async (
       photosSaved += 1;
     }
   });
-  await capture.click();
+  await phone.getByRole("button", { name: "Save 3 drafts" }).click();
   await expect(phone.getByText("3 drafts saved.")).toBeVisible();
   await expect.poll(() => photosSaved).toBe(3);
 
