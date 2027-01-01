@@ -163,15 +163,16 @@ acknowledgement, and operator routes use their own focused layouts.
 
 Content widths are intentionally focused:
 
-- Capture/feed: `1240px` at desktop, `44rem` when stacked.
-- Student timeline and report: `880px`.
+- Capture: `1240px` at desktop, `44rem` when stacked.
+- A student's page and the report: `880px`.
 - Explore, Students and Settings: `1100px`.
 - App header: `1240px`. Landing compositions: `1280px`.
 
 Route padding is generally 16px on mobile, 24px at `sm`, and 32px at `lg`.
 Authenticated sections typically use 24–40px vertical page padding. Landing
 sections use 40–64px on phones and 80–112px at `lg`. Mobile content stacks; controls
-wrap and retain reachable actions rather than creating horizontal scroll.
+wrap and retain reachable actions rather than creating horizontal scroll. A row
+of filter pills is the one exception and scrolls sideways on phones.
 
 ## Surfaces, elevation, and shape
 
@@ -179,8 +180,8 @@ The redesign uses three related layers:
 
 - **Page ground:** Base, usually open and unbordered.
 - **Plate:** white, 1px Line border, 16px radius, and a very light palette-tinted
-  shadow. Use for provisional draft/review containers,
-  filter editors, empty/setup surfaces and expanded roster forms.
+  shadow. Use for provisional draft/review containers, filter choices,
+  empty/setup surfaces, roster forms and the report sheet.
 - **Well:** sea glass, 1px Line border, 8px radius. Use inside plates or open
   pages for controls and secondary grouping.
 
@@ -211,30 +212,39 @@ standard app artwork from 48px up.
 
 ## Core interactions
 
+### First class and first note
+
+A new teacher goes from the beta agreement to a first saved note without leaving
+Capture. Setup stands in its place: a practice class of made-up students in one
+press, or their own class and names in one form. Then three example notes about
+those students wait where saved evidence will be.
+
 ### Capture and provisional review
 
-The Feed separates work in progress from the saved record. At desktop, the
-composer and pending drafts stay together beside Saved evidence. On phones,
+Capture separates work in progress from the saved record. At desktop, the
+composer and pending drafts stay together beside Latest evidence. On phones,
 they come first and the Capture tab returns to them.
 
-“What happened?” heads an ink panel with a white writing area, a sea glass
-focus ring and a marigold Capture action. A teacher can type an `@handle` or
-insert it from the roster before or after writing. The camera and library
-remain available without entering text. Capturing clears the field for the next
+“What happened?” heads an ink panel with a white writing area and a sea glass
+focus ring. A teacher can type an `@handle`, tap a recent student or
+insert one from the roster before or after writing. The camera and library
+remain available without entering text. Under the field, “Files as” shows how the
+note reads as it is written, so the teacher sees what ClassTrace will do before
+pressing anything. Save draft clears the field for the next
 observation and adds a draft to the visible, bounded list. The draft and its
 photo are ready on the teacher's other devices when they turn to them. Each
 browser asks for the draft code once, beside the drafts it opens, and never
 before a teacher can capture.
 
-When a draft isn't needed, an outlined “Approve and save” sits across from
-Capture. It stays quieter than Capture and never shares its shortcut, because it
-makes a permanent record. The student and “Files as” are always in view when it
-can be pressed. If the filing is wrong, Capture leads to the review where it can
+When a draft isn't needed, a marigold “Approve and save” sits under the filing it
+approves. It appears only when the student and filing are settled and in view, and
+has no shortcut, because it makes a permanent record. If the filing is wrong,
+Save draft leads to the review where it can
 be corrected; the composer never becomes a second review form.
 
-A student's page and report open the same panel in a dialog, headed “What
+A student's page opens the same panel in a dialog, headed “What
 happened with Caleb?”. The student is fixed, so no `@handle` is needed. It opens
-at the top of the screen so a phone keyboard leaves Capture visible. Capturing
+at the top of the screen so a phone keyboard leaves its buttons visible. Saving
 returns to the same place with a short confirmation that offers Review.
 
 Review opens directly on one draft. A desktop list and previous/next controls
@@ -265,52 +275,54 @@ empty composer.
 
 ### Saved evidence trace
 
-The Feed groups saved records under sticky calendar-day headings. An evidence
+Latest evidence groups saved records under sticky calendar-day headings. An evidence
 type mark, linked student name, type, class, approved note, compact details and
-optional work sample form one ruled row. The student timeline keeps the line
-and uses the type marks as its nodes. Both surfaces omit repeated Validated badges. Printed reports mark
-the validated entry count once near the student name and date span.
+optional work sample form one ruled row. A student's page keeps the line
+and uses the type marks as its nodes. Neither repeats an approval badge. Reports
+give the number of teacher-approved entries once.
 
 ### Explore
 
-Explore opens on saved evidence. A single Ink bar gives direct access to
-Student, Date, Tags, Class, Evidence type, Topic, and Photo. On smaller screens,
-More reveals the last four in a second row. Sea glass marks the open category.
-A dot marks each category with a selection.
-
-One editor opens at a time. A plain-language preview sits beside it on desktop
-and below it on mobile. Closing keeps unfinished changes. Undo changes restores
-the applied filters. Only Show results or Update results runs the draft.
+Explore is one search box over everything saved, with one row of filters under
+it. Typing looks through notes, students, classes, topics and tags, offers a
+filter for what is being typed, and marks the words it found. A filter applies the
+moment it is chosen. There is no apply button, preview or hidden panel, so what is
+on screen always answers what is asked.
 
 Evidence and By student each carry their full matching count. A petrol rule
-marks the current view. Applied filters sit directly above the records and
-reopen their category. Align identity, note, and date for scanning on wide
+marks the current view. Align identity, note, and date for scanning on wide
 screens. On phones, put identity and date above the note. Expand a student's
-count to read supporting records in place. Print report uses the applied
-question and the shared student report layout.
+count to read supporting records in place.
 
-### Students and student trace
+### Students and a student's page
 
-Students groups linked rows by class. The class index stays in reach on desktop
-and opens from Jump to class on smaller screens. Each row shows identity,
-observation count and last observation date. Semibold petrol dates mark a gap of
-at least two weeks. New class and View archive sit with the class index.
+Students answers who a teacher hasn't written about lately. It opens with that
+number and shows the last thing saved about each student. Semibold petrol dates
+mark a gap of at least two weeks. Classes are filters, not a sidebar.
 
-Inside a class, an Ink bar opens Add student, Paste list or Class settings
-above the roster. Manage opens an inline edit form. Archive and permanent
+Inside a class, the heading holds Rename and Archive class, and one box adds one
+name or twenty. Manage opens an inline edit form. Archive and permanent
 deletion have separate confirmations. Archived students and classes share an
 archive destination.
 
-A student page is a focused 880px trace. Students and Switch student sit above
-the name and marigold Capture action, which opens in place. Reports & export opens the date span and
-full-history print and CSV actions. The Ink search bar opens optional filters,
-including frequent tags. Applied values appear with the results.
-Search and filter state stays out of the URL. Month headings and type marks
+A student's page is a focused 880px trace. Students and Switch student sit above
+the name and marigold Capture action, which opens in place. It uses the same search
+and filters as Explore, led by the student's own most used tags with their counts.
+They appear once there is enough to look through. Month headings and type marks
 anchor the saved notes and work samples.
 
-The printable report opens with the signature, title, date span and dated follow-ups.
+### Report
+
+The report on screen is the sheet that prints, with a tick beside each entry to
+leave it out. It opens with the signature, title, date span and dated follow-ups.
 Use ruled rows with dates beside the teacher’s notes, followed by compact
-category counts. Remove app chrome and interactive trace decoration.
+category counts. Print removes the ticks, filters and app chrome.
+
+### Settings
+
+Ruled sections name what each is for on the left and hold what to do on the
+right. The draft code comes first and keeps its place whether hidden or shown.
+Forms open only once the teacher says what they need.
 
 ### Landing page
 
@@ -376,8 +388,8 @@ footer on the landing, overview and public information pages.
 - No eyebrows: no small label, pill, or kicker above a heading. Put the context
   in the heading or the body text. Status badges that mark real state (such as
   Pending approval) are not eyebrows.
-- No em dashes in product copy or page titles. Use a period or comma; titles
-  use `Page | ClassTrace`.
+- No em dashes in product copy or page titles, and no middle dots between details.
+  Use a period, a comma or spacing; titles use `Page | ClassTrace`.
 - No broad `transition-all`; animate only properties that communicate state.
 - No one-off button, field, evidence, brand, or confirmation language when the
   shared implementation already covers the need.

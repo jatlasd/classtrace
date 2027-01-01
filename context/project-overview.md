@@ -31,13 +31,19 @@ The strongest early users are special education teachers, case managers, interve
 ## Current behavior
 
 - A signed-in teacher receives one personal workspace.
-- Before entering the teacher product, every teacher must complete the current
-  six-step beta acknowledgement. Acceptance is stored by explicit agreement,
+- Before entering the teacher product, every teacher must agree to the six
+  current beta statements, shown together on one page. Acceptance is stored by explicit agreement,
   terms, and privacy versions and is required again only when the agreement
   version changes.
 - The controlled beta uses Clerk Waitlist mode. Existing users can sign in,
   while a new teacher must be approved or invited before creating an account.
-- Classes organize roster setup and student management.
+- Until there is a student to write about, `/app/feed` offers a practice class of
+  made-up students or the teacher's own class and names in one step. It then
+  suggests three notes to try until the first one is saved.
+- Classes organize roster setup and student management. One box adds one name or
+  a whole list.
+- Students shows who has no note from the last two weeks and can list the longest
+  gaps first.
 - Every active student belongs to one active class.
 - Capture remains global rather than class-scoped.
 - A capture may give up to ten students the same note. Their names must be side
@@ -57,21 +63,20 @@ The strongest early users are special education teachers, case managers, interve
 - Saving creates a permanent evidence record containing a reviewed note, one validated photo, or both; raw capture text and original photo data are not part of that record.
 - Approving the same draft again after a lost response never creates a second record.
 - Every successful save produces transient confirmation that the observation was saved to the student's trace, with a direct link to open that trace. The first workspace save may use stronger copy without creating a separate onboarding state.
-- Saved records appear in a paged global feed and a paged student timeline. The
-  timeline supports deterministic text, classification, topic, tag, and
-  teacher-local date retrieval without narrowing its all-time summary or export;
-  a filtered timeline can print exactly its applied filters as a report.
-- Explore Evidence runs an explicit, unsaved, workspace-scoped question across
-  active saved evidence (students, class at capture, tags, evidence type, topic,
-  date, photo) and returns either paged evidence records or paged student groups
-  with inspectable supporting records. The applied question can be printed as a
-  report of up to 300 entries, grouped by student by default.
-- A student report can be filtered by text, evidence type, topic, tags, and
-  teacher-local dates, organized by month, evidence type, or topic, narrowed to
-  teacher-selected entries, and printed with a deterministic count summary and
-  follow-up list. A filtered report states its filters and match count.
-- One student’s evidence can be exported as CSV.
-- Saved evidence supports intentional permanent deletion. Students and classes
+- Capture shows the 15 latest saved records beside the composer. Explore, a
+  student's page and a student's report find older ones with the same
+  deterministic search: every word typed must appear in the record, and filters
+  cover tags, evidence type, topic, teacher-local dates, follow-ups and photos.
+  Explore adds student and class at capture. Filters apply as they are chosen.
+- Explore returns paged evidence records or paged student groups with inspectable
+  supporting records.
+- What was found in Explore or for one student can be printed as a report of up to
+  300 entries. The teacher can group it by date, type or topic, or by student in
+  Explore, and leave out single entries. It states its filters and has a
+  deterministic count summary and follow-up list.
+- A student's whole record can be exported as CSV from their report.
+- Saved evidence can be permanently deleted from Capture's latest records or the
+  student's page. Students and classes
   support archive paths, with restoration available from their archived views.
 - Settings includes a Help and Feedback form that sends a bounded support report
   through Resend to the configured ClassTrace operator without storing it in the
@@ -101,12 +106,12 @@ These states must not be collapsed. In particular, a captured raw note must not 
 | `/sign-in`, `/sign-up` | Existing-user sign-in and invited-user sign-up |
 | `/beta-acknowledgements` | Required versioned beta acknowledgement before teacher-product access |
 | `/app` | Redirect based on roster readiness |
-| `/app/feed` | Capture and paged evidence inbox |
-| `/app/explore` | Explicit multi-condition retrieval across active saved evidence |
-| `/app/roster` | Class-first roster management |
-| `/app/students/[studentId]` | Student timeline and export |
-| `/app/students/[studentId]/report` | Printable filtered report |
-| `/app/settings` | Account/workspace details, Help and Feedback, and sign out |
+| `/app/feed` | First class setup, then capture, drafts and latest evidence |
+| `/app/explore` | Search and filters across active saved evidence |
+| `/app/roster` | Students by class, class management and the archive |
+| `/app/students/[studentId]` | One student's saved evidence |
+| `/app/students/[studentId]/report` | Printable report and CSV export |
+| `/app/settings` | Draft code, data export, Help and feedback, and sign out |
 | `/operator` | Direct-URL-only owner account directory, guarded demo seeding, and account administration |
 
 ## Explicit non-goals

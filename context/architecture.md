@@ -93,8 +93,9 @@ signed-in Clerk user
 - The agreement limits the beta to fictional or synthetic student information.
   Public pages and in-product guidance must state the same rule and must not
   offer school policy or authorization as a way around it.
-- Incomplete step progress is transient React state. ClassTrace does not store
-  partial acknowledgements in PostgreSQL or browser storage.
+- All six statements are on one page. Checked boxes are transient React state.
+  ClassTrace does not store partial acknowledgements in PostgreSQL or browser
+  storage.
 - Final submission validates the exact six server-defined acknowledgement IDs.
   Version values and the app release are never accepted from the browser.
 
@@ -154,7 +155,7 @@ See `prisma/schema.prisma` and committed migrations for exact constraints.
 
 ```text
 unfinished capture, in this page's memory only
-  → Capture
+  → Save draft
   → DraftStore on the page, with encrypted IndexedDB copies of unsynced work
     ⇄ sealed on the device with the teacher's draft key
     ⇄ EvidenceDraft row the server cannot read (≤ 7 days)
@@ -165,7 +166,7 @@ unfinished capture, in this page's memory only
   → teacher-approved save input
   → ownership and input validation
   → durable EvidenceRecord
-  → feed / timeline / report / student CSV / workspace ZIP
+  → latest evidence / Explore / student page / report / student CSV / workspace ZIP
 ```
 
 “Approve and save” in the composer goes from the parser straight to the save
@@ -302,7 +303,7 @@ never selects a workspace.
 
 **On the device.** `DraftStore` keeps one state per page and separates four kinds of work:
 
-- An unfinished capture is what the teacher is writing, one for the Feed and one
+- An unfinished capture is what the teacher is writing, one for Capture and one
   for each student. It survives moving around ClassTrace but not a reload, and
   leaving the page or signing out warns first. It is never stored, even
   encrypted: the privacy page says that a note exists only on the page before
@@ -386,7 +387,7 @@ the newest it can read.
 
 - A release reads every earlier format. A draft without a number has format 1.
 - A release leaves a newer format alone. It does not open, change or approve such
-  a draft, because saving it back would drop what it does not know. The Feed says
+  a draft, because saving it back would drop what it does not know. Capture says
   that the page cannot open it, and other drafts keep syncing.
 
 **This check starts with commit `dd94ac6`.** Releases before it ignore the number:
@@ -448,7 +449,7 @@ A draft code must lead to the same key for good.
 Rolling back to a release that reads only the earlier format loses nothing at
 once, but it hides work:
 
-- Drafts in the newer format cannot be reviewed, changed or approved. The Feed
+- Drafts in the newer format cannot be reviewed, changed or approved. Capture
   suggests a reload, which does not help. They still expire seven days after
   capture, so roll forward before the oldest one does.
 - Unsynced work in the newer format waits in its browser under the same limit.
@@ -621,50 +622,42 @@ Database migrations:
 
 These limits protect resource usage and database hygiene; they are not substitutes for ownership or content review.
 
-## Feed and reporting
+## Finding and reporting evidence
 
-- The global evidence feed applies its bounded free-text query inside the
-  authenticated workspace predicate, counts the same predicate, and reads at
-  most 20 records per page.
-- Applied Feed search and page state stay in transient client state and never
-  enter the URL. A workspace-scoped Server Action queries the feed. A browser
-  refresh or navigation away and back resets the feed to unfiltered page 1.
-  Search and pagination exclude evidence for archived students before count,
-  skip, and take.
-- Explore Evidence uses a versioned (v2) direct filter with only result view,
-  student IDs, normalized tag any/all/exclude values, saved evidence-type
-  labels, case-insensitive exact topics, one local-calendar date rule, class
-  IDs, and a photo-presence rule. Unsaved filter edits remain client
-  state, are not encoded in the URL, and reach the server only through an
-  explicit **Show results** or **Update results** action. View changes and
-  pagination query the last applied filters without committing unfinished edits.
-- Explore derives evidence rows, alphabetized student groups, complete counts,
-  and expanded supporting evidence from the same authenticated
-  workspace-scoped predicate. Evidence pages contain 25 rows, student pages 20
-  groups, and supporting-evidence pages 10 rows, each with one lookahead row.
-  The printable Explore report reuses that predicate, returns at most 300
-  records oldest first with the complete count, and is requested only by the
-  explicit Print report action; its question never enters the URL.
-- Explore excludes evidence for archived students. Its class filter means the
+- Capture reads the 15 latest records and the total count for active students.
+  It has no search or paging of its own; older records are found in Explore.
+- Explore, the student page and the student report share one query, versioned in
+  `lib/evidence/explore-evidence-contract.ts` and run by
+  `lib/evidence/explore-evidence.ts`. A student's page and report are that query
+  with one student ID. It holds only result view, text, student IDs, normalized
+  tags matched all or any, saved evidence-type labels, case-insensitive exact
+  topics, one local-calendar date rule, class IDs, and whether a photo or
+  follow-up is required. Every word of the text must appear in the record.
+- `components/explore/use-evidence-search.ts` runs the query from all three pages.
+  Filters apply at once and typing after a short pause. Only the latest request
+  may change what is shown, and a failure keeps the last results.
+- Search text and filters never enter the URL or browser storage. They are kept in
+  page memory by workspace and student (`lib/evidence/remembered-search.ts`), so
+  returning to a page or opening a student's report keeps them. A reload or
+  sign-out clears them.
+- Evidence rows, alphabetized student groups, complete counts and expanded
+  supporting evidence derive from the same authenticated workspace-scoped
+  predicate. Evidence pages contain 25 rows, student pages 20 groups, and
+  supporting-evidence pages 10 rows, each with one lookahead row. Reports read at
+  most 300 records with the complete count and say when they stop short.
+- Evidence for archived students is excluded. The class filter means the
   class relation stored at validation; referenced archived classes remain
   selectable while evidence for active students uses them, and a
   deleted class relation does not exclude otherwise matching evidence.
+- `lib/evidence/student-evidence-overview.ts` checks the active student in the
+  workspace, then counts their types, topics, tags, follow-ups and photos so each
+  filter can say how much it holds.
 - Query definitions, selected IDs, tags, evidence content, and photo bytes are
   not logged or sent to telemetry. Query evaluation checks only the owned photo
   relation and reuses authenticated photo delivery for results.
-- Timeline and report filters stay in transient client state and out of the URL.
-  When the initial timeline contains the entire history, structured filters
-  work on those records in memory. Text search, paginated histories and reports
-  use workspace-scoped Server Actions. Timeline requests recheck the active
-  student and fetch only the matching page and count. Refresh reloads the
-  summary, filter options and unfiltered records.
-- **Print these results** hands the applied filters to the dedicated report route
-  through one `sessionStorage` entry scoped by workspace and student. The entry
-  expires after five minutes, is consumed and deleted when the report mounts,
-  and is cleared on sign-out across tabs. It serves only this navigation.
 - Report grouping and entry selection are client-only page state; they are
   never persisted, and the report summary counts only the included entries.
-- Report date boundaries include the browser’s offset for each boundary so daylight-saving changes and non-UTC teachers are interpreted correctly.
+- Date boundaries include the browser’s offset for each boundary so daylight-saving changes and non-UTC teachers are interpreted correctly.
 - CSV export uses only validated records for the requested owned student and
   labels each row with the class relation stored when that evidence was saved.
 
@@ -696,7 +689,7 @@ archive. The downloaded ZIP is unencrypted.
 
 - Auth failures redirect through Clerk-protected routes.
 - Expected validation/ownership failures return typed errors without revealing whether another workspace owns an ID.
-- Route-level `loading.tsx`, `error.tsx`, and `not-found.tsx` provide safe recovery states. A root `global-error.tsx` covers failures outside the authenticated app boundary and failures in the root layout.
+- Route-level `loading.tsx`, `error.tsx`, and `not-found.tsx` provide safe recovery states. An unknown address under `/app` reaches the app's own not-found page through `app/app/[...missing]`. A root `global-error.tsx` covers failures outside the authenticated app boundary and failures in the root layout.
 - Unexpected boundary failures display an opaque `CT-S-` server-digest reference or `CT-C-` client reference, offer Next.js retry, and link to the existing Help and Feedback form without attaching raw error details.
 - Next.js request instrumentation logs server references with only the route template and framework failure classification. A narrow registration action logs the same displayed client reference when the server remains reachable; neither log path includes error messages, stacks, concrete URLs, request data, or teacher/student content.
 - Sentry receives scrubbed exception types and stack frames, safe opaque error references, known parameterized ClassTrace route templates, allowlisted capture mechanisms, runtime/release metadata, sampled timing, and static operation labels for unexpected action/domain failures that the application catches and maps to safe UI results. Recognized Prisma, PostgreSQL, JavaScript, and React production-invariant failures receive a fixed plain-language title plus allowlisted source, type, code, operation-stage, failure-kind, and ClassTrace schema-object tags. React hydration invariant `418` also retains only its `text` or `html` mismatch subtype. Parsed React component-stack frames may retain identifier-shaped component symbols and safe source locations, but never the raw component-stack string. Browser and OS names plus major versions and the desktop/mobile/tablet device class are normalized from fixed allowlists. A safe title may say `Database setup is missing a required table: BetaAgreementAcceptance (Prisma P2021) while resolving the current workspace for evidence.save`; it never contains IDs or teacher-entered content. SDK collection and final send hooks remove user identity, IP-derived data, cookies, headers, bodies, query parameters, hashes, concrete request URLs, breadcrumbs, local variables, database values, arbitrary context, unrecognized provider metadata, user-controlled error messages, component props/rendered text, attachments/screenshots, and device models. Session Replay and Sentry log shipping are disabled. Sentry ingestion can still infer an IP address from the connection, so the Sentry project must keep "Prevent Storing of IP Addresses" enabled.

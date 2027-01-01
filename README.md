@@ -11,11 +11,11 @@ ClassTrace is currently an invitation-only limited beta for fictional or synthet
 ## Product
 
 - Organizes a teacher-owned roster by class.
-- Captures text notes from a global evidence feed, for one student or the same note for several. Each student gets a separate draft.
+- Captures text notes from one global Capture page, for one student or the same note for several. Each student gets a separate draft.
 - Resolves exactly one roster student before evidence can be saved.
 - Uses deterministic parsing to suggest structured fields.
 - Requires teacher approval before permanent save, in review or, for a simple note or photo about one student, straight from the composer.
-- Provides a bounded feed, explicit multi-condition Explore retrieval, student timeline, printable report, and one-student CSV export.
+- Finds saved evidence by typing or filtering in Explore and on each student's page, and prints what was found as a report. One student's whole record exports as CSV.
 - Supports permanent evidence deletion, plus archive/restore for students and classes and permanent delete for students.
 
 ClassTrace is not a gradebook, SIS, IEP writer, parent communication tool, admin dashboard, analytics product, file repository, or generative-AI system.

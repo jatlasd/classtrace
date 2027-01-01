@@ -65,8 +65,8 @@ export function FirstNotes({
         </p>
       ) : hasOwnNote ? (
         <p className="mt-3 max-w-[52ch] text-[17px] leading-relaxed text-fg-2">
-          Start with a student’s @ name, then say what happened. Capture it,
-          and you can check it before anything is saved.
+          Start with a student’s @ name, then say what happened. Approve it if
+          the filing looks right, or save a draft to check first.
         </p>
       ) : (
         <>

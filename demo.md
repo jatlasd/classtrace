@@ -272,16 +272,14 @@ After a separately authorized reset, the canonical data should support:
 
 - **Capture and roster:** all 14 handles resolve to one student in the right
   class, with 5 math, 5 ELA, and 4 study-skills students to browse.
-- **Evidence feed:** 50 records on the first page and 31 on the second, with
-  several students and all three classes on both pages.
+- **Latest evidence:** the 15 newest records with a link to search all 81.
 - **Search:** try `@jeremy`, `@rowan`, `#organization`, `#support`,
-  `place-value`, `regrouping`, and `8th Grade Study Skills`. Feed search filters
-  the currently loaded page; Explore Evidence searches saved evidence across
-  the workspace and supports student/class/tag conditions.
-- **Timelines and reports:** compare Jeremy's 17 records with Owen's single
+  `place-value`, `regrouping`, and `8th Grade Study Skills` in Explore, which
+  searches saved evidence across the workspace.
+- **Student pages and reports:** compare Jeremy's 17 records with Owen's single
   observation. An August 31–September 15 report includes the per-student totals
   above; a September-only report includes just that month's observations.
-- **Photos:** Explore distinguishes 12 records with photos from 69 without.
+- **Photos:** the Photo filter in Explore finds 12 records.
 - **CSV exports:** each student exports exactly their own history, with the
   approved note preserved and photo presence indicated.
 

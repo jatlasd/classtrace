@@ -41,8 +41,8 @@ for conversations, documentation, or print.
 
 The product is an invitation-only limited beta. Existing users sign in; a new
 teacher must be approved or invited before creating an account. Before teacher
-product access, every teacher completes a versioned six-step beta
-acknowledgement, which permits only fictional or synthetic student
+product access, every teacher agrees to six versioned beta statements
+on one page, which permit only fictional or synthetic student
 information during the beta. That posture does not represent ClassTrace as production-ready,
 compliant, district-approved, or a system of record.
 
@@ -50,7 +50,8 @@ compliant, district-approved, or a system of record.
 
 Confirmed capability:
 
-- Class-first roster management and capture from a global feed.
+- Setup with a practice class or the teacher's own, then class-first roster
+  management and global capture. Students shows who has gone without a note.
 - One capture may give up to ten students the same note and photo. Each gets a
   separate draft. Different observations are captured separately.
 - A draft may name one active roster student or one unmatched mention; review
@@ -69,12 +70,13 @@ Confirmed capability:
   device and finish review on another. They are encrypted on the device first,
   with a draft code ClassTrace never receives and the teacher enters once per
   browser. A draft lasts until approval, deletion, or seven days after capture.
-- Paged global feed, student timeline, date-filtered printable report, and
-  one-student CSV export.
-- Explore Evidence runs an explicit transient question across active saved
-  evidence using student, exact normalized tag, local-calendar date,
-  class-at-validation, and photo-presence conditions. It returns either paged
+- Latest evidence beside the composer, a searchable page for each student, a
+  printable report and one-student CSV export.
+- Explore searches the words of active saved evidence and filters it by student,
+  exact normalized tag, type, topic, local-calendar date, class at validation,
+  follow-up and photo. It returns either paged
   evidence or alphabetical student groups with inspectable supporting records.
+  Searches are never stored.
 - Intentional permanent-delete paths for evidence and students, and
   archive/restore paths for students and classes.
 - Settings Help and Feedback sends a bounded support report through Resend
@@ -101,9 +103,9 @@ Confirmed constraints:
   Stacy, Jeff, Mary, Nina, Caleb, Owen, Tessa, Jonah, Iris, Rowan, Eli, Lena,
   and Miles. Do not use real student names or `Jayden`.
 
-Preferred vocabulary: Capture, Evidence feed, What happened?, Review before
-saving, Evidence note, Student, Class, Tags, Follow-up, Timeline, Report,
-Validate. Avoid intelligence, insights, automation, compliance,
+Preferred vocabulary: Capture, What happened?, Save draft, Approve and save,
+Latest evidence, Evidence note, Student, Class, Tags, Follow-up, Report,
+teacher-approved. Avoid intelligence, insights, automation, compliance,
 case-management platform, data lake, and AI-powered documentation.
 
 ## Brand Commitments

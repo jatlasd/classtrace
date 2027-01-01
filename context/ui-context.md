@@ -27,7 +27,7 @@ Priority order:
 - Reserve marigold for one point of attention with petrol text. Identify
   drafts, changed filters and saved records with words and shape as well.
 - Reserve Danger for invalid and destructive states.
-- Use a fine line and evidence type marks for the saved trace. The Feed uses
+- Use a fine line and evidence type marks for the saved trace. Latest evidence uses
   ruled day groups with the same marks.
 - Color evidence types only by the families in `DESIGN.md`, always with the
   icon and label.
@@ -54,8 +54,8 @@ Keep the logo link named in both layouts.
   compact active-student quick-jump sits beside Sign out.
 - Below `lg`, the tab bar keeps the same four destinations one tap away and
   shows how many drafts are waiting. There is no top header or menu: each page
-  names itself. Students holds the student quick-jump. Settings holds Sign out
-  and the trust/support links, with the account and draft code first.
+  names itself. Students has its own search. Settings holds Sign out beside the
+  account, then the draft code.
 - Tapping the open page's tab returns to its top.
 - Capture remains the first destination and the visual center of the product.
   Student timelines and reports activate Students without joining global nav.
@@ -64,15 +64,19 @@ Keep the logo link named in both layouts.
 
 ## Core composition
 
+- Setup comes before Capture and stands in its place: one practice class or the
+  teacher's own, then a first note. Never send a new teacher to another page to
+  get started.
 - Capture supports writing a sentence or attaching one photo before choosing a
   student. A roster picker and typed `@student` mentions use the same resolution
   rules. The teacher can add `#tags` while writing.
 - On a student's own pages, Capture opens in place with that student fixed. It
-  never sends the teacher to the Feed, asks for an `@` name, or loses what was
+  never sends the teacher to Capture, asks for an `@` name, or loses what was
   typed when it closes. Reviewing the new draft is offered, not required.
-- Approving from the composer is for one matched student and always shows what
-  will be filed. Keep it secondary to Capture. A failed save becomes a draft; it
-  never asks the teacher to write the note again.
+- The composer shows how a note will be filed while it is written. Approving from
+  there is for one matched student and sits under that filing, as the marigold
+  action. Save draft is always available beside the note. A failed save becomes a
+  draft; it never asks the teacher to write the note again.
 - Keep pending work visible beside saved evidence on desktop and above it on
   phones. Bound the draft list so a long queue does not bury retrieval.
 - Each draft opens directly to review. Prioritize student matching when needed,
@@ -103,16 +107,17 @@ Keep the logo link named in both layouts.
   cards. Evidence type is recognizable before reading and the note is the
   largest text; identity, date, class, structured details, photo, follow-up,
   and actions support scanning.
-- Explore opens on saved records with a category bar and counted Evidence and
-  By student views. Edit one category at a time, preview the combined search,
-  and explicitly apply or undo changes. Applied filters stay with the results.
-- Students groups linked rows by class, with a responsive class index.
-  Class tools open above the roster and student edits open inside the row.
-  The archive holds both student and class restoration.
-- A student timeline prioritizes identity, Capture and the saved trace.
-  Reports & export groups full-history actions. Filters includes type, topic,
-  tag and date controls. Print these results opens a report with the applied
-  filters through a single-use handoff. Reports use print-safe ruled rows.
+- Explore, a student's page and the report share one search box and one row of
+  filters. They apply as the teacher types or chooses; there is no apply step. A
+  filter that is on says what it holds and can be taken off where it is.
+- Students opens with who has gone without a note, then shows the last thing saved
+  about each student. Classes are filters. A class page has one box for adding
+  one name or many, and renaming happens in the heading. The archive holds both
+  student and class restoration.
+- A student's page puts identity and Capture first, then what was saved. Its
+  filters carry into the report.
+- The report on screen is the page that prints. Anything can be unticked to leave
+  it out.
 
 Use Plates for active work, Wells for secondary controls, traces for
 chronological evidence and divided rows for student lists.
@@ -124,12 +129,13 @@ chronological evidence and divided rows for student lists.
 - Dynamic error summaries use a live region and receive focus when the teacher
   must act on them.
 - Pending buttons use a real ellipsis (`…`) and name the pending action.
-- Feed search, Explore queries, and student timeline and report filters use
-  transient client state. Search and filter edits apply through explicit
-  submission. View changes and pagination use the last applied query.
+- Search text and filters apply at once, stay out of the URL and are kept in page
+  memory until a reload or sign-out. Results dim while newer ones load, and the
+  count is announced.
 - Destructive actions state permanence, require confirmation, and restore a
   predictable focus position on cancel.
 - Empty states explain the next useful action without marketing language.
+- A page keeps its title and shape while it loads.
 
 ## Accessibility and responsive behavior
 
@@ -150,9 +156,10 @@ chronological evidence and divided rows for student lists.
 
 ## Voice
 
-Use direct teacher language: Capture, Explore, Show results, Update results,
-What happened?, Review before saving, Evidence note, Student, Class, Tags,
-Follow-up, Trace, Timeline, Report, Validate, Archive, Delete.
+Use direct teacher language: Capture, Explore, What happened?, Save draft,
+Approve and save, Evidence note, Student, Class, Tags, Follow-up, Trace, Report,
+Archive, Delete. Say “teacher-approved” for what a teacher has checked. A button
+says what happens when it is pressed.
 
 Do not use AI, insights, intelligence, compliance, district-approved,
 case-management platform, automation, or generated-document language.
@@ -165,8 +172,8 @@ case-management platform, automation, or generated-document language.
   blobs, scrapbook styling, handwritten type, doodles, tape, or sticky notes.
 - No rainbow tags, competing accent palette beyond the evidence type families, giant soft shadows, or stacks of
   nested floating cards.
-- No eyebrow labels above headings, and no em dashes in product copy or page
-  titles. Real state badges are fine.
+- No eyebrow labels above headings, no em dashes in product copy or page titles,
+  and no middle dots between details. Use commas or spacing. Real state badges are fine.
 - No broad `transition-all`; animate only the property that communicates state.
 - No new one-off button, field, brand, evidence, or confirmation vocabulary
   when a shared pattern exists.

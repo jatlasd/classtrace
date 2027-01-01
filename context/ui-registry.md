@@ -70,15 +70,15 @@ Files: `app/app/layout.tsx`,
 | Workspace | Padded by `--app-tab-bar`, which includes the safe area and is zero at `lg` |
 
 Primary order is Capture, Explore, Students, Settings. Below `lg` there is no
-header or route label. Sign out and trust/support links are in Settings, and the
-site footer carries the brand.
+header or route label. Sign out is in Settings, and the site footer carries the
+brand and the trust/support links.
 
 The shared student quick-jump is a labeled combobox over active students in the
 current workspace. It matches display name, `@mentionHandle`, and local student
-ID; results include class and handle context, support arrow keys/Enter/Escape,
-announce result counts, and navigate directly to the selected timeline.
+ID, with names that start that way first. Results include class and handle
+context, support arrow keys/Enter/Escape and announce how many there are. The
+first match is chosen while typing, so Enter opens it.
 Results open inline inside the student switcher and over the page elsewhere.
-Below `lg` it sits at the top of Students.
 
 ## Surfaces, spacing, and radius
 
@@ -90,9 +90,9 @@ Below `lg` it sits at the top of Students.
   rounding is established for major calls to action, search, tabs, filter
   values, and circular icon/identity controls.
 - App pages use `px-4 sm:px-6 lg:px-8`; Explore, Students and Settings use `py-6 lg:py-10`.
-  Feed is slightly tighter at `py-5 sm:py-8 lg:py-10`.
-- Timeline and report use `max-w-[880px]`; Explore and Students use
-  `max-w-[1100px]`; desktop Feed and navigation use `max-w-[1240px]`.
+  Capture is slightly tighter at `py-5 sm:py-8 lg:py-10`.
+- A student's page and the report use `max-w-[880px]`; Explore and Students use
+  `max-w-[1100px]`; desktop Capture and navigation use `max-w-[1240px]`.
 - `shadow-lift` is used for landing screenshots, overlays, menus and mobile
   sheets. Do not nest lifted surfaces.
 
@@ -131,8 +131,15 @@ text, Faint Ink placeholder, and petrol border with a four-pixel Live Soft
 focus halo. `Textarea` adds relaxed leading and an 80px minimum height.
 
 Visible labels use `.label text-fg-2`. Invalid fields add Danger and adjacent
-accessible error copy. Search may opt into full rounding. Multi-select values
-use Live Soft pills with named, keyboard-reachable removal controls.
+accessible error copy. Search may opt into full rounding.
+
+### Filter pills
+
+File: `components/ui/filter-pill.tsx`
+
+One row of rounded buttons above what they narrow. A pill fills with Ink while it
+is on and its name says what it holds. The row wraps, and scrolls sideways on
+phones. Used by Explore, Students, a student's page and the report.
 
 ### Confirmation
 
@@ -140,51 +147,66 @@ Inline confirmation uses a rounded panel with a semantic left rule: Well for
 ordinary confirmation, Danger Soft for destructive confirmation. Escape cancels
 and restores trigger focus. Student archive and deletion focus Cancel first.
 
+## First class and first note
+
+Files: `components/onboarding/class-setup.tsx`,
+`components/onboarding/first-notes.tsx`
+
+- `/app/feed` shows setup until there is a student to write about. An Ink panel
+  offers the practice class and lists its made-up students. Beside it the teacher
+  can name a class and its students in one form. A class that exists but is empty
+  asks only who is in it.
+- Until something is saved, three example notes about the teacher's own students
+  stand where Latest evidence will be. Choosing one writes it in the composer.
+  The heading becomes “Now check it” once there is a draft.
+
 ## Capture composer
 
-File: `components/dashboard/quick-capture-card.tsx`
+Files: `components/dashboard/quick-capture-card.tsx`,
+`components/dashboard/capture-filing.tsx`
 
 - The ink composer contains a labeled white sentence field with sea glass focus,
   18px system sans, 28px leading and a three-line minimum. The mention
   highlighter and textarea share metrics.
-- Choose a student inserts a roster mention without replacing existing text.
+- Student inserts a roster mention without replacing existing text. Recent
+  students are one tap beside it, and an unmatched name offers “Did you mean”.
   Typed mentions still work. The matched name and class, or the number of
   students, then sits beside Add, which puts another student next to the names.
   Typing `#` suggests existing tags with prefix matches first and allows new tags.
 - Camera and library buttons operate hidden file inputs. A local photo preview
   includes privacy guidance, replacement and removal.
-- Capture and Ctrl/Command+Enter create one draft for each student and refocus
-  the composer. An unmatched mention or an unassigned photo can proceed to
-  review.
-- “Approve and save” is the quieter outlined button, at the far side from
-  Capture, and has no shortcut. It is enabled for one matched student with
-  nothing left to settle, and absent for several. “Files as” shows the type and
-  details that will be saved; “Saves” shows the note when taking out an @ name
-  or a line break changed it. Under 360px the two buttons stack at full width.
+- “Files as” appears under the field as the teacher writes, with the type mark
+  and the details that will be saved. It is not announced, because it changes
+  while typing. “Saves” shows the note when taking out an @ name or a line break
+  changed it.
+- “Save draft”, in Ink inside the field, and Ctrl/Command+Enter create one draft
+  for each student and refocus the composer. With several students it reads “Save
+  3 drafts”. An unmatched mention or an unassigned photo can proceed to review.
+- “Approve and save” is the full-width marigold button under the filing. It is
+  there only for one matched student with nothing left to settle, never for
+  several, and has no shortcut.
 - Approving clears the composer at once. A toast says it is saving until there
   is an answer, then confirms or offers Review of the draft it became.
-- With several students, the line above Capture names everyone who gets the
-  note. Names that are not side by side, or more than ten, block capture. A photo
+- With several students, the line under the field names everyone who gets the
+  note. Names that are not side by side, or more than ten, block saving. A photo
   waits for "Use for all" or removal, and asks again when a student it was not
   confirmed for is named.
-- What is written stays through navigation, separately for the Feed and each
-  student, until it is captured, removed or the page is reloaded.
+- What is written stays through navigation, separately for Capture and each
+  student, until it is saved, removed or the page is reloaded.
 - With a fixed `student`, the heading names them, the picker and `@` suggestions
-  go, and any other `@` name blocks capture.
+  go, and any other `@` name blocks saving.
 
 ## Student capture dialog
 
 File: `components/students/use-student-capture.tsx`
 
-- Student timeline and report pages open the capture card in a dialog and render
-  it once per page. It stays mounted while closed, so it can focus the note in
-  the same tap.
+- A student's page opens the capture card in a dialog and renders it once. It
+  stays mounted while closed, so it can focus the note in the same tap.
 - It opens at the top of the screen, focuses the note, traps focus, closes from
   Escape, the backdrop or its close button, and returns focus to its opener.
-- Capturing closes it and shows the shared toast with Review, which opens that
-  draft on the Feed. Approving closes it too, and the page loads the new record
-  once it is saved. A report with unapplied filters waits until they are applied
-  or undone.
+- Saving a draft closes it and shows the shared toast with Review, which opens
+  that draft on Capture. Approving closes it too, and the page loads the new
+  record once it is saved.
 - Until every active student has a class, Capture opens Students instead.
 
 ## Toast
@@ -274,7 +296,7 @@ Files: `components/dashboard/draft-review-queue.tsx`,
 Files: `components/drafts/connect-browser.tsx`,
 `components/settings/draft-code-settings.tsx`
 
-- A browser without the code shows the connect form with the drafts on the Feed
+- A browser without the code shows the connect form with the drafts on Capture
   and in Settings. It says how many drafts are waiting, where to find the code,
   and accepts the code in any case or spacing. Dashes appear as the teacher types
   or pastes. The field is plain text, not a password field, so a password manager
@@ -286,41 +308,35 @@ Files: `components/drafts/connect-browser.tsx`,
   “No device has the code” toggles a disclosure with an outlined Cancel and close button. Its confirmation states
   that waiting drafts will be deleted and saved evidence is not affected.
 - After creating a code, Capture reminds the teacher to keep a private copy or connect another browser until they dismiss it or view the code in Settings. Dismissing it does not count as viewing the code. Sign-out always confirms, and removes nothing while ClassTrace can't be reached. Its panel is destructive (“Sign out anyway”) only when unsaved work or an unfinished capture would be lost, saved drafts need a code made here and never viewed, or drafts could not be checked. Otherwise it is neutral (“Sign out now”). “Stay signed in” always has the focus.
-- Settings shows the code only on request, in a Well, with Hide draft code
-  beside it. There is no copy button.
+- Settings holds the code's place with dots and shows it only on request, so
+  nothing moves. There is no copy button.
 
-## Feed and saved evidence trace
+## Latest evidence
 
 Files: `components/dashboard/evidence-feed.tsx`,
-`components/dashboard/evidence-feed-header.tsx`,
-`components/dashboard/evidence-feed-controls.tsx`,
 `components/dashboard/saved-evidence-section.tsx`,
 `components/dashboard/saved-evidence-row.tsx`
 
-- At `lg` the Feed uses a 1240px two-column layout. The sticky composer and
+- At `lg` Capture uses a 1240px two-column layout. The sticky composer and
   draft list occupy two fifths of the available width. Smaller screens stack
-  them above Saved evidence within 44rem.
-- Search applies only on submission. Applied queries and pagination stay out
-  of the URL. A visible Clear search action resets an applied query.
+  them above Latest evidence within 44rem.
+- The 15 latest records are shown without search or paging. “Search all 81” in
+  the heading and “See older evidence in Explore” below the list lead on.
 - Sticky day headings separate ruled rows with a 36/40px evidence type mark in
   the left gutter, then the linked name, type label and class.
   Each row leads with the approved note and supports details, tags, follow-up
   and an optional photo.
-- Saved feed rows do not repeat a Validated badge. Their location below the
-  saved-date heading and accessible article label establish permanence.
-- Delete remains visible on touch layouts and may recede until row hover/focus
-  at desktop. Permanent confirmation uses Danger Soft and explicit copy.
+- Rows carry no approval badge. Their place under a saved date and the
+  accessible article label establish permanence.
 - Work samples are bounded and uncropped beside text from `sm`, below text on
   smaller screens. Photo-only records remain supported.
-- Twenty-record pagination uses compact controls by the result heading and full
-  Newer evidence / Older evidence actions below the trace. Both retain the
-  applied search and target the result heading.
 
 ## Shared evidence presentation
 
 Files: `components/evidence/evidence-record-content.tsx`,
 `components/evidence/evidence-classification.tsx`,
-`components/evidence/validated-stamp.tsx`,
+`components/evidence/highlighted-text.tsx`,
+`components/evidence/use-evidence-deletion.tsx`,
 `components/evidence/photo-thumbnail.tsx`
 
 - The teacher-approved Evidence note or legacy summary is the first reading
@@ -328,7 +344,7 @@ Files: `components/evidence/evidence-record-content.tsx`,
 - Structured summary appears only where it adds information. Legacy-only copy is
   labeled honestly.
 - `EvidenceTypeMark` is a round icon colored by family; `EvidenceClassification`
-  adds the visible label. Feed and timeline rows place the mark in the gutter
+  adds the visible label. Capture and student page rows place the mark in the gutter
   and the label before the note. Explore shows both above the note. Reports and
   draft review keep the type with the other details. Draft review shows the
   mark beside the type and print omits it.
@@ -336,11 +352,14 @@ Files: `components/evidence/evidence-record-content.tsx`,
   strings keep their original text with a neutral tag icon. Records without a
   type use a neutral camera mark in the gutter. Class, topic,
   performance, behavior, and tags use compact system sans text; tags
-  are not colored chips.
+  are not colored chips. A detail that only repeats a tag is left out.
+- Words a search found are marked in the note, names and tags.
+- Delete remains visible on touch layouts and may recede until row hover/focus
+  at desktop. The question “Delete this observation for good?” opens in Danger
+  Soft under the record. Latest evidence and the student's page share it.
 - Follow-up is 13px supporting copy with a marigold left rule and live label.
-- The Validated stamp is an ink circle/check plus the word “Validated.”
-- Default photos are 96/112px rounded thumbnails with cover cropping; feed work
-  samples use bounded, proportion-preserving `object-contain` previews.
+- Default photos are 96/112px rounded thumbnails with cover cropping; work samples on Capture and
+  a student's page use bounded, proportion-preserving `object-contain` previews.
 - Expansion uses an Ink 90% backdrop, contained image, 44px close control,
   Escape/backdrop close, scroll lock, and trigger-focus restoration.
 - Printed photos show the full image without interactive affordances.
@@ -351,42 +370,29 @@ Reuse this component set in every authenticated read surface.
 
 Files: `components/explore/explore-evidence-page.tsx`,
 `components/explore/explore-filters.tsx`,
-`components/explore/explore-multi-select.tsx`,
+`components/explore/explore-results.tsx`,
+`components/explore/suggest-filters.ts`,
+`components/explore/use-evidence-search.ts`,
 `components/explore/explore-report-view.tsx`
 
-- The `1100px` page opens with a visible Explore heading and Print report.
-  An Ink filter bar exposes Student, Date, Tags, Class, Evidence type, Topic,
-  and Photo. Below `lg`, More reveals the last four categories. Sea glass
-  marks the open category. A dot marks a selection in the draft.
-- The editor opens one category at a time. Student, class at capture, type,
-  and topic use searchable lists. Tag selection offers all/any matching,
-  an optional complementary group and exclusions. Date and Photo use radio
-  choices. Exact dates and ranges use labeled date fields.
-- The plain-language search preview sits alongside the editor at `md` and
-  above, and below it on smaller screens. Close preserves unfinished changes.
-  Undo changes restores the applied query. Clear filters stages a reset.
-  Only Show results or Update results applies edits. Invalid dates block
-  submission even while another category is open.
-- The counted Evidence and By student buttons sit above the applied filters.
-  Applied filters reopen the corresponding editor. Records align name and
-  class, note and photo, and date on desktop. On phones the note follows the
-  name and date. Alphabetical student rows expand via the matching record
-  count to show supporting evidence in a white bordered panel. When a student has moved
+- The `1100px` page has a heading and Print report, then one large search box and
+  one row of filter pills: Student, Date, Type, Topic, Tags, Class, Follow-up and
+  Photo. Student and Class are left out when there is only one to choose.
+- The search looks for every typed word in the note, filing, student and class.
+  Under it, up to a few suggestions turn what is being typed into a filter.
+- A pill opens its choices in a panel, with a find box once the list is long.
+  Ticking one applies it at once. Two or more tags can match all or any. Follow-up
+  and Photo switch on and off directly. An invalid date range says so and waits.
+- Clear all sits on the results line while anything is narrowed. Results dim while
+  newer ones load. A failure keeps the last results and offers Try again.
+- The counted Evidence and By student buttons sit above the results. Records align
+  name and class, note and photo, and date on desktop. On phones the note follows
+  the name and date. Alphabetical student rows expand via the matching record
+  count to show supporting evidence. When a student has moved
   classes, distinguish the class recorded at capture from the current class.
-- Explore state is transient. View changes and pagination use the applied
-  query. Applying filters closes the editor and focuses results. Failures
-  retain the last successful results and offer Retry.
-- The outline Print report action is
-  disabled with unapplied edits or no matches. It loads the applied question
-  into an in-page report view (no URL change): "Evidence report" heading, the
-  question in words, matching count, Prepared date, a printed notice when the
-  300-entry cap truncates, then the shared report body (summary, Organize by
-  with Student as the default; Explore reports always name students, even
-  when one student matches, and every printed entry carries its student's name
-  under the date so continuation pages stay attributable; printed pages repeat
-  "Evidence report" and "Page N of M" in the foot margin; include controls,
-  print rules). Back to results restores the same results and refocuses Print
-  report.
+- Print report is disabled while a search is running or nothing matches. It opens
+  the shared report in place, with no URL change, and Back to results refocuses
+  Print report.
 
 Keep the records central. Avoid metric cards, charts, generated summaries,
 and database-filter jargon.
@@ -394,87 +400,73 @@ and database-filter jargon.
 ## Students and roster
 
 Files: `app/app/roster/page.tsx`,
+`components/roster/students-overview.tsx`,
+`components/roster/new-class.tsx`,
+`components/roster/class-heading.tsx`,
 `components/roster/class-roster-manager.tsx`,
-`components/roster/roster-student-row.tsx`,
-`components/roster/manual-student-entry-form.tsx`
+`components/roster/add-students-form.tsx`,
+`components/roster/student-names-field.tsx`,
+`components/roster/roster-student-row.tsx`
 
-- The `1100px` overview pairs a sticky class index and counts with grouped
-  linked student rows. On smaller screens Jump to class discloses the index.
-  New class and View archive remain reachable before the list. When all
-  classes are archived, first-class setup still offers the archive.
-- A Well initial, name and handle identify a student. Saved observations and
-  Last observation have desktop column headings and inline labels on phones.
-  `RelativeDay` emphasizes gaps of at least 14 days in semibold petrol.
-  One workspace-scoped grouped query supplies activity for active students.
-- The class page opens Add student, Paste list or Class settings in a Plate
-  above the roster. Switching tools preserves unfinished input. The first
-  student form starts open. Preview checks pasted rows before saving and
-  editing the list invalidates the preview.
+- The `1100px` overview opens with how many students there are and how many have no
+  note from the last two weeks. One action lists the longest gaps first. A search
+  and class pills narrow the list, which is grouped by class.
+- Each linked row has a Well initial, the name, the last thing saved, when that
+  was and how many records there are. Gaps of at least 14 days are semibold
+  petrol. One workspace-scoped grouped query supplies this.
+- New class opens in place. With every class archived, first-class setup still
+  offers the archive.
+- A class page's heading holds Rename, which edits the name where it stands, and
+  Archive class. One “Add students” box takes one name or a pasted list and
+  reports any line it can't use without losing the rest.
 - Manage opens an inline edit form and separate archive and delete actions.
   Unassigned students appear first on the overview. The archive lets the
   teacher restore classes and choose an active class for a returning student.
 
-## Student timeline and report
+## Student page
 
-Files: `components/students/student-timeline-page.tsx`,
-`components/students/student-report-page.tsx`,
-`components/reports/evidence-report-body.tsx`,
-`components/students/student-report-filters.tsx`,
-`components/students/student-evidence-filter-fields.tsx`
+File: `components/students/student-timeline-page.tsx`
 
-- Both use an `880px` work area.
-- Students and Switch student frame the timeline header. Name, handle, class
-  and optional local ID identify the student. Reports & export beside Capture
-  discloses the full date span, Print report and Export CSV.
-- The unfiltered Evidence heading includes the observation count, follow-ups
-  and last observation date. Filters contains up to four frequent tags for
-  immediate filtering. The Ink bar pairs search with Filters.
-  Type, topic, tags and dates apply explicitly. Unapplied field changes can
-  be undone. The applied values and Clear stay with the results.
-  Complete timelines apply structured filters in memory. Text searches,
-  paginated timelines and reports use workspace-scoped Server Actions.
-  The shared filter fields validate dates before submission.
-- The Evidence heading shows the matching count and compact Newer/Older paging;
-  a filtered timeline with matches adds an outline Print these results button.
-  It passes applied filters through a single-use session handoff and opens the
-  dedicated report URL. Full paging repeats below the trace. Successful queries
-  move focus to the Evidence heading and announce the result count and page.
-- Timeline, empty-state, and report Capture actions preserve the active student
-  in the Capture URL. The feed validates that value within the current
-  workspace, selects the mention in the composer, and focuses the composer; an
-  unavailable value falls back to generic Capture with a safe message.
+- An `880px` page. Students and Switch student frame the header. Name, class,
+  handle and optional local ID identify the student, with “Print or export” beside
+  the marigold Capture for that student.
+- From four records on, the Explore search box and pills appear. Follow-up and the
+  five most used tags come first, each with how many records it holds. More tags
+  has the rest. “11 of 17 observations” and Clear all stay with the results.
 - Evidence is grouped by sticky month labels and uses the open trace with
-  evidence type marks as nodes. Dates sit beside notes on wider screens and above them on phones.
-  Entries show compact details, uncropped work samples and follow-up.
-  As on the Feed, the saved trace itself establishes permanence.
-- A student with no history retains the capture-oriented empty state without
-  retrieval controls. A filtered trace with no matches instead offers a clear
-  action. Print report and Export CSV always cover the full history.
-- The ruled report header names the student, class and optional local ID.
-  The handle and unfiltered "All dates" label appear on screen. Print places
-  "Evidence report" and the preparation date opposite the student. The
-  "Filtered to" line lists the applied date range, type, topic, tags ("#a or
-  #b"), search text and match count, including for date-only filters.
-- The screen-only Filters toggle opens the filter Well with search text,
-  shared filter fields, Apply filters and Clear filters. A timeline handoff
-  prefills and opens the Well. While edits are unapplied or a handoff is
-  pending or failed, a status line appears under the toggle, Print / Save as
-  PDF is disabled, and browser print shows only a "This report was not
-  printed" notice. A ruled bar offers Organize by (Date by month, Evidence
-  type, Topic), the included-entry count and Include all / Include none.
-- Summary covers only included entries. Print puts the actual date span and
-  validated entry count on one line with photo and follow-up counts when
-  present. The dated follow-up list precedes the evidence. When multiple
-  follow-ups print, numbers connect them to their entries across groups.
-- Each entry appears once in a ruled group, oldest to newest. On screen each
-  has a Validated stamp and an Include checkbox. Excluded entries dim. The
-  class at capture appears when it differs from the student header. Compact
-  counts by type, performance, behavior and tag follow the evidence.
-- Print starts with the shared signature and omits controls, excluded entries and empty groups. The date sits
-  beside the approved note, supporting details and full work sample. Keep
-  group headings with their first entry and avoid splitting entries that fit
-  on a page. Browsers with page margin boxes repeat "<Student> · Evidence
-  report", "ClassTrace" and "Page N of M" at the foot of each page.
+  evidence type marks as nodes. Date and weekday sit beside notes on wider screens
+  and above them on phones. Entries show compact details, uncropped work samples,
+  follow-up and Delete.
+- A student with no history has one Capture action and no search.
+
+## Evidence report
+
+Files: `components/reports/evidence-report.tsx`,
+`components/students/student-report-page.tsx`,
+`components/explore/explore-report-view.tsx`
+
+- The screen shows the white `880px` sheet that will print. A student's report and
+  Explore's report share it.
+- A sticky bar holds the way back, how many “teacher-approved entries” will
+  print, how many are left out, and “Print or save as PDF”. Under it a student's
+  report has the same filters as the student's page, carried over from there, and
+  “Export all 17 as CSV”, which always covers everything.
+- Group by offers Date, Type and Topic, and Student first in Explore. Each entry
+  has a tick; an unticked one fades and does not print. Untick all and Tick all
+  cover the whole report.
+- While a search is running, or after it fails, Print is disabled and browser
+  print shows only a notice.
+- The sheet has the signature, the student or “Evidence report”, class, handle and
+  local ID, the preparation date and the question in words. Summary covers only
+  ticked entries: date span, entry, photo and follow-up counts, and the dated
+  follow-up list. Numbers connect several follow-ups to their entries.
+- Each entry appears once in a ruled group, oldest to newest. The class at capture
+  appears when it differs from the header. Explore's entries always name their
+  student. Compact counts by type, performance, behavior and tag follow.
+- Over 300 entries, the sheet says it holds the first 300 and to choose dates.
+- Print omits controls, unticked entries and empty groups. Keep group headings with
+  their first entry and avoid splitting entries that fit on a page. Browsers with
+  page margin boxes repeat the report name and “Page N of M” at the foot.
 
 ## Landing page
 
@@ -525,21 +517,22 @@ Files: `app/demo/page.tsx`, `components/demo/overview-player.tsx`
 ## Settings and feedback
 
 Files: `app/app/settings/page.tsx`,
+`components/settings/settings-account-header.tsx`,
+`components/settings/draft-code-settings.tsx`,
 `components/settings/help-feedback-form.tsx`
 
-- At `lg`, the `1100px` page pairs the Help and feedback Plate with a
-  20rem account and resources column. Smaller screens get section links
-  above the stacked content.
-- The feedback form uses shared Fields, a resizable description textarea,
-  adjacent field errors, a focused full-form alert after failure, and a live
-  status after success. Validation and delivery failure preserve teacher-entered
-  values; success clears the category, description, and any attached error
-  reference while preserving the reply email.
-- Attached error references appear in a read-only Well.
-- Account details and resources use ruled rows. Sign out explains what
-  leaves this device and reports failures. Everywhere it appears, it first
-  tries to sync, then always confirms, with a warning that matches what would
-  be lost.
+- The heading shares its row with who is signed in and Sign out. Below, ruled
+  sections put the name on the left and what to do on the right at `lg`: Draft
+  code, Your data, Help and feedback. Anything new joins one of these.
+- Your data pairs Download everything with the deletion request page. The warning
+  that the file is not encrypted describes the button.
+- Help asks “What is this about?” with four choices. Choosing one opens the form
+  with a question that fits, a resizable description and the reply email. Errors
+  sit beside their fields, a full-form alert takes focus after failure, and a live
+  status follows success. Failure preserves what was typed.
+- An attached error reference is named in a sentence above the reply email.
+- Everywhere Sign out appears, it first tries to sync, then always confirms, with
+  a warning that matches what would be lost.
 
 ## Acknowledgement, recovery, and operator surfaces
 
@@ -551,13 +544,16 @@ Files: `components/auth/access-page.tsx`,
 - Sign-in and invitation pages share a focused public header, a short
   introduction and the Clerk form or invitation guidance. A loading message
   explains what to do if the form fails to appear. Columns stack on phones.
-- The beta acknowledgement shows one numbered step in a Plate with an Ink
-  progress header. Its Well checkbox row, explicit error, next-step heading
-  focus, and no-partial-persistence behavior remain part of the contract.
-- Unexpected-error recovery uses one `760px` Plate with direct copy, a safe
-  selectable reference, Retry, and Report this problem. It does not expose
-  technical details. Missing pages, classes and students share a centered
-  recovery message with links to the relevant destinations.
+- The beta acknowledgement lists all six statements on one page, each with its own
+  checkbox, and counts how many are checked. Submitting early marks the unchecked ones
+  and moves focus to the message. Nothing is stored until all six are agreed.
+- `components/layout/page-loading.tsx` holds a page's shape while it loads, under
+  its real title when the route alone decides it. Capture holds the composer's
+  place instead.
+- Unexpected-error recovery says to try again and to check before repeating a save,
+  with Try again, Report this problem and a selectable reference. It does not
+  expose technical details. Missing pages, classes and students share a centered
+  recovery message with links to the relevant destinations, inside the app.
 - The operator console stays utilitarian: a bounded ruled user directory with
   optional name/email filtering, safe account metadata and counts, a selected
   account detail, and visibly separate guarded demo, database-deletion, and
@@ -585,8 +581,8 @@ left rule on Live Soft. Action links use shared outline buttons.
   targets `main#main-content`. Navigation is named, active destinations use
   `aria-current`, icon controls have accessible names, focus remains visible,
   and errors are explicit.
-- Color never acts alone. Live/saved state has text and node position; validation
-  has a check and label; selection has pressed state and shape.
+- Color never acts alone. Live/saved state has text and node position; selection
+  has pressed state and shape.
 - Targets approach 44px on mobile. Long teacher text and identifiers wrap.
 - Mobile sheets, the capture dialog and image dialog manage focus, Escape, backdrop close, and body
   scroll intentionally.
