@@ -156,7 +156,14 @@ File: `components/dashboard/quick-capture-card.tsx`
 - Capture and Ctrl/Command+Enter create one draft for each student and refocus
   the composer. An unmatched mention or an unassigned photo can proceed to
   review.
-- With several students, the line beside Capture names everyone who gets the
+- “Approve and save” is the quieter outlined button, at the far side from
+  Capture, and has no shortcut. It is enabled for one matched student with
+  nothing left to settle, and absent for several. “Files as” shows the type and
+  details that will be saved; “Saves” shows the note when taking out an @ name
+  or a line break changed it. Under 360px the two buttons stack at full width.
+- Approving clears the composer at once. A toast says it is saving until there
+  is an answer, then confirms or offers Review of the draft it became.
+- With several students, the line above Capture names everyone who gets the
   note. Names that are not side by side, or more than ten, block capture. A photo
   waits for "Use for all" or removal, and asks again when a student it was not
   confirmed for is named.
@@ -175,7 +182,9 @@ File: `components/students/use-student-capture.tsx`
 - It opens at the top of the screen, focuses the note, traps focus, closes from
   Escape, the backdrop or its close button, and returns focus to its opener.
 - Capturing closes it and shows the shared toast with Review, which opens that
-  draft on the Feed.
+  draft on the Feed. Approving closes it too, and the page loads the new record
+  once it is saved. A report with unapplied filters waits until they are applied
+  or undone.
 - Until every active student has a class, Capture opens Students instead.
 
 ## Toast

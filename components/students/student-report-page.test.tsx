@@ -12,9 +12,16 @@ import {
 import type { StudentReportRecordsResult } from "@/lib/evidence/student-report-records";
 import { normalizeStudentTimelineFilters, type StudentTimelineFilters } from "@/lib/evidence/student-timeline-query";
 
-const mocks = vi.hoisted(() => ({ push: vi.fn(), queryStudentReport: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  push: vi.fn(),
+  queryStudentReport: vi.fn(),
+  saveValidatedEvidence: vi.fn(),
+}));
 
-vi.mock("@/actions/evidence", () => ({ queryStudentReport: mocks.queryStudentReport }));
+vi.mock("@/actions/evidence", () => ({
+  queryStudentReport: mocks.queryStudentReport,
+  saveValidatedEvidence: mocks.saveValidatedEvidence,
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mocks.push }),
 }));
@@ -112,6 +119,41 @@ describe("StudentReportPage", () => {
     expect(screen.getByText("Covers 1 entry")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Capture something" }));
     expect(screen.getByRole("dialog", { name: "Capture for Mary" })).toBeTruthy();
+  });
+
+  it("includes evidence approved from the report once its filters are settled", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    mocks.saveValidatedEvidence.mockResolvedValue({ success: true });
+    const saved = { ...record, id: "evidence_2", evidenceNote: "read two pages" };
+    mocks.queryStudentReport.mockImplementation(async ({ filters }) =>
+      response(filters, {
+        ...initialReport,
+        totalEvidenceCount: 2,
+        evidenceRecords: [record, saved],
+      })
+    );
+    await renderReport();
+    openFilters();
+    const searchText = screen.getByLabelText("Search text");
+    fireEvent.change(searchText, { target: { value: "pages" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Capture something" }));
+    fireEvent.change(screen.getByLabelText("What happened with Mary?"), {
+      target: { value: "read two pages" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Approve and save" }));
+    expect(await screen.findByText("Saved to Mary’s trace.")).toBeTruthy();
+    // Loading now would throw away the filter being typed.
+    expect(mocks.queryStudentReport).not.toHaveBeenCalled();
+    expect(printButton().disabled).toBe(true);
+
+    fireEvent.change(searchText, { target: { value: "" } });
+    await waitFor(() => expect(screen.getByText("Covers all 2 entries")).toBeTruthy());
+    expect(screen.getByText("read two pages")).toBeTruthy();
+    expect(mocks.queryStudentReport).toHaveBeenCalledExactlyOnceWith({
+      studentId: student.id,
+      filters: noFilters,
+    });
   });
 
   it("applies the handoff once in StrictMode, deletes it immediately, and blocks printing until the response", async () => {

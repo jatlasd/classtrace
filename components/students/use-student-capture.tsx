@@ -5,11 +5,16 @@ import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type MouseEvent,
   type ReactNode,
 } from "react";
+import {
+  approveCapture,
+  type ApprovedCapture,
+} from "@/components/dashboard/approve-evidence";
 import {
   QuickCaptureCard,
   type Capture,
@@ -24,6 +29,13 @@ import type { StudentCaptureSettings } from "@/lib/students/student-capture-sett
 
 const TOAST_MS = 6_000;
 
+type CaptureToast = {
+  kind: "draft" | "unsaved" | "saving" | "saved";
+  message: string;
+  /** Offers to review this draft. */
+  draftId?: string;
+};
+
 const TAB_STOPS =
   "button:not([disabled]), textarea:not([disabled]), input:not([disabled])";
 
@@ -37,9 +49,15 @@ export function useStudentCapture({
   student,
   isReady,
   tagSuggestions,
+  isPageBusy,
+  onSaved,
 }: StudentCaptureSettings & {
   workspaceId: string;
   student: CaptureRosterStudent;
+  /** The page is loading or has filters to apply, so it cannot reload yet. */
+  isPageBusy: boolean;
+  /** Evidence was saved from here, so what the page shows is out of date. */
+  onSaved: () => void;
 }): {
   openCapture: (event: MouseEvent<HTMLButtonElement>) => void;
   captureDialog: ReactNode;
@@ -48,17 +66,26 @@ export function useStudentCapture({
   const { closed } = usePageDrafts(workspaceId);
   const [isOpen, setIsOpen] = useState(false);
   const [openCount, setOpenCount] = useState(0);
-  const [addedDraftId, setAddedDraftId] = useState<string | null>(null);
+  const [toast, setToast] = useState<CaptureToast | null>(null);
+  const [savedCount, setSavedCount] = useState(0);
+  const reportedCountRef = useRef(0);
   const openerRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
 
   const close = useCallback(() => setIsOpen(false), []);
 
   useEffect(() => {
-    if (!addedDraftId) return;
-    const timer = window.setTimeout(() => setAddedDraftId(null), TOAST_MS);
+    if (!toast || toast.kind === "saving") return;
+    const timer = window.setTimeout(() => setToast(null), TOAST_MS);
     return () => window.clearTimeout(timer);
-  }, [addedDraftId]);
+  }, [toast]);
+
+  const reportSaved = useEffectEvent(onSaved);
+  useEffect(() => {
+    if (isPageBusy || reportedCountRef.current === savedCount) return;
+    reportedCountRef.current = savedCount;
+    reportSaved();
+  }, [isPageBusy, savedCount]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -108,22 +135,49 @@ export function useStudentCapture({
       return;
     }
     openerRef.current = event.currentTarget;
-    setAddedDraftId(null);
+    setToast((current) => (current?.kind === "saving" ? current : null));
     setIsOpen(true);
     setOpenCount((count) => count + 1);
   }
 
   function handleCapture([{ rawNote, photo }]: Capture[]): void {
-    setAddedDraftId(
-      getPageDraftStore(workspaceId).capture({
-        rawNote,
-        rosterStudentId: student.id,
-        photo,
-      })
-    );
+    const draftId = getPageDraftStore(workspaceId).capture({
+      rawNote,
+      rosterStudentId: student.id,
+      photo,
+    });
+    setToast({
+      kind: "draft",
+      draftId,
+      message: `Draft added for ${student.displayName}.`,
+    });
     close();
   }
 
+  async function handleApprove(capture: ApprovedCapture): Promise<void> {
+    const { id, result } = approveCapture(workspaceId, capture);
+    setToast({
+      kind: "saving",
+      message: `Saving to ${student.displayName}’s trace…`,
+    });
+    close();
+    const saved = await result;
+    if (saved.success) {
+      setToast({
+        kind: "saved",
+        message: `Saved to ${student.displayName}’s trace.`,
+      });
+      setSavedCount((count) => count + 1);
+      return;
+    }
+    setToast({
+      kind: "unsaved",
+      draftId: id,
+      message: `${student.displayName}’s observation wasn’t saved. Open its draft to see why.`,
+    });
+  }
+
+  const draftToReview = toast?.draftId;
   const captureDialog = isReady ? (
     <>
       {/* It opens at the top, so a phone keyboard never covers Capture. */}
@@ -147,6 +201,7 @@ export function useStudentCapture({
             focusRequestKey={openCount}
             disabled={closed}
             onCapture={handleCapture}
+            onApprove={(capture) => void handleApprove(capture)}
           />
           <Button
             type="button"
@@ -160,19 +215,22 @@ export function useStudentCapture({
           </Button>
         </div>
       </div>
-      {addedDraftId ? (
+      {toast ? (
         <Toast
-          message={`Draft added for ${student.displayName}.`}
-          onDismiss={() => setAddedDraftId(null)}
+          message={toast.message}
+          isConfirmation={toast.kind === "draft" || toast.kind === "saved"}
+          onDismiss={() => setToast(null)}
           action={
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => router.push(routes.reviewDraft(addedDraftId))}
-            >
-              Review
-            </Button>
+            draftToReview ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => router.push(routes.reviewDraft(draftToReview))}
+              >
+                Review
+              </Button>
+            ) : null
           }
         />
       ) : null}

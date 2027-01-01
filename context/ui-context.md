@@ -70,6 +70,9 @@ Keep the logo link named in both layouts.
 - On a student's own pages, Capture opens in place with that student fixed. It
   never sends the teacher to the Feed, asks for an `@` name, or loses what was
   typed when it closes. Reviewing the new draft is offered, not required.
+- Approving from the composer is for one matched student and always shows what
+  will be filed. Keep it secondary to Capture. A failed save becomes a draft; it
+  never asks the teacher to write the note again.
 - Keep pending work visible beside saved evidence on desktop and above it on
   phones. Bound the draft list so a long queue does not bury retrieval.
 - Each draft opens directly to review. Prioritize student matching when needed,

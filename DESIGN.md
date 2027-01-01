@@ -226,6 +226,12 @@ photo are ready on the teacher's other devices when they turn to them. Each
 browser asks for the draft code once, beside the drafts it opens, and never
 before a teacher can capture.
 
+When a draft isn't needed, an outlined “Approve and save” sits across from
+Capture. It stays quieter than Capture and never shares its shortcut, because it
+makes a permanent record. The student and “Files as” are always in view when it
+can be pressed. If the filing is wrong, Capture leads to the review where it can
+be corrected; the composer never becomes a second review form.
+
 A student's page and report open the same panel in a dialog, headed “What
 happened with Caleb?”. The student is fixed, so no `@handle` is needed. It opens
 at the top of the screen so a phone keyboard leaves Capture visible. Capturing

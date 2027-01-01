@@ -42,6 +42,7 @@ vi.mock("@/lib/drafts/page-draft-store", () => ({
 }));
 
 import { EvidenceFeed } from "@/components/dashboard/evidence-feed";
+import { localDateKey } from "@/lib/drafts/draft-content";
 import { DraftStore } from "@/lib/drafts/draft-store";
 import {
   createBrowserStorage,
@@ -357,6 +358,93 @@ describe("EvidenceFeed capture review", () => {
         evidenceNote: "used tiles",
         sourceDraftId: ids[1],
       });
+    });
+  });
+
+  describe("approving a capture without a draft", () => {
+    function approveAsWritten(text: string): HTMLElement {
+      const composer = screen.getByLabelText("What happened?");
+      fireEvent.change(composer, { target: { value: text } });
+      fireEvent.click(
+        within(screen.getByRole("region", { name: "Capture desk" })).getByRole(
+          "button",
+          { name: "Approve and save" }
+        )
+      );
+      return composer;
+    }
+
+    it("saves the note and its filing at once, and is ready for the next", async () => {
+      let finish!: (result: unknown) => void;
+      mocks.saveValidatedEvidence.mockReturnValue(
+        new Promise((resolve) => (finish = resolve))
+      );
+      renderFeed();
+      await syncDrafts();
+      const composer = approveAsWritten("@Mary struggled with fractions #math");
+
+      // The teacher can write again while it saves, and sees no draft.
+      expect(composer).toHaveProperty("value", "");
+      expect(document.activeElement).toBe(composer);
+      expect(screen.getByText("Saving to Mary’s trace…")).toBeTruthy();
+      expect(screen.getByText("No drafts to review")).toBeTruthy();
+      await waitFor(() => expect(mocks.saveValidatedEvidence).toHaveBeenCalledOnce());
+      const sent = mocks.saveValidatedEvidence.mock.calls[0][0] as FormData;
+      expect([...sent.keys()]).toEqual(["evidence"]);
+      expect(JSON.parse(sent.get("evidence") as string)).toEqual({
+        sourceDraftId: expect.any(String),
+        draftRevision: 0,
+        rosterStudentId: "student_mary",
+        evidenceDate: localDateKey(),
+        evidenceDateOffsetMinutes: new Date().getTimezoneOffset(),
+        evidenceNote: "struggled with fractions #math",
+        summary: "Mary · fractions · struggling · Academic check-in",
+        evidenceType: "Academic check-in",
+        topic: "fractions",
+        performance: "struggling",
+        tags: ["math"],
+        followUpNotes: [],
+      });
+
+      await act(async () =>
+        finish({
+          success: true,
+          evidenceId: "evidence_1",
+          isFirstWorkspaceEvidence: false,
+        })
+      );
+      expect(await screen.findByText("Saved to Mary’s trace.")).toBeTruthy();
+      expect(screen.getByText("Open trace").getAttribute("href")).toBe(
+        "/app/students/student_mary"
+      );
+      expect(mocks.queryEvidenceFeed).toHaveBeenCalledOnce();
+      expect(server.saves).not.toHaveBeenCalled();
+      expect(screen.getByText("No drafts to review")).toBeTruthy();
+    });
+
+    it("keeps the work as a draft when it was not saved", async () => {
+      mocks.saveValidatedEvidence.mockResolvedValueOnce({
+        success: false,
+        error: "Failed to save evidence.",
+      });
+      renderFeed();
+      await syncDrafts();
+      approveAsWritten("@Mary struggled with fractions #math");
+
+      const message = "Mary’s observation wasn’t saved. Open its draft to see why.";
+      const [toast] = await screen.findAllByText(message);
+      expect(toast.closest("[hidden]")).toBeNull();
+      expect(screen.getByRole("button", { name: "Drafts to review, 1" })).toBeTruthy();
+      const dialog = await openQueueFromToast();
+      expect(within(dialog).getByText("Failed to save evidence.")).toBeTruthy();
+
+      fireEvent.click(within(dialog).getByRole("button", { name: "Approve and save" }));
+      expect(await screen.findByText("Saved to Mary’s trace.")).toBeTruthy();
+      const ids = mocks.saveValidatedEvidence.mock.calls.map(
+        ([form]) => JSON.parse(form.get("evidence")).sourceDraftId
+      );
+      // The same ID, so a save whose answer was lost cannot become two records.
+      expect(ids[1]).toBe(ids[0]);
     });
   });
 
@@ -1204,7 +1292,7 @@ describe("EvidenceFeed capture review", () => {
     correct(dialog, "tags", "Tags", "#math, follow-up");
     saveChanges(dialog);
     fireEvent.click(
-      await screen.findByRole("button", { name: "Approve and save" })
+      await within(dialog).findByRole("button", { name: "Approve and save" })
     );
 
     expect(await screen.findByText("Saved to Mary’s trace.")).toBeTruthy();

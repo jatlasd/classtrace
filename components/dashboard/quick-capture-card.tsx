@@ -4,8 +4,11 @@ import { type ChangeEvent, useEffect, useId, useMemo, useRef, useState } from "r
 import { MentionsInput, Mention } from "react-mentions";
 import type { MentionsInputStyle } from "react-mentions";
 import { Button } from "@/components/ui/button";
+import type { ApprovedCapture } from "@/components/dashboard/approve-evidence";
 import { useUnfinishedCapture } from "@/components/dashboard/use-page-drafts";
 import { LocalPhotoPreview } from "@/components/evidence/local-photo-preview";
+import { createDraftContent } from "@/lib/drafts/draft-content";
+import { describeCapture } from "@/lib/drafts/draft-review";
 import { NOTHING_WRITTEN } from "@/lib/drafts/draft-store";
 import { buildCapturePlaceholder } from "@/lib/students/build-capture-placeholder";
 import { parseRawNote } from "@/lib/note-processing/parse-raw-note";
@@ -132,6 +135,8 @@ type QuickCaptureCardProps = {
   disabled?: boolean;
   /** One capture for each student, in the order they were named. */
   onCapture: (captures: Capture[]) => void;
+  /** Saves it as evidence now, with the filing shown beside the button. */
+  onApprove: (capture: ApprovedCapture) => void;
 };
 
 type Guidance = { tone: "ready" | "error"; text: string };
@@ -169,6 +174,35 @@ function groupMessage(
         ? ` You'll resolve ${listNames.format(unknown)} before saving.`
         : ""
     }`,
+  };
+}
+
+/**
+ * What approving this as written would save, or null when it needs a review.
+ * `rewording` is the note to be saved when the teacher could not expect it from
+ * what they typed: taking out an @ name can leave a sentence that reads wrong.
+ */
+function previewApproval(
+  rawNote: string,
+  student: CaptureRosterStudent,
+  hasPhoto: boolean
+): { filing: string; rewording: string } | null {
+  const { blocker, evidenceNote, preview } = describeCapture(
+    createDraftContent({
+      rawNote,
+      capturedAt: Date.now(),
+      rosterStudentId: student.id,
+      photoId: hasPhoto ? "photo" : null,
+    }),
+    student
+  );
+  if (blocker) return null;
+  const asTyped = rawNote
+    .replace(/^@[\w-]+\s+/, "")
+    .replace(/[^\S\n]+/g, " ");
+  return {
+    filing: preview.filing,
+    rewording: evidenceNote === asTyped ? "" : evidenceNote,
   };
 }
 
@@ -218,11 +252,13 @@ export function QuickCaptureCard({
   tagSuggestions = [],
   disabled = false,
   onCapture,
+  onApprove,
 }: QuickCaptureCardProps) {
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
   const choosePhotoRef = useRef<HTMLInputElement | null>(null);
   const takePhotoRef = useRef<HTMLInputElement | null>(null);
   const guidanceId = useId();
+  const approvalId = useId();
   const [{ text: plainText, markup: markupValue, photo }, changeCapture] =
     useUnfinishedCapture(workspaceId, student?.id ?? null);
   const [photoError, setPhotoError] = useState("");
@@ -342,6 +378,17 @@ export function QuickCaptureCard({
       : studentResolution.status === "resolved_one_student" ||
         studentResolution.status === "unresolved_student" ||
         (photo !== null && studentResolution.status === "no_student_mentioned"));
+  const knownStudent =
+    !isGroup && studentResolution.status === "resolved_one_student"
+      ? studentResolution.student
+      : null;
+  const approval = useMemo(
+    () =>
+      knownStudent
+        ? previewApproval(trimmedPlainText, knownStudent, photo !== null)
+        : null,
+    [knownStudent, photo, trimmedPlainText]
+  );
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -389,16 +436,30 @@ export function QuickCaptureCard({
     setPhotoConfirmedFor([]);
   }
 
+  function startNext() {
+    changeCapture(NOTHING_WRITTEN);
+    setPhotoConfirmedFor([]);
+    setPhotoError("");
+    inputRef.current?.focus();
+  }
+
   function handleCapture() {
     if (!canCapture) return;
     const notes = isGroup
       ? groupNotes
       : [{ rawNote: trimmedPlainText, students: studentResolution }];
     onCapture(notes.map((note) => ({ ...note, photo: photo ?? undefined })));
-    changeCapture(NOTHING_WRITTEN);
-    setPhotoConfirmedFor([]);
-    setPhotoError("");
-    inputRef.current?.focus();
+    startNext();
+  }
+
+  function handleApprove() {
+    if (!canCapture || !approval || !knownStudent) return;
+    onApprove({
+      rawNote: trimmedPlainText,
+      student: knownStudent,
+      photo: photo ?? undefined,
+    });
+    startNext();
   }
 
   function handleShortcut(event: React.KeyboardEvent<HTMLDivElement>) {
@@ -585,8 +646,8 @@ export function QuickCaptureCard({
             <p className="label text-live">Photo ready</p>
             <p className="text-[13px] leading-relaxed text-fg-2">
               Use only made-up student work during the beta, and check for
-              identifying details. The photo is encrypted on this device before
-              it syncs.
+              identifying details. A draft’s photo is encrypted on this device
+              before it syncs.
             </p>
           </div>
           <div className="col-span-2 flex flex-wrap gap-1.5">
@@ -639,15 +700,15 @@ export function QuickCaptureCard({
         </p>
       ) : null}
 
-      <div className="mt-4 flex items-center justify-between gap-3">
+      <div className="mt-4 space-y-1 text-[13px] leading-snug text-night-fg [overflow-wrap:anywhere]">
         <p
           id={guidanceId}
           aria-live="polite"
-          className={`min-w-0 flex-1 text-[13px] leading-snug [overflow-wrap:anywhere] ${
+          className={
             isTooLong || guidance?.tone === "error"
               ? "rounded-md bg-danger-soft px-2 py-1.5 text-danger"
-              : "text-night-fg"
-          }`}
+              : undefined
+          }
         >
           {disabled
             ? "Opening capture…"
@@ -658,15 +719,38 @@ export function QuickCaptureCard({
                 : (guidance?.text ??
                   (photo && !student
                     ? "Choose a student now or during review."
-                    : "Capture creates a draft."))}
+                    : "Capture creates a draft. Approve and save skips it."))}
         </p>
+        {/* Not announced, because it changes while the teacher types. */}
+        {approval ? (
+          <div id={approvalId} className="space-y-1">
+            {approval.rewording ? <p>Saves “{approval.rewording}”</p> : null}
+            <p>
+              Files as <span className="font-semibold">{approval.filing}</span>
+            </p>
+          </div>
+        ) : null}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        {isGroup ? null : (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleApprove}
+            disabled={!canCapture || !approval}
+            aria-describedby={approval ? approvalId : undefined}
+            className="h-11 rounded-full border-night-fg/50 px-4 text-[15px] text-night-fg hover:bg-white/15 focus-visible:ring-night-fg focus-visible:ring-offset-fg max-[359px]:w-full sm:px-5 lg:h-11 lg:px-5"
+          >
+            Approve and save
+          </Button>
+        )}
         <Button
           type="button"
           onClick={handleCapture}
           disabled={!canCapture}
           aria-keyshortcuts="Control+Enter Meta+Enter"
           title="Capture a draft (Ctrl or ⌘ + Enter)"
-          className="ml-auto h-11 rounded-full px-5 text-[15px] disabled:bg-live-soft disabled:text-live-fg/70 disabled:opacity-100 lg:h-11 lg:px-5"
+          className="ml-auto h-11 rounded-full px-4 text-[15px] max-[359px]:w-full sm:px-5 disabled:bg-live-soft disabled:text-live-fg/70 disabled:opacity-100 lg:h-11 lg:px-5"
         >
           Capture
           <ArrowRight aria-hidden="true" className="size-4" strokeWidth={2.5} />

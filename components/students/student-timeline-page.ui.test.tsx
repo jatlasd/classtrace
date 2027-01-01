@@ -9,9 +9,16 @@ import type { StudentTimelineResult } from "@/lib/evidence/student-timeline-reco
 import { consumeStudentReportFilterHandoff } from "@/lib/evidence/student-report-filter-handoff";
 import { normalizeStudentTimelineInput, type StudentTimelineInput } from "@/lib/evidence/student-timeline-query";
 
-const mocks = vi.hoisted(() => ({ push: vi.fn(), queryStudentTimeline: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  push: vi.fn(),
+  queryStudentTimeline: vi.fn(),
+  saveValidatedEvidence: vi.fn(),
+}));
 
-vi.mock("@/actions/evidence", () => ({ queryStudentTimeline: mocks.queryStudentTimeline }));
+vi.mock("@/actions/evidence", () => ({
+  queryStudentTimeline: mocks.queryStudentTimeline,
+  saveValidatedEvidence: mocks.saveValidatedEvidence,
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mocks.push }),
 }));
@@ -140,6 +147,40 @@ describe("StudentTimelinePage", () => {
       if (originalTimezone === undefined) delete process.env.TZ;
       else process.env.TZ = originalTimezone;
     }
+  });
+
+  it("shows evidence approved from this page, and keeps the search in use", async () => {
+    mocks.saveValidatedEvidence.mockResolvedValue({ success: true });
+    renderPage(buildTimeline({}, 1));
+    search("pages");
+    await screen.findByText(/matching records?\. Page 1\./);
+    mocks.queryStudentTimeline.mockClear();
+    const saved = { ...record, id: "evidence_2", evidenceNote: "read two pages" };
+    mocks.queryStudentTimeline.mockImplementation(async ({ input }) =>
+      response(input, buildTimeline({ records: [saved], totalMatches: 1 }))
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Capture for Mary" }));
+    fireEvent.change(screen.getByLabelText("What happened with Mary?"), {
+      target: { value: "read two pages" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Approve and save" }));
+    // The teacher goes straight on to the next one.
+    fireEvent.click(screen.getByRole("button", { name: "Capture for Mary" }));
+
+    expect(await screen.findByText("read two pages")).toBeTruthy();
+    expect(mocks.queryStudentTimeline).toHaveBeenCalledExactlyOnceWith({
+      studentId: "student_mary",
+      input: expect.objectContaining({ page: 1, query: "pages" }),
+    });
+    // New results must not take the focus from the note being written.
+    expect(document.activeElement).toBe(screen.getByLabelText("What happened with Mary?"));
+  });
+
+  it("does not say the filters match nothing before the first record loads", () => {
+    const empty = { records: [], totalMatches: 0, hasOlder: false };
+    renderPage(buildTimeline(empty, 1));
+    expect(screen.queryByText("No evidence matches these filters.")).toBeNull();
   });
 
   it("keeps identity and capture visible and groups full-history actions", () => {

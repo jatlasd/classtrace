@@ -257,6 +257,18 @@ export function describeDraft(
 
 export type DraftDescription = ReturnType<typeof describeDraft>;
 
+/** Describes a capture approved as it was written, for a student already chosen. */
+export function describeCapture(
+  content: DraftContent,
+  student: CaptureRosterStudent
+): DraftDescription {
+  return describeDraft(content, {
+    roster: [student],
+    photo: content.photoId ? "ready" : "none",
+    earliestDate: content.capturedOn,
+  });
+}
+
 /** Exactly what the teacher is approving, in the form it is saved. */
 export function toReviewedEvidence(
   content: DraftContent,

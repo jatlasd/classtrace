@@ -168,6 +168,9 @@ unfinished capture, in this page's memory only
   → feed / timeline / report / student CSV / workspace ZIP
 ```
 
+“Approve and save” in the composer goes from the parser straight to the save
+input, without a sealed draft or the review UI.
+
 ### Draft boundary
 
 > Unapproved observations are encrypted on the teacher's device with a key
@@ -311,6 +314,15 @@ never selects a workspace.
   with one cannot be approved.
 - A draft is what was captured or explicitly saved. Only this syncs.
 - Evidence is what was approved.
+
+**Approved as captured.** `DraftStore.approveCapture` gives the capture a draft
+ID and keeps an encrypted copy in this browser, then approves it like any other
+draft, so a retried save is still one record. Nothing is sealed or sent before
+the approval, and it is not listed as a draft while the save is out. If the save
+fails, or the page closes before the answer, it becomes an ordinary draft and
+syncs. The composer offers this only for one matched student with nothing left
+to settle, and builds the filing it shows and the record it sends with the same
+code as review.
 
 A save made after another device changed the draft follows the same rule as any
 other conflict and keeps both versions.

@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DraftStore, NOTHING_WRITTEN, type DraftEvent } from "./draft-store";
-import type { DraftReviewChanges } from "./draft-content";
+import {
+  DraftStore,
+  NOTHING_WRITTEN,
+  type ApprovedVersion,
+  type DraftEvent,
+} from "./draft-store";
+import type { DraftContent, DraftReviewChanges } from "./draft-content";
 import { DRAFT_LIFETIME_MS } from "./draft-sync";
 import { createBrowserStorage, createDraftServer } from "./draft-sync-test-helper";
 import { DraftTransportError } from "./draft-transport";
@@ -977,6 +982,110 @@ describe("losing the connection", () => {
     saveChange(store, id, { evidenceNote: "Read a page aloud." });
     await settle();
     expect(save).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("approving a capture without a draft", () => {
+  const ready = {
+    rawNote: "@Mary solved fractions #math",
+    rosterStudentId: "student_mary",
+    photo,
+  };
+
+  function approveCaptureOn({ store, approve }: Device) {
+    const submit = vi.fn(
+      async (_content: DraftContent, approved: ApprovedVersion) =>
+        approve(approved.sourceDraftId)(approved)
+    );
+    return { submit, ...store.approveCapture(ready, submit) };
+  }
+
+  it("saves it without sending a draft or listing one", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    const counts: number[] = [];
+    phone.store.subscribe(() => counts.push(phone.drafts().length));
+
+    const { id, result, submit } = approveCaptureOn(phone);
+    expect(phone.storage.unsynced.get(id)?.content.rawNote).toBe(ready.rawNote);
+    expect(phone.store.atRisk.drafts).toBe(1);
+    await settle();
+
+    await expect(result).resolves.toEqual({ success: true });
+    expect(submit).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        rawNote: ready.rawNote,
+        evidenceNote: "solved fractions #math",
+      }),
+      { sourceDraftId: id, versionId: undefined, draftRevision: 0, photo }
+    );
+    expect(counts.every((count) => count === 0)).toBe(true);
+    expect(server.saves).not.toHaveBeenCalled();
+    expect(server.savedPhotos).not.toHaveBeenCalled();
+    expect(server.state(id)).toEqual({ status: "ended", as: "approved" });
+    expect(phone.storage.unsynced.size + phone.storage.photos.size).toBe(0);
+    expect(phone.store.atRisk).toMatchObject({ drafts: 0, photos: 0 });
+  });
+
+  it("becomes a draft with its photo when the save is not confirmed", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    phone.network.online = false;
+    const { id, result } = approveCaptureOn(phone);
+    await settle(100);
+
+    await expect(result).resolves.toMatchObject({ success: false });
+    expect(phone.draft(id)).toMatchObject({
+      isApproving: false,
+      approvalError: expect.stringContaining("couldn’t confirm"),
+      photoState: "ready",
+      content: { rawNote: ready.rawNote, rosterStudentId: "student_mary" },
+    });
+    expect(phone.events).toEqual([{ type: "approval_failed", id }]);
+
+    phone.network.online = true;
+    await settle(10_000);
+    expect(phone.draft(id).sync).toBe("saved");
+    expect(server.photos.size).toBe(1);
+    await expect(approveOn(phone, id)).resolves.toEqual({ success: true });
+  });
+
+  it("is never saved twice when only the answer was lost", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    phone.network.loseReplies = true;
+    const { id, result } = approveCaptureOn(phone);
+    await settle(100);
+    await expect(result).resolves.toMatchObject({ success: false });
+
+    phone.network.loseReplies = false;
+    await settle(10_000);
+    expect(server.state(id)).toEqual({ status: "ended", as: "approved" });
+    expect(phone.draft(id).endedAs).toBe("approved");
+  });
+
+  it("is a draft after the page closes in the middle of saving", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    void phone.store.approveCapture(ready, () => new Promise<never>(() => undefined));
+    await settle(100);
+
+    const reopened = await openDevice(server, phone.storage);
+    await settle();
+    expect(reopened.drafts()).toMatchObject([
+      { content: { rawNote: ready.rawNote }, photoState: "ready", sync: "saved" },
+    ]);
+  });
+
+  it("warns about leaving when only this page has the photo", async () => {
+    const phone = await openDevice(createDraftServer());
+    phone.storage.settings.works = false;
+    const { result } = approveCaptureOn(phone);
+    await settle(1);
+    expect(phone.store.atRisk.unkeptPhotos).toBe(1);
+    await settle();
+    await result;
+    expect(phone.store.atRisk.unkeptPhotos).toBe(0);
   });
 });
 

@@ -50,7 +50,7 @@ type StudentTimelineEvidenceItemProps = {
   record: SavedEvidenceRecord;
 };
 
-type TimelineAction = "search" | "filters" | "tag" | "clear" | "page";
+type TimelineAction = "search" | "filters" | "tag" | "clear" | "page" | "saved";
 
 const EMPTY_TIMELINE_FILTERS: StudentTimelineInput = { page: 1, query: "", tags: [] };
 const TIMELINE_QUERY_ERROR = "We could not load this student's evidence. Try again.";
@@ -279,8 +279,8 @@ function StudentTimelineEmptyState({
     <div className="plate [overflow-wrap:anywhere] px-6 py-12 text-center text-[15px] leading-relaxed text-fg-2">
       <p className="font-display text-2xl font-semibold text-fg">No saved evidence yet.</p>
       <p className="mx-auto mt-2 max-w-[44ch]">
-        Capture a note or photo for {student.displayName}. It will appear here after you review
-        and save it.
+        Capture a note or photo for {student.displayName}. It will appear here after you
+        approve it.
       </p>
       <Button
         type="button"
@@ -332,11 +332,6 @@ export function StudentTimelinePage({
   const searchId = useId();
   const requestIdRef = useRef(0);
   const { student, summary, options } = initialTimeline;
-  const { openCapture, captureDialog } = useStudentCapture({
-    workspaceId,
-    student: { ...student, classGroupName: student.classGroupName ?? null },
-    ...capture,
-  });
   const [results, setResults] = useState(initialTimeline.results);
   const [appliedFilters, setAppliedFilters] = useState(EMPTY_TIMELINE_FILTERS);
   const [pendingAction, setPendingAction] = useState<TimelineAction | null>(null);
@@ -349,6 +344,14 @@ export function StudentTimelinePage({
   const [localDateError, setLocalDateError] = useState<string | null>(null);
   const [resultsAnnouncement, setResultsAnnouncement] = useState("");
   const isPending = pendingAction !== null;
+  const { openCapture, captureDialog } = useStudentCapture({
+    workspaceId,
+    student: { ...student, classGroupName: student.classGroupName ?? null },
+    ...capture,
+    isPageBusy: isPending,
+    onSaved: () =>
+      void loadTimeline({ ...appliedFilters, page: results.page }, "saved"),
+  });
   const filtered = hasStudentTimelineFilters(appliedFilters);
   const groups = useMemo(() => groupByMonth(results.records), [results.records]);
   const hasAppliedFieldFilters = hasStudentTimelineFilters({ ...appliedFilters, query: "" });
@@ -386,7 +389,9 @@ export function StudentTimelinePage({
     setQueryError(null);
 
     try {
-      const result = filterLoadedTimeline(initialTimeline, input) ??
+      // The records loaded with the page do not have what was just saved.
+      const result =
+        (action === "saved" ? null : filterLoadedTimeline(initialTimeline, input)) ??
         await queryStudentTimeline({ studentId: student.id, input });
       if (requestId !== requestIdRef.current) return;
 
@@ -397,6 +402,11 @@ export function StudentTimelinePage({
 
       setResults(result.timeline.results);
       setAppliedFilters(result.appliedFilters);
+      if (action === "saved") {
+        // Nobody asked for new results, so focus and unapplied edits stay put.
+        setResultsAnnouncement("");
+        return;
+      }
       if (action !== "page" && action !== "filters") setDraftQuery(result.appliedFilters.query);
       // Search and paging use applied fields while the drawer retains any edits.
       if (action !== "search" && action !== "page") {
@@ -725,7 +735,8 @@ export function StudentTimelinePage({
       <p className="sr-only" role="status" aria-live="polite">
         {isPending ? "Updating evidence…" : resultsAnnouncement}
       </p>
-      {summary.totalEvidenceCount === 0 ? (
+      {summary.totalEvidenceCount === 0 ||
+      (!filtered && results.totalMatches === 0) ? (
         <section aria-labelledby={EVIDENCE_HEADING_ID}>
           <div className="mb-2 border-b border-line pb-3">
             <h2

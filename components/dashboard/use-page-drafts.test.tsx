@@ -6,7 +6,7 @@ import {
   useDraftSync,
   usePageDrafts,
 } from "@/components/dashboard/use-page-drafts";
-import type { DraftEvent, DraftsSnapshot, OpenDraft } from "@/lib/drafts/draft-store";
+import type { DraftEvent, DraftsSnapshot } from "@/lib/drafts/draft-store";
 
 const mocks = vi.hoisted(() => ({
   store: {} as Record<string, unknown>,
@@ -31,7 +31,7 @@ function createStore() {
     keepsUnsyncedWork: true,
   };
   return {
-    atRisk: { captures: 0, drafts: 0, photos: 0 },
+    atRisk: { captures: 0, drafts: 0, photos: 0, unkeptPhotos: 0 },
     start: vi.fn().mockResolvedValue(undefined),
     refresh: vi.fn().mockResolvedValue(undefined),
     refreshIfOlderThan: vi.fn(),
@@ -123,7 +123,7 @@ describe("page drafts", () => {
     render(<Page />);
     expect(leavePage().defaultPrevented).toBe(false);
 
-    store.atRisk = { captures: 0, drafts: 1, photos: 0 };
+    store.atRisk = { ...store.atRisk, drafts: 1 };
     expect(leavePage().defaultPrevented).toBe(false);
 
     act(() => store.update({ keepsUnsyncedWork: false }));
@@ -132,17 +132,16 @@ describe("page drafts", () => {
 
   it("warns about leaving while a note is not captured yet", () => {
     render(<Page />);
-    store.atRisk = { captures: 1, drafts: 0, photos: 0 };
+    store.atRisk = { ...store.atRisk, captures: 1 };
     expect(leavePage().defaultPrevented).toBe(true);
   });
 
   it("warns about leaving when a photo is only in this page's memory", () => {
     render(<Page />);
-    const draft = { photoAtRisk: false } as OpenDraft;
-    act(() => store.update({ drafts: [draft] }));
+    store.atRisk = { ...store.atRisk, photos: 1 };
     expect(leavePage().defaultPrevented).toBe(false);
 
-    act(() => store.update({ drafts: [{ ...draft, photoAtRisk: true }] }));
+    store.atRisk = { ...store.atRisk, unkeptPhotos: 1 };
     expect(leavePage().defaultPrevented).toBe(true);
   });
 

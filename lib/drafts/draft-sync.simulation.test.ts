@@ -149,6 +149,27 @@ async function simulate(seed: number) {
         return labels.join(" ");
       },
     ],
+    approveCapture: [
+      2,
+      ({ store, link }) => {
+        const text = label("text");
+        const photo = random() < 0.4 ? takePhoto() : undefined;
+        const labels = [text, ...(photo ? [`photo${photo.byteSize}`] : [])];
+        // If it is not confirmed, it is sent as a draft.
+        save(labels);
+        store.approveCapture(
+          { rawNote: text, rosterStudentId: "student_mary", photo },
+          async (_content, approved) => {
+            const id = approved.sourceDraftId;
+            attempts.push({ id, revision: approved.draftRevision, labels });
+            const result = await link.approve(id)(approved);
+            if (result.success) evidence.add(id);
+            return result;
+          }
+        );
+        return text;
+      },
+    ],
     edit: [
       30,
       ({ store, drafts }) => {
