@@ -9,8 +9,10 @@ import {
 import {
   NONCE_BYTES,
   PADDING_BYTES,
+  PHOTO_PADDING_BYTES,
   SEALED_DRAFT_PREFIX,
   SEALED_PHOTO_VERSION,
+  TAG_BYTES,
   type SealedDraft,
   type SealedPhoto,
 } from "@/lib/drafts/sealed-form";
@@ -18,6 +20,7 @@ import {
   DRAFT_PHOTO_TYPES,
   type PhotoDraft,
 } from "@/lib/evidence/normalize-evidence-photo";
+import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 import { isObject } from "@/lib/validation/is-object";
 
 /**
@@ -134,15 +137,27 @@ export async function openDraft(
   }
 }
 
-/** The photo's type and size travel inside, on a line before its bytes. */
+const MAX_PHOTO_PLAIN_BYTES =
+  INPUT_LIMITS.sealedPhotoBytes - 1 - NONCE_BYTES - TAG_BYTES;
+
+/**
+ * The photo's type and size travel inside, on a line before its bytes. Spaces
+ * at the end of that line pad the whole, which every release can read.
+ */
 export async function sealPhoto(
   key: DraftKey,
   { workspaceId, draftId, photoId }: PhotoReference,
   { blob, contentType, width, height }: PhotoDraft
 ): Promise<SealedPhoto> {
   const details = JSON.stringify({ contentType, width, height });
+  const size = details.length + 1 + blob.size;
+  const paddedSize = Math.min(
+    Math.ceil(size / PHOTO_PADDING_BYTES) * PHOTO_PADDING_BYTES,
+    MAX_PHOTO_PLAIN_BYTES
+  );
+  const padding = " ".repeat(Math.max(0, paddedSize - size));
   const plain = new Uint8Array(
-    await new Blob([`${details}\n`, blob]).arrayBuffer()
+    await new Blob([`${details}${padding}\n`, blob]).arrayBuffer()
   );
   return (await seal(key, ["photo", workspaceId, draftId, photoId], plain, [
     SEALED_PHOTO_VERSION,

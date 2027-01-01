@@ -27,7 +27,8 @@ messy teacher capture → structured draft → teacher validation → organized 
 Protect these invariants:
 
 - Saved evidence belongs to exactly one resolved roster student.
-- Zero-student and multi-student captures cannot be saved.
+- Every draft is about one student. One capture may give up to ten students the same note, each in their own unlinked draft without the others' @ names. Different observations are captured separately. Do not divide a note between students.
+- A draft without one resolved roster student cannot be saved.
 - Teacher validation is required before permanent save.
 - New evidence stores any teacher-reviewed Evidence note exactly as approved.
 - Parsing is deterministic. Do not add generative AI.

@@ -33,7 +33,7 @@ export default async function PrivacyPage() {
       title="Privacy, in plain language"
       description="ClassTrace is a small teacher-first beta. This page describes what the product handles today, what it deliberately does not collect, and where its privacy limits still are."
       sections={sections}
-      lastUpdated="December 27, 2026"
+      lastUpdated="December 31, 2026"
     >
       <PublicInfoSection id="short-version" title="The short version">
         <ul>
@@ -120,7 +120,9 @@ export default async function PrivacyPage() {
           your browser encrypts a <strong>draft</strong> and saves it to your
           account. The draft holds the note exactly as you typed it, the student
           you chose, any photo, and the changes you make during review, so you
-          can capture on one device and finish on another. Photos are resized
+          can capture on one device and finish on another. If you capture one
+          note for several students, each gets a separate draft with the same
+          note and photo, without the other students’ @ names. Photos are resized
           and stripped of embedded metadata before they are encrypted.
         </p>
         <p>

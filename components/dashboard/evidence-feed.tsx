@@ -335,24 +335,29 @@ export function EvidenceFeed({
     if (id) setVisitedDraftIds((current) => new Set(current).add(id));
   }
 
-  function handleCapture({ rawNote, students, photo }: Capture): void {
-    const student =
-      students.status === "resolved_one_student" ? students.student : null;
-    const draftId = getPageDraftStore(workspaceId).capture({
-      rawNote,
-      rosterStudentId: student?.id ?? null,
-      photo,
-    });
+  function handleCapture(captures: Capture[]): void {
+    const [draftId] = getPageDraftStore(workspaceId).captureAll(
+      captures.map(({ rawNote, students, photo }) => ({
+        rawNote,
+        rosterStudentId:
+          students.status === "resolved_one_student" ? students.student.id : null,
+        photo,
+      }))
+    );
+    const [{ students }] = captures;
     setIsDraftQueueOpen(false);
     openDraft(null);
     setToast({
       kind: "draft",
       draftId,
-      message: student
-        ? `Draft added for ${student.displayName}.`
-        : students.status === "unresolved_student"
-          ? `Draft added for @${students.unresolvedMentions[0]}.`
-          : "Photo draft added.",
+      message:
+        captures.length > 1
+          ? `${captures.length} drafts added.`
+          : students.status === "resolved_one_student"
+            ? `Draft added for ${students.student.displayName}.`
+            : students.status === "unresolved_student"
+              ? `Draft added for @${students.unresolvedMentions[0]}.`
+              : "Photo draft added.",
     });
   }
 

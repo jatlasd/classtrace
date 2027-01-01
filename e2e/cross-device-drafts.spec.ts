@@ -146,11 +146,65 @@ test("a phone draft waits on the laptop, and the server cannot read it", async (
     phone.getByText("That draft was deleted on another device.")
   ).toBeVisible();
 
+  // One note for three students, the last added after it was written.
+  const group = ["Mary", "Jeff", "Nina"];
+  const groupNote = "tuned the xylophone";
+  const note = phone.getByLabel("What happened?");
+  await phoneReview.waitFor({ state: "hidden" });
+  await note.fill(`@Mary @Jeff ${groupNote}`);
+  await phone
+    .getByRole("combobox", { name: "Add another student" })
+    .selectOption({ label: "Nina · @nina · Reading" });
+  await expect(note).toBeFocused();
+  await phone.keyboard.type(" #music");
+  await expect(note).toHaveValue(`@Mary @Jeff @nina ${groupNote} #music`);
+  await expect(
+    phone.getByText("Same note for Mary, Jeff, and Nina.")
+  ).toBeVisible();
+  await phone.locator('input[type="file"]').first().setInputFiles(PHOTO);
+  await phone.getByRole("button", { name: "Use for all 3 students" }).click();
+  let photosSaved = 0;
+  phone.on("response", (response) => {
+    if (response.url().includes("/app/drafts/photo") && response.ok()) {
+      photosSaved += 1;
+    }
+  });
+  await capture.click();
+  await expect(phone.getByText("3 drafts added.")).toBeVisible();
+  await expect.poll(() => photosSaved).toBe(3);
+
+  // The laptop has three separate drafts, each about one student.
+  await openCapture(laptop);
+  await laptop
+    .getByRole("region", { name: "Capture desk" })
+    .getByRole("button", { name: new RegExp(groupNote) })
+    .first()
+    .click();
+  const rows = laptopReview.locator("li > button[aria-expanded]");
+  await expect(rows).toHaveText([/Mary/, /Jeff/, /Nina/]);
+  for (const student of group) {
+    const row = rows.filter({ hasText: student });
+    await expect(row).toContainText(groupNote);
+    await expect(row.getByLabel("Photo included")).toHaveCount(1);
+    for (const other of group.filter((name) => name !== student)) {
+      await expect(row).not.toContainText(new RegExp(other, "i"));
+    }
+  }
+
+  // Deleting one leaves the others alone.
+  await rows.filter({ hasText: "Jeff" }).click();
+  await laptopReview.getByRole("button", { name: "Delete draft" }).click();
+  const jeffDeleted = draftAnswer(laptop, "DELETE");
+  await laptopReview.getByRole("button", { name: "Delete this draft" }).click();
+  await jeffDeleted;
+  await expect(rows).toHaveCount(2);
+
   // Nothing either browser sent, to any host, gave any of it away.
   const sent = sentByPhone() + sentByLaptop();
   expect(sent).toContain("/app/drafts/photo");
   const hidden = [
     ...Object.values(secrets),
+    groupNote,
     code,
     code.replaceAll("-", ""),
     ...IMAGE_SIGNATURES,
@@ -161,6 +215,25 @@ test("a phone draft waits on the laptop, and the server cannot read it", async (
         sent.includes(text) || sent.includes(encodeURIComponent(text))
     )
   ).toEqual([]);
+
+  // Approving one saves hers, and leaves the other waiting. Playwright cannot
+  // read an upload that holds a photo; draft-privacy.test.tsx checks what it says.
+  await rows.filter({ hasText: "Mary" }).click();
+  await expect(async () => {
+    // A record that has only just opened ignores the first taps.
+    await laptopReview.getByRole("button", { name: "Approve and save" }).click();
+    await expect(rows).toHaveCount(1, { timeout: 3_000 });
+  }).toPass();
+  await expect(laptop.getByText(/saved to Mary’s trace/i)).toBeVisible();
+  await expect(rows).toHaveText(/Nina/);
+  await expect(rows.getByLabel("Photo included")).toHaveCount(1);
+  await laptop.keyboard.press("Escape");
+  const saved = laptop.getByRole("article", { name: /^Saved evidence for/ });
+  await expect(saved).toHaveCount(1);
+  await expect(saved).toHaveAccessibleName(/for Mary on/);
+  await expect(saved).toContainText(groupNote);
+  await expect(saved).not.toContainText(/jeff|nina/i);
+  await expect(saved.getByRole("img")).toHaveCount(1);
 
   await Promise.all([phoneContext.close(), laptopContext.close()]);
 });

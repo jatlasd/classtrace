@@ -162,7 +162,7 @@ async function waitForOwnServer(server, baseURL) {
   }
 }
 
-/** What the test user needs to capture: the agreement, a class and Mary. */
+/** What the test user needs to capture: the agreement, a class and students. */
 async function prepareWorkspace(database) {
   const workspace = await findOwnWorkspace(database);
   await database.betaAgreementAcceptance.create({
@@ -175,13 +175,13 @@ async function prepareWorkspace(database) {
   const { id: classGroupId } = await database.classGroup.create({
     data: { workspaceId: workspace.id, name: "Reading", nameKey: "reading" },
   });
-  await database.rosterStudent.create({
-    data: {
+  await database.rosterStudent.createMany({
+    data: ["Mary", "Jeff", "Nina"].map((displayName) => ({
       workspaceId: workspace.id,
       classGroupId,
-      displayName: "Mary",
-      mentionHandle: "mary",
-    },
+      displayName,
+      mentionHandle: displayName.toLowerCase(),
+    })),
   });
 }
 

@@ -11,9 +11,17 @@ import { buildCapturePlaceholder } from "@/lib/students/build-capture-placeholde
 import { parseRawNote } from "@/lib/note-processing/parse-raw-note";
 import {
   resolveCaptureStudents,
+  resolveStudentMentions,
   type CaptureRosterStudent,
   type CaptureStudentResolution,
+  type StudentMentionRef,
 } from "@/lib/students/resolve-capture-students";
+import {
+  addStudent,
+  listMentions,
+  shareNote,
+  type StudentNote,
+} from "@/lib/students/share-note";
 import {
   ArrowRight,
   AtSign,
@@ -21,6 +29,7 @@ import {
   Check,
   Camera,
   ImagePlus,
+  UserPlus,
   X,
 } from "lucide-react";
 import {
@@ -110,11 +119,8 @@ const mentionHighlightStyle = {
   borderRadius: 4,
 };
 
-export type Capture = {
-  rawNote: string;
-  students: CaptureStudentResolution;
-  photo?: PhotoDraft;
-};
+/** What becomes one draft. */
+export type Capture = StudentNote & { photo?: PhotoDraft };
 
 type QuickCaptureCardProps = {
   workspaceId: string;
@@ -124,14 +130,53 @@ type QuickCaptureCardProps = {
   focusRequestKey?: number;
   tagSuggestions?: string[];
   disabled?: boolean;
-  onCapture: (capture: Capture) => void;
+  /** One capture for each student, in the order they were named. */
+  onCapture: (captures: Capture[]) => void;
 };
+
+type Guidance = { tone: "ready" | "error"; text: string };
+
+const listNames = new Intl.ListFormat("en-US", { type: "conjunction" });
+
+const nameOf = (ref: StudentMentionRef) =>
+  ref.status === "resolved" ? ref.student.displayName : `@${ref.mention}`;
+
+function groupMessage(
+  students: StudentMentionRef[],
+  areNamesTogether: boolean
+): Guidance {
+  if (students.length > INPUT_LIMITS.studentsPerCapture) {
+    return {
+      tone: "error",
+      text: `Capture up to ${INPUT_LIMITS.studentsPerCapture} students at a time. This names ${students.length}.`,
+    };
+  }
+  if (!areNamesTogether) {
+    return {
+      tone: "error",
+      text: "To give them the same note, put the names side by side. Otherwise, capture them separately.",
+    };
+  }
+
+  const names = students.map(nameOf);
+  const unknown = students
+    .filter(({ status }) => status === "unresolved")
+    .map(nameOf);
+  return {
+    tone: "ready",
+    text: `Same note for ${listNames.format(names)}.${
+      unknown.length
+        ? ` You'll resolve ${listNames.format(unknown)} before saving.`
+        : ""
+    }`,
+  };
+}
 
 function resolutionMessage(
   resolution: CaptureStudentResolution,
   hasText: boolean,
   fixedStudent?: CaptureRosterStudent
-): { tone: "ready" | "error"; text: string } | null {
+): Guidance | null {
   if (!hasText) {
     return null;
   }
@@ -151,12 +196,12 @@ function resolutionMessage(
   }
 
   if (resolution.status === "multiple_students") {
-    return {
-      tone: "error",
-      text: fixedStudent
-        ? `This capture is only for ${fixedStudent.displayName}. Remove the other @ name.`
-        : "Choose one student for this capture.",
-    };
+    return fixedStudent
+      ? {
+          tone: "error",
+          text: `This capture is only for ${fixedStudent.displayName}. Remove the other @ name.`,
+        }
+      : null;
   }
 
   return {
@@ -182,6 +227,11 @@ export function QuickCaptureCard({
     useUnfinishedCapture(workspaceId, student?.id ?? null);
   const [photoError, setPhotoError] = useState("");
   const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
+  /**
+   * The handles of the students the teacher has said this photo is for. It can
+   * show one student's work, so anyone named since has to be asked about.
+   */
+  const [photoConfirmedFor, setPhotoConfirmedFor] = useState<string[]>([]);
   const photoErrorId = useId();
   const isMountedRef = useRef(false);
 
@@ -240,11 +290,44 @@ export function QuickCaptureCard({
       ),
     [parsedNote.mentions, rosterStudents, student]
   );
-  const guidance = resolutionMessage(
-    studentResolution,
-    trimmedPlainText.length > 0 &&
-      !(photo && studentResolution.status === "no_student_mentioned"),
-    student
+  const mentions = useMemo(() => listMentions(trimmedPlainText), [trimmedPlainText]);
+  const isGroup = !student && mentions.length > 1;
+  const groupNotes = useMemo(
+    () => (isGroup ? shareNote(trimmedPlainText, rosterStudents) : []),
+    [isGroup, rosterStudents, trimmedPlainText]
+  );
+  const handles = mentions.map((mention) => mention.toLowerCase());
+  const namedStudents = resolveStudentMentions(mentions, rosterStudents);
+  const isPhotoConfirmed = handles.every((handle) =>
+    photoConfirmedFor.includes(handle)
+  );
+  const needsPhotoAnswer =
+    !student &&
+    photo !== null &&
+    !isPhotoConfirmed &&
+    (isGroup || photoConfirmedFor.length > 0);
+  const photoRecipients = isGroup
+    ? `all ${mentions.length} students`
+    : namedStudents.map(nameOf).join();
+  const isGroupReady =
+    groupNotes.length > 0 &&
+    groupNotes.length <= INPUT_LIMITS.studentsPerCapture;
+  const guidance: Guidance | null =
+    needsPhotoAnswer && (!isGroup || isGroupReady)
+      ? {
+          tone: "ready",
+          text: `Use the photo for ${photoRecipients}, or remove it.`,
+        }
+      : isGroup
+        ? groupMessage(namedStudents, groupNotes.length > 0)
+        : resolutionMessage(
+            studentResolution,
+            trimmedPlainText.length > 0 &&
+              !(photo && studentResolution.status === "no_student_mentioned"),
+            student
+          );
+  const unnamedStudents = rosterStudents.filter(
+    ({ mentionHandle }) => !handles.includes(mentionHandle.toLowerCase())
   );
   const hasCaptureContent = trimmedPlainText.length > 0 || photo !== null;
   const isTooLong = trimmedPlainText.length > INPUT_LIMITS.draftNote;
@@ -253,9 +336,12 @@ export function QuickCaptureCard({
     hasCaptureContent &&
     !isTooLong &&
     !isProcessingPhoto &&
-    (studentResolution.status === "resolved_one_student" ||
-      studentResolution.status === "unresolved_student" ||
-      (photo !== null && studentResolution.status === "no_student_mentioned"));
+    !needsPhotoAnswer &&
+    (isGroup
+      ? isGroupReady
+      : studentResolution.status === "resolved_one_student" ||
+        studentResolution.status === "unresolved_student" ||
+        (photo !== null && studentResolution.status === "no_student_mentioned"));
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -273,13 +359,9 @@ export function QuickCaptureCard({
 
   function insertStudent(studentId: string) {
     const student = rosterStudents.find(({ id }) => id === studentId);
-    if (!student || parsedNote.mentions.length) return;
+    if (!student) return;
 
-    const handle = student.mentionHandle;
-    changeCapture({
-      markup: `@[${handle}](${handle}) ${markupValue}`,
-      text: `@${handle} ${plainText}`,
-    });
+    changeCapture(addStudent(markupValue, student.mentionHandle));
     inputRef.current?.focus();
   }
 
@@ -304,16 +386,17 @@ export function QuickCaptureCard({
       return;
     }
     changeCapture({ photo: result.photo });
+    setPhotoConfirmedFor([]);
   }
 
   function handleCapture() {
     if (!canCapture) return;
-    onCapture({
-      rawNote: trimmedPlainText,
-      students: studentResolution,
-      photo: photo ?? undefined,
-    });
+    const notes = isGroup
+      ? groupNotes
+      : [{ rawNote: trimmedPlainText, students: studentResolution }];
+    onCapture(notes.map((note) => ({ ...note, photo: photo ?? undefined })));
     changeCapture(NOTHING_WRITTEN);
+    setPhotoConfirmedFor([]);
     setPhotoError("");
     inputRef.current?.focus();
   }
@@ -399,38 +482,56 @@ export function QuickCaptureCard({
         </div>
 
         <div className="mt-2 flex min-h-14 items-center justify-between gap-1 border-t border-line">
-          {studentResolution.status === "no_student_mentioned" ? (
-            <label className="relative -ml-2 flex h-11 min-w-0 items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-fg-2 hover:bg-well focus-within:ring-2 focus-within:ring-live">
-              <AtSign aria-hidden="true" className="size-4" />
-              Student
-              <ChevronDown aria-hidden="true" className="size-3.5" />
-              <select
-                aria-label="Choose a student"
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                disabled={disabled}
-                value=""
-                onChange={(event) => insertStudent(event.target.value)}
-              >
-                <option value="" disabled>
-                  Choose a student
-                </option>
-                {rosterStudents.map((student) => (
-                  <option key={student.id} value={student.id}>
-                    {student.displayName} · @{student.mentionHandle} ·{" "}
-                    {student.classGroupName}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : studentResolution.status === "resolved_one_student" ? (
-            <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-fg">
-              <Check aria-hidden="true" className="size-4 shrink-0" />
-              <span className="truncate">
-                {studentResolution.student.displayName} ·{" "}
-                {studentResolution.student.classGroupName}
+          <div className="flex min-w-0 items-center gap-1">
+            {groupNotes.length > 0 ||
+            studentResolution.status === "resolved_one_student" ? (
+              <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-fg">
+                <Check aria-hidden="true" className="size-4 shrink-0" />
+                <span className="truncate">
+                  {studentResolution.status === "resolved_one_student"
+                    ? `${studentResolution.student.displayName} · ${studentResolution.student.classGroupName}`
+                    : `${mentions.length} students`}
+                </span>
               </span>
-            </span>
-          ) : null}
+            ) : null}
+            {!student && unnamedStudents.length > 0 ? (
+              <label className="relative flex h-11 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-fg-2 first:-ml-2 hover:bg-well focus-within:ring-2 focus-within:ring-live">
+                {mentions.length === 0 ? (
+                  <>
+                    <AtSign aria-hidden="true" className="size-4" />
+                    Student
+                  </>
+                ) : (
+                  <>
+                    <UserPlus aria-hidden="true" className="size-4" />
+                    Add
+                  </>
+                )}
+                <ChevronDown aria-hidden="true" className="size-3.5" />
+                <select
+                  aria-label={
+                    mentions.length === 0
+                      ? "Choose a student"
+                      : "Add another student"
+                  }
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                  disabled={disabled}
+                  value=""
+                  onChange={(event) => insertStudent(event.target.value)}
+                >
+                  <option value="" disabled>
+                    Choose a student
+                  </option>
+                  {unnamedStudents.map((student) => (
+                    <option key={student.id} value={student.id}>
+                      {student.displayName} · @{student.mentionHandle} ·{" "}
+                      {student.classGroupName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+          </div>
 
           {!photo ? (
             <div className="ml-auto -mr-2 flex items-center">
@@ -489,6 +590,22 @@ export function QuickCaptureCard({
             </p>
           </div>
           <div className="col-span-2 flex flex-wrap gap-1.5">
+            {isGroup || needsPhotoAnswer ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-pressed={isPhotoConfirmed}
+                className="aria-pressed:bg-fg aria-pressed:text-[color:var(--base)]"
+                disabled={disabled || isProcessingPhoto}
+                onClick={() => setPhotoConfirmedFor(isPhotoConfirmed ? [] : handles)}
+              >
+                {isPhotoConfirmed ? (
+                  <Check aria-hidden="true" className="size-4" />
+                ) : null}
+                Use for {photoRecipients}
+              </Button>
+            ) : null}
             <Button
               type="button"
               size="sm"

@@ -135,6 +135,228 @@ describe("resuming on another device", () => {
 
 });
 
+describe("capturing several students at once", () => {
+  const group = (size: number, withPhoto: number[] = []) =>
+    Array.from({ length: size }, (_, index) => ({
+      rawNote: `@s${index} note ${index}`,
+      rosterStudentId: `student_${index}`,
+      photo: withPhoto.includes(index) ? photo : undefined,
+    }));
+
+  it("makes drafts that know nothing of each other", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    const ids = phone.store.captureAll(group(3, [0, 2]));
+    await settle();
+
+    expect(new Set(ids).size).toBe(3);
+    const contents = phone.drafts().map(({ content }) => content);
+    expect(contents.map(({ rawNote }) => rawNote)).toEqual([
+      "@s0 note 0",
+      "@s1 note 1",
+      "@s2 note 2",
+    ]);
+    expect(contents.map(({ versionOf }) => versionOf)).toEqual([null, null, null]);
+    // Each photo has an ID and a key of its own, so one can go without the other.
+    const [first, second, third] = contents.map(({ photoId }) => photoId);
+    expect(second).toBeNull();
+    expect(new Set([first, second, third]).size).toBe(3);
+    expect(server.photos.size).toBe(2);
+    contents.forEach((content, index) => {
+      const own = JSON.stringify(content);
+      ids.forEach((id) => expect(own).not.toContain(id));
+      [0, 1, 2]
+        .filter((other) => other !== index)
+        .forEach((other) => expect(own).not.toContain(`note ${other}`));
+    });
+  });
+
+  it("lists them in the order named on every device", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    const ids = phone.store.captureAll(group(10));
+    expect(phone.drafts().map(({ id }) => id)).toEqual(ids);
+    await settle();
+    // They were all captured on the same day, even at midnight.
+    expect(new Set(phone.drafts().map(({ content }) => content.capturedOn)).size).toBe(1);
+    const laptop = await openDevice(server);
+    expect(laptop.drafts().map(({ id }) => id)).toEqual(ids);
+  });
+
+  it("lets each be approved, changed or deleted without touching the rest", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    const [approved, changed, deleted, left] = phone.store.captureAll(
+      group(4, [0, 1, 3])
+    );
+    await settle();
+
+    const submit = vi.fn(phone.approve(approved));
+    const approval = phone.store.approve(
+      approved,
+      phone.draft(approved).content,
+      submit
+    );
+    await settle();
+    expect(await approval).toEqual({ success: true });
+    expect(submit).toHaveBeenCalledExactlyOnceWith({
+      sourceDraftId: approved,
+      versionId: undefined,
+      draftRevision: 1,
+      photo,
+    });
+    saveChange(phone.store, changed, { evidenceNote: "Reworded." });
+    phone.store.discard(deleted);
+    await settle();
+
+    const laptop = await openDevice(server);
+    await settle();
+    expect(laptop.drafts().map(({ id }) => id).sort()).toEqual([changed, left].sort());
+    expect(laptop.draft(changed)).toMatchObject({
+      photo,
+      content: { evidenceNote: "Reworded." },
+    });
+    expect(laptop.draft(left)).toMatchObject({
+      photo,
+      content: { evidenceNote: "note 3" },
+    });
+  });
+
+  it("sends a few at a time until all are saved, then their photos", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    const { vault } = server.connect();
+    let sending = 0;
+    let mostAtOnce = 0;
+    const order: string[] = [];
+    async function track<Result>(kind: string, run: () => Promise<Result>) {
+      sending += 1;
+      mostAtOnce = Math.max(mostAtOnce, sending);
+      const result = await run();
+      sending -= 1;
+      order.push(kind);
+      return result;
+    }
+    const store = new DraftStore(
+      () =>
+        Object.assign(Object.create(vault), {
+          save: (...args: Parameters<typeof vault.save>) =>
+            track("text", () => vault.save(...args)),
+          savePhoto: (...args: Parameters<typeof vault.savePhoto>) =>
+            track("photo", () => vault.savePhoto(...args)),
+        }),
+      phone.storage.openPage
+    );
+    void store.start();
+    await settle();
+    store.captureAll(group(10, [0, 1, 2]));
+    await settle(20);
+    expect(server.saves).toHaveBeenCalledTimes(4);
+    await settle(400);
+
+    expect(mostAtOnce).toBe(4);
+    expect(order).toEqual([...Array(10).fill("text"), ...Array(3).fill("photo")]);
+    expect(store.getSnapshot().drafts.every(({ sync }) => sync === "saved")).toBe(true);
+  });
+
+  it("sends all of them when the page may be closing", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    phone.store.captureAll(group(10));
+    phone.store.saveBeforeHiding();
+    await settle(20);
+    expect(server.saves).toHaveBeenCalledTimes(10);
+  });
+
+  it("sends all of them, and their photos, before signing out", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    phone.store.captureAll(group(10, [4, 5]));
+    const flushed = phone.store.flush(6_000);
+    await settle(500);
+    await flushed;
+    expect(server.rows.size).toBe(10);
+    expect(server.photos.size).toBe(2);
+    expect(phone.store.atRisk).toMatchObject({ drafts: 0, photos: 0 });
+  });
+
+  it("tries every draft before signing out, even when one fails", async () => {
+    const server = createDraftServer();
+    const { vault } = server.connect();
+    const store = new DraftStore(
+      () =>
+        Object.assign(Object.create(vault), {
+          save: (...args: Parameters<typeof vault.save>) =>
+            args[0].content.rawNote.endsWith("note 1")
+              ? Promise.reject(new DraftTransportError("unreachable"))
+              : vault.save(...args),
+        }),
+      createBrowserStorage().openPage
+    );
+    void store.start();
+    await settle();
+    store.captureAll(group(10));
+    const flushed = store.flush(6_000);
+    await settle(100);
+    await flushed;
+    expect(store.atRisk.drafts).toBe(1);
+  });
+
+  it("keeps all of them here without a connection, and says so of each", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    phone.network.online = false;
+    const ids = phone.store.captureAll(group(10, [9]));
+    await settle();
+    expect(phone.drafts().map(({ sync }) => sync)).toEqual(Array(10).fill("waiting"));
+    expect(phone.storage.unsynced.size).toBe(10);
+
+    const reopened = await openDevice(server, phone.storage);
+    await settle();
+    expect(reopened.drafts().map(({ id }) => id)).toEqual(ids);
+    expect(reopened.drafts().map(({ sync }) => sync)).toEqual(Array(10).fill("saved"));
+    expect(server.rows.size).toBe(10);
+    expect(server.photos.size).toBe(1);
+  });
+
+  it("tries again as soon for ten as for one", async () => {
+    const server = createDraftServer();
+    const phone = await openDevice(server);
+    phone.network.online = false;
+    phone.store.captureAll(group(10));
+    await settle(500);
+    phone.network.online = true;
+    // The first retry is two seconds after the first failure.
+    await settle(2_000);
+    expect(phone.drafts().map(({ sync }) => sync)).toEqual(Array(10).fill("saved"));
+  });
+
+  it("gives every draft a turn while some keep failing", async () => {
+    const server = createDraftServer();
+    const { vault } = server.connect();
+    const store = new DraftStore(
+      () =>
+        Object.assign(Object.create(vault), {
+          save: (...args: Parameters<typeof vault.save>) =>
+            /note [0-4]$/.test(args[0].content.rawNote)
+              ? Promise.reject(new DraftTransportError("unreachable"))
+              : vault.save(...args),
+        }),
+      createBrowserStorage().openPage
+    );
+    void store.start();
+    await settle();
+    store.captureAll(group(8, [6]));
+    await settle(60_000);
+    expect(store.getSnapshot().drafts.map(({ sync }) => sync)).toEqual([
+      ...Array(5).fill("waiting"),
+      ...Array(3).fill("saved"),
+    ]);
+    // Text that keeps failing does not hold up a photo either.
+    expect(server.photos.size).toBe(1);
+  });
+});
+
 describe("changing a draft on two devices at once", () => {
   async function changedOnBoth() {
     const devices = await phoneAndLaptop();
@@ -493,6 +715,7 @@ describe("a capture still being written", () => {
     await settle(60_000);
 
     expect(store.unfinishedCapture(null)).toEqual({
+      ...NOTHING_WRITTEN,
       text: "@Jeff re",
       markup: "@Jeff re",
       photo: null,

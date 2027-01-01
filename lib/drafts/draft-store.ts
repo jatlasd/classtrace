@@ -82,6 +82,13 @@ export const NOTHING_WRITTEN: UnfinishedCapture = {
   photo: null,
 };
 
+/** One student's copy of a capture, or a photo whose student comes later. */
+export type NewDraft = {
+  rawNote: string;
+  rosterStudentId: string | null;
+  photo?: PhotoDraft;
+};
+
 export type DraftsSnapshot = {
   /** `unavailable` means the saved list could not be loaded yet. */
   status: "loading" | "ready" | "unavailable";
@@ -172,6 +179,8 @@ type Entry = {
   syncError: string;
   /** The server did not answer last time, and has not since. */
   unanswered: boolean;
+  /** Times sent since the server last answered, so every draft gets a turn. */
+  attempts: number;
   request: Promise<void> | null;
   /** The listing clock when the server last confirmed this draft. */
   confirmedAt: number;
@@ -187,6 +196,13 @@ type Entry = {
 const RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000, 60_000];
 const MAX_TIMER_MS = 2 ** 31 - 1;
 const APPROVAL_ATTEMPTS = 3;
+/** Enough to send a group quickly without filling a weak connection. */
+const MAX_SAVES_AT_ONCE = 4;
+/**
+ * Drafts are listed newest first, and the server times each save separately. A
+ * small gap keeps the order the teacher named students in on every device.
+ */
+const CAPTURE_GAP_MS = 200;
 const NO_PHOTO: EntryPhoto = { id: "", state: "none" };
 
 const CHANGED_ELSEWHERE =
@@ -329,29 +345,37 @@ export class DraftStore {
     for (const listener of this.#listeners) listener();
   }
 
-  capture(capture: {
-    rawNote: string;
-    rosterStudentId: string | null;
-    photo?: PhotoDraft;
-  }): string {
+  capture(draft: NewDraft): string {
+    return this.captureAll([draft])[0];
+  }
+
+  /**
+   * Starts one draft for each student in a capture. Each has its own ID,
+   * encryption and photo copy, and nothing in a draft says there are others.
+   */
+  captureAll(drafts: NewDraft[]): string[] {
     if (this.#isClosed) throw new Error("Draft session closed.");
-    const capturedAt = Date.now();
-    const content = createDraftContent({
-      rawNote: capture.rawNote,
-      capturedAt,
-      rosterStudentId: capture.rosterStudentId,
-      photoId: null,
+    const now = Date.now();
+    const entries = drafts.map(({ rawNote, rosterStudentId, photo }, index) => {
+      const capturedAt = now - index * CAPTURE_GAP_MS;
+      const content = createDraftContent({
+        rawNote,
+        capturedAt: now,
+        rosterStudentId,
+        photoId: null,
+      });
+      const entry = this.#add({
+        id: crypto.randomUUID(),
+        capturedAt,
+        expiresAt: capturedAt + DRAFT_LIFETIME_MS,
+        content,
+        base: { revision: 0, writeId: "", content },
+      });
+      if (photo) this.#attach(entry, photo);
+      return entry;
     });
-    const entry = this.#add({
-      id: crypto.randomUUID(),
-      capturedAt,
-      expiresAt: capturedAt + DRAFT_LIFETIME_MS,
-      content,
-      base: { revision: 0, writeId: "", content },
-    });
-    if (capture.photo) this.#attach(entry, capture.photo);
-    this.#changed(entry);
-    return entry.id;
+    for (const entry of entries) this.#changed(entry);
+    return entries.map(({ id }) => id);
   }
 
   /** Changes a draft here only, until the teacher saves or cancels. */
@@ -641,12 +665,15 @@ export class DraftStore {
     const deadline = Date.now() + timeoutMs;
     const timeUp = new Promise<void>((resolve) => setTimeout(resolve, timeoutMs));
     while (!this.#isClosed && Date.now() < deadline) {
-      const requests: Promise<void>[] = [];
-      for (const entry of this.#entries.values()) {
-        if (this.#canSend(entry)) void this.#send(entry);
-        if (entry.request) requests.push(entry.request);
-      }
-      if ([...this.#entries.values()].some((entry) => this.#canSavePhoto(entry))) {
+      // There may be little time, and the page is not busy with anything else.
+      this.#sendWaiting(Infinity);
+      const requests = [...this.#entries.values()].flatMap(
+        ({ request }) => request ?? []
+      );
+      const hasPhotoToSave = [...this.#entries.values()].some((entry) =>
+        this.#canSavePhoto(entry)
+      );
+      if (hasPhotoToSave && (this.#movingPhoto || this.#nextPhoto())) {
         requests.push(this.#movePhoto());
       }
       const failures = this.#failures;
@@ -692,13 +719,14 @@ export class DraftStore {
     this.#publish();
 
     const startedAt = ++this.#clock;
+    const failuresBefore = this.#failures;
     let listing: OpenedListing;
     try {
       listing = await vault.list();
     } catch (error) {
       if (this.#isClosed || vault !== this.#vault) return;
       this.#noteConnection();
-      this.#handleFailure(error);
+      this.#handleFailure(error, failuresBefore);
       for (const entry of this.#entries.values()) {
         if (entry.request) continue;
         entry.unanswered = true;
@@ -863,15 +891,36 @@ export class DraftStore {
     );
   }
 
+  #hasRoomToSend(most = MAX_SAVES_AT_ONCE): boolean {
+    let sending = 0;
+    for (const { request } of this.#entries.values()) if (request) sending += 1;
+    return sending < most;
+  }
+
+  #sendWaiting(most?: number): void {
+    const waiting = [...this.#entries.values()]
+      .filter((entry) => this.#canSend(entry))
+      .sort((first, second) => first.attempts - second.attempts);
+    for (const entry of waiting) {
+      if (!this.#hasRoomToSend(most)) return;
+      void this.#send(entry);
+    }
+  }
+
   #send(entry: Entry, keepalive = false): Promise<void> {
+    const failuresBefore = this.#failures;
+    entry.attempts += 1;
     const request = (
       entry.discarding ? this.#sendDiscard(entry) : this.#sendSave(entry, keepalive)
     )
       .then(() => {
         entry.unanswered = false;
+        entry.attempts = 0;
         this.#handleSuccess();
       })
-      .catch((error: unknown) => this.#handleFailure(error, entry))
+      .catch((error: unknown) =>
+        this.#handleFailure(error, failuresBefore, entry)
+      )
       .finally(() => {
         entry.request = null;
         this.#noteConnection();
@@ -943,7 +992,8 @@ export class DraftStore {
     this.#retryAt = 0;
   }
 
-  #handleFailure(error: unknown, entry?: Entry): void {
+  /** Requests that were out together and failed together are one failure. */
+  #handleFailure(error: unknown, failuresBefore: number, entry?: Entry): void {
     const kind = error instanceof DraftTransportError ? error.kind : "unreachable";
     if (kind === "other_account") {
       void this.close();
@@ -954,11 +1004,18 @@ export class DraftStore {
       entry.syncError = "This draft could not be synced.";
       return;
     }
+    if (entry) entry.unanswered = true;
+    if (this.#failures > failuresBefore) return;
+    // Drafts that were waiting for a turn are now waiting for the server.
+    for (const other of this.#entries.values()) {
+      if (other.request || !isUnsynced(other)) continue;
+      other.unanswered = true;
+      this.#touch(other);
+    }
     const delay =
       RETRY_DELAYS_MS[Math.min(this.#failures, RETRY_DELAYS_MS.length - 1)];
     this.#failures += 1;
     this.#retryAt = Date.now() + delay;
-    if (entry) entry.unanswered = true;
   }
 
   /** One timer covers the next save, retry or reload of the list. */
@@ -966,8 +1023,10 @@ export class DraftStore {
     clearTimeout(this.#syncTimer);
     if (this.#isClosed) return;
 
+    // Without room there is nothing to time: a save that finishes comes here.
     const isDue =
-      [...this.#entries.values()].some((entry) => this.#canSend(entry)) ||
+      (this.#hasRoomToSend() &&
+        [...this.#entries.values()].some((entry) => this.#canSend(entry))) ||
       (this.#status === "unavailable" && !this.#refreshing) ||
       (!this.#movingPhoto && this.#nextPhoto());
     if (!isDue) return;
@@ -980,9 +1039,7 @@ export class DraftStore {
 
   #syncDue(): void {
     if (this.#status === "unavailable") void this.refresh();
-    for (const entry of this.#entries.values()) {
-      if (this.#canSend(entry)) void this.#send(entry);
-    }
+    this.#sendWaiting();
     if (this.#nextPhoto()) void this.#movePhoto();
     this.#schedule();
   }
@@ -1035,6 +1092,10 @@ export class DraftStore {
 
   /** Photos taken here go first. The newest draft is the likeliest to be next. */
   #nextPhoto(): Entry | undefined {
+    // New text goes first, but text that has already failed holds nothing up.
+    for (const { request, attempts } of this.#entries.values()) {
+      if (request && attempts === 1) return;
+    }
     const newestFirst = [...this.#entries.values()].sort(
       (first, second) => second.capturedAt - first.capturedAt
     );
@@ -1057,6 +1118,7 @@ export class DraftStore {
     const entry = this.#nextPhoto();
     if (!entry) return;
     const { photo } = entry;
+    const failuresBefore = this.#failures;
     const reference = { draftId: entry.photoSource ?? entry.id, photoId: photo.id };
     let moved = photo;
     try {
@@ -1066,7 +1128,7 @@ export class DraftStore {
       this.#handleSuccess();
     } catch (error) {
       if (error instanceof DraftTransportError && error.kind !== "refused") {
-        this.#handleFailure(error);
+        this.#handleFailure(error, failuresBefore);
       } else {
         const syncError = "This photo could not be synced.";
         moved = { ...photo, isRefused: true, syncError };
@@ -1136,6 +1198,7 @@ export class DraftStore {
       approvalError: "",
       syncError: "",
       unanswered: false,
+      attempts: 0,
       request: null,
       confirmedAt: this.#clock,
       photo: NO_PHOTO,
@@ -1238,7 +1301,7 @@ export class DraftStore {
     this.#touch(entry);
     this.#store(entry);
     this.#publish();
-    if (this.#canSend(entry)) void this.#send(entry);
+    if (this.#hasRoomToSend() && this.#canSend(entry)) void this.#send(entry);
     this.#schedule();
   }
 

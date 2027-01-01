@@ -16,9 +16,11 @@ import type { PhotoDraft } from "@/lib/evidence/normalize-evidence-photo";
  * After changing the sync engine, try far more of them:
  *
  *   DRAFT_SIMULATION_RUNS=5000 npx vitest run lib/drafts/draft-sync.simulation.test.ts
+ *
+ * With both, the runs start at that seed, so several can share the work.
  */
 const ONLY_SEED = process.env.DRAFT_SIMULATION_SEED;
-const RUNS = ONLY_SEED ? 1 : Number(process.env.DRAFT_SIMULATION_RUNS ?? 400);
+const RUNS = Number(process.env.DRAFT_SIMULATION_RUNS ?? (ONLY_SEED ? 1 : 400));
 const FIRST_SEED = Number(ONLY_SEED ?? 1);
 const STEPS = 40;
 
@@ -128,6 +130,23 @@ async function simulate(seed: number) {
         store.capture({ rawNote: text, rosterStudentId: "student_mary", photo });
         save([text, ...(photo ? [`photo${photo.byteSize}`] : [])]);
         return text;
+      },
+    ],
+    captureGroup: [
+      2,
+      ({ store }) => {
+        const drafts = Array.from({ length: 2 + Math.floor(random() * 5) }, () => ({
+          rawNote: label("text"),
+          rosterStudentId: "student_mary",
+          photo: random() < 0.2 ? takePhoto() : undefined,
+        }));
+        store.captureAll(drafts);
+        const labels = drafts.flatMap(({ rawNote, photo }) => [
+          rawNote,
+          ...(photo ? [`photo${photo.byteSize}`] : []),
+        ]);
+        save(labels);
+        return labels.join(" ");
       },
     ],
     edit: [

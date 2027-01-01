@@ -113,7 +113,7 @@ export function useStudentCapture({
     setOpenCount((count) => count + 1);
   }
 
-  function handleCapture({ rawNote, photo }: Capture): void {
+  function handleCapture([{ rawNote, photo }]: Capture[]): void {
     setAddedDraftId(
       getPageDraftStore(workspaceId).capture({
         rawNote,

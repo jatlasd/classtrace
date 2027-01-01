@@ -223,12 +223,23 @@ devices. Filing that ClassTrace reads from the note is recomputed on each
 device, so only teacher decisions are kept. Every draft carries its own single
 student.
 
+**Several students in one capture.** `lib/students/share-note.ts` gives each
+student a copy of the note on the device, before any draft exists. In each copy
+the names are replaced by that student's own, so older releases read it as an
+ordinary one-student draft and the draft format did not change. A name typed
+without @ is ordinary text and stays. Every draft has its own ID, encryption and
+revision, and a photo is sealed again for each student. No draft or request says
+that others exist. The server could still guess it from requests that arrive
+together, close capture times, or similar sizes. `versionOf` is never used
+between students: it shares one evidence record, so only one of them could be
+approved.
+
 `lib/drafts/sealed-draft.ts` is the only module that turns a draft or its photo
 into something that may leave the device. Text becomes `v1.` and base64url over
 a random nonce and the ciphertext, padded so its length says little. A photo
 becomes a version byte, a nonce and the ciphertext, with its type and size
-inside. Each is bound to its workspace, draft and purpose, so the server cannot
-swap one for another.
+inside, padded to a multiple of 64 KB. Each is bound to its workspace, draft and
+purpose, so the server cannot swap one for another.
 
 **Across releases.** A draft can outlive the release that saved it, so sealed
 drafts and local draft records carry a format number. See
@@ -242,7 +253,8 @@ photo exists. It does not know the student.
 every read and write filters on it, so access stops on time. ClassTrace has no
 scheduled jobs: expired rows are physically deleted when any teacher next loads
 drafts. That delete is the one draft query without a workspace predicate; it
-matches only on expiry and returns nothing.
+matches only on expiry and returns nothing. Drafts from one capture are dated
+200 ms apart, so every device lists them in the order the teacher named them.
 
 **Ending.** Approval and deletion erase the sealed draft and photo in the same
 statement that ends the draft, and approval does so in the transaction that
@@ -306,11 +318,15 @@ other conflict and keeps both versions.
 The store retries pending writes when
 the page is hidden, retries while the server is
 unreachable, and refreshes when the page regains focus or connection, or is used
-again after 30 seconds. It does not poll. IndexedDB holds the draft code and
-key, work the server has not confirmed, and draft photos, encrypted with a
-separate non-extractable key. That key is in the same browser profile, so it
-protects against casual inspection, not against someone using that profile. If
-storage is refused, the page says so and asks to stay open.
+again after 30 seconds. It does not poll. At most four drafts save at once, new
+text goes before photos, and drafts that failed least often go first. Requests
+that fail together count as one failure, so a group waits no longer to retry
+than a single draft. Hiding the page or signing out sends everything at once.
+IndexedDB holds the draft code and key, work the server has not confirmed, and
+draft photos, encrypted with a separate non-extractable key. That key is in the
+same browser profile, so it protects against casual inspection, not against
+someone using that profile. If storage is refused, the page says so and asks to
+stay open.
 
 **Sign-out.** Sign-out first checks that ClassTrace can be reached, because clearing cannot be undone and signing out offline would fail after it. It then tries to sync, and always confirms browser-wide cleanup, because a page cannot see other tabs' unsaved work. It warns strongly only when work exists nowhere else, when saved drafts need a code made here that the teacher has never viewed, or when it could not check; otherwise it asks calmly. It checks again on confirmation, and asks again if there is now more to lose. It clears IndexedDB, its keys and the report handoff, and broadcasts a
 content-free signal so other open tabs clear too. An expired sign-in clears

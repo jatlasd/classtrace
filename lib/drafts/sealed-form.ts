@@ -16,6 +16,8 @@ export const NONCE_BYTES = 12;
 export const TAG_BYTES = 16;
 /** Drafts are padded to a multiple of this, so their size says little. */
 export const PADDING_BYTES = 2_048;
+/** The same for photos, so one given to two students does not match by size. */
+export const PHOTO_PADDING_BYTES = 64 * 1024;
 
 export function isSealedDraft(value: unknown): value is SealedDraft {
   if (typeof value !== "string" || !/^v1\.[A-Za-z0-9_-]+$/.test(value)) {
