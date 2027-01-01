@@ -70,7 +70,8 @@ function warnBeforeLosingWork(store: DraftStore, event: BeforeUnloadEvent): void
   if (
     atRisk.captures > 0 ||
     (!keepsUnsyncedWork && atRisk.drafts > 0) ||
-    atRisk.unkeptPhotos > 0
+    atRisk.unkeptPhotos > 0 ||
+    atRisk.storing > 0
   ) {
     event.preventDefault();
   }

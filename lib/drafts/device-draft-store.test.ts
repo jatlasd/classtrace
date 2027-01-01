@@ -7,6 +7,8 @@ import {
 import { installBrowserStorage } from "@/lib/drafts/browser-storage-test-helper";
 import { createDraftContent, DRAFT_FORMAT } from "@/lib/drafts/draft-content";
 import { deriveDraftKey } from "@/lib/drafts/draft-code";
+import { DraftStore } from "@/lib/drafts/draft-store";
+import { createDraftServer } from "@/lib/drafts/draft-sync-test-helper";
 import type { PhotoDraft } from "@/lib/evidence/normalize-evidence-photo";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
@@ -42,6 +44,18 @@ function photo(
     width: 320,
     height: 240,
   };
+}
+
+/** A photo that cannot be stored until `release` is called, as a large one is slow to seal. */
+function slowPhoto() {
+  const slow = photo();
+  const bytes = slow.blob.arrayBuffer();
+  let release = () => undefined as void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  slow.blob.arrayBuffer = () => released.then(() => bytes);
+  return { slow, release };
 }
 
 const PHOTO = { draftId: "draft_1", photoId: "photo_1", expiresAt: EXPIRES_AT };
@@ -205,6 +219,58 @@ describe("device draft store", () => {
     expect(browser.rows("draft-photos")).toHaveLength(1);
     await store.sweep(["draft_1"]);
     expect(browser.rows("draft-photos")).toEqual([]);
+  });
+
+  it("removes a photo even when it was still being stored", async () => {
+    const store = createDeviceDraftStore("workspace_1");
+    const { slow, release } = slowPhoto();
+    const saved = store.savePhoto(PHOTO, slow);
+    const removed = store.removePhoto(PHOTO.draftId, PHOTO.photoId);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    release();
+    await Promise.all([saved, removed]);
+    expect(browser.rows("draft-photos")).toEqual([]);
+  });
+
+  it("still removes finished work when another draft could not be stored", async () => {
+    const store = createDeviceDraftStore("workspace_1");
+    await store.put(draft("approved"));
+    browser.refuseWrites();
+    const [kept] = await Promise.all([
+      store.put(draft("next")),
+      store.remove("approved"),
+    ]);
+    expect(kept).toBe(false);
+    expect(browser.rows("unsynced")).toEqual([]);
+  });
+
+  it("holds an approved capture until the save, and nothing after it", async () => {
+    const { openVault, approve } = createDraftServer().connect();
+    const store = new DraftStore(openVault, () =>
+      createDeviceDraftStore("workspace_1")
+    );
+    await store.start();
+    const { slow, release } = slowPhoto();
+    const stored = () => [
+      browser.rows("unsynced").length,
+      browser.rows("draft-photos").length,
+    ];
+    const atSubmit: number[][] = [];
+    const { result } = store.approveCapture(
+      { rawNote: "@Mary solved it", rosterStudentId: "student_mary", photo: slow },
+      (_content, approved) => {
+        atSubmit.push(stored());
+        return approve(approved.sourceDraftId)(approved);
+      }
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(atSubmit).toEqual([]);
+    release();
+
+    await expect(result).resolves.toEqual({ success: true });
+    expect(atSubmit).toEqual([[1, 1]]);
+    await vi.waitFor(() => expect(stored()).toEqual([0, 0]));
+    await store.close();
   });
 
   it("leaves shared photo bytes for another tab with pending corrections", async () => {

@@ -198,6 +198,8 @@ type Entry = {
 const RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000, 60_000];
 const MAX_TIMER_MS = 2 ** 31 - 1;
 const APPROVAL_ATTEMPTS = 3;
+/** Long enough for a slow device to store a photo, short enough to wait through. */
+const STORE_WAIT_MS = 2_000;
 /** Enough to send a group quickly without filling a weak connection. */
 const MAX_SAVES_AT_ONCE = 4;
 /**
@@ -243,6 +245,8 @@ export class DraftStore {
   /** The last list covers every draft here, so one it left out is gone. */
   #isListingCurrent = false;
   readonly #unkept = new Set<string>();
+  /** Writes this browser has not answered yet, by draft or photo ID. */
+  readonly #storing = new Map<string, Promise<boolean>>();
   #snapshot: DraftsSnapshot | null = null;
   #refreshing: Promise<void> | null = null;
   #movingPhoto: Promise<void> | null = null;
@@ -312,6 +316,8 @@ export class DraftStore {
     photos: number;
     /** Photos this browser could not store, which closing the page loses. */
     unkeptPhotos: number;
+    /** Drafts this browser is still storing, which closing the page may lose. */
+    storing: number;
     lockedOut: number;
   } {
     const entries = [...this.#entries.values()];
@@ -329,6 +335,9 @@ export class DraftStore {
       ).length,
       unkeptPhotos: entries.filter(
         (entry) => !entry.discarding && this.#isPhotoUnkept(entry)
+      ).length,
+      storing: entries.filter(
+        (entry) => !entry.discarding && this.#isStoring(entry)
       ).length,
     };
   }
@@ -372,8 +381,9 @@ export class DraftStore {
 
   /**
    * Approves a capture as it was written, without sending a draft first. This
-   * browser keeps it until the save is confirmed. If that fails, it becomes an
-   * ordinary draft that says why, so the teacher never has to write it again.
+   * browser stores it before it is sent, and keeps it until the save is
+   * confirmed. If that fails, it becomes an ordinary draft that says why, so the
+   * teacher never has to write it again.
    */
   approveCapture<Result extends ApprovalResult>(
     draft: NewDraft,
@@ -531,7 +541,7 @@ export class DraftStore {
     reviewed: DraftContent,
     submit: (approved: ApprovedVersion) => Promise<Result>
   ): Promise<Result | ApprovalFailure> {
-    await entry.request;
+    await Promise.all([entry.request, this.#whenStored(entry)]);
     for (let attempt = 0; attempt < APPROVAL_ATTEMPTS; attempt += 1) {
       if (
         this.#entries.get(entry.id) !== entry ||
@@ -705,6 +715,7 @@ export class DraftStore {
     this.#entries.clear();
     this.#unfinished.clear();
     this.#unkept.clear();
+    this.#storing.clear();
     this.#syncedPhotos.clear();
     this.#finished.clear();
     this.#connection = "unknown";
@@ -1417,22 +1428,21 @@ export class DraftStore {
   #keepPhoto(entry: Entry, draft: PhotoDraft, draftId?: string): EntryPhoto {
     const id = crypto.randomUUID();
     const photo: EntryPhoto = { id, state: "ready", draft };
-    void this.#device
-      .savePhoto(
-        { draftId: draftId ?? id, photoId: id, expiresAt: entry.expiresAt },
-        draft
-      )
-      .then((isStored) => {
-        if (isStored) return;
-        const { edit } = entry;
-        if (entry.photo.id === id) {
-          entry.photo = { ...entry.photo, isUnkept: true };
-        } else if (edit?.photo?.id === id) {
-          entry.edit = { ...edit, photo: { ...edit.photo, isUnkept: true } };
-        }
-        this.#touch(entry);
-        this.#publish();
-      });
+    const write = this.#device.savePhoto(
+      { draftId: draftId ?? id, photoId: id, expiresAt: entry.expiresAt },
+      draft
+    );
+    void this.#noteStoring(id, write).then((isStored) => {
+      if (isStored) return;
+      const { edit } = entry;
+      if (entry.photo.id === id) {
+        entry.photo = { ...entry.photo, isUnkept: true };
+      } else if (edit?.photo?.id === id) {
+        entry.edit = { ...edit, photo: { ...edit.photo, isUnkept: true } };
+      }
+      this.#touch(entry);
+      this.#publish();
+    });
     return photo;
   }
 
@@ -1524,6 +1534,41 @@ export class DraftStore {
     });
   }
 
+  #noteStoring(id: string, write: Promise<boolean>): Promise<boolean> {
+    this.#storing.set(id, write);
+    return write.finally(() => {
+      if (this.#storing.get(id) === write) this.#storing.delete(id);
+    });
+  }
+
+  /** What this browser is still storing that the server does not have either. */
+  #writesOf(entry: Entry): Promise<boolean>[] {
+    if (!this.#needsRecovery(entry)) return [];
+    const ids = [entry.id, entry.edit?.photo?.id];
+    if (this.#isPhotoOnlyHere(entry)) ids.push(entry.photo.id);
+    return ids.flatMap((id) => (id && this.#storing.get(id)) || []);
+  }
+
+  #isStoring(entry: Entry): boolean {
+    return this.#writesOf(entry).length > 0;
+  }
+
+  /**
+   * Until this browser has the work, closing the page while it is being sent
+   * could lose it. Storage that refuses or never answers does not stop an
+   * approval. Leaving the page warns for as long as that is the only copy.
+   */
+  async #whenStored(entry: Entry): Promise<void> {
+    const writes = this.#writesOf(entry);
+    if (writes.length === 0) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeUp = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, STORE_WAIT_MS);
+    });
+    await Promise.race([Promise.allSettled(writes), timeUp]);
+    clearTimeout(timer);
+  }
+
   /** Keeps unsaved and unsynced work in this browser, and nothing else. */
   #store(entry: Entry): void {
     // Keep the text and its photo reference together through an offline restart.
@@ -1533,27 +1578,26 @@ export class DraftStore {
       return;
     }
     const { id, capturedAt, expiresAt, content, base } = entry;
-    void this.#device
-      .put({
-        id,
-        capturedAt,
-        expiresAt,
-        content,
-        base,
-        writeIds: [...entry.writeIds],
-        discarding: entry.discarding,
-        photoSource: entry.photoSource,
-        edit: entry.edit
-          ? { base: entry.edit.base, content: entry.edit.content }
-          : undefined,
-      })
-      .then((isKept) => {
-        if (this.#entries.get(id) !== entry || !this.#needsRecovery(entry)) return;
-        if (this.#unkept.has(id) === !isKept) return;
-        if (isKept) this.#unkept.delete(id);
-        else this.#unkept.add(id);
-        this.#publish();
-      });
+    const write = this.#device.put({
+      id,
+      capturedAt,
+      expiresAt,
+      content,
+      base,
+      writeIds: [...entry.writeIds],
+      discarding: entry.discarding,
+      photoSource: entry.photoSource,
+      edit: entry.edit
+        ? { base: entry.edit.base, content: entry.edit.content }
+        : undefined,
+    });
+    void this.#noteStoring(id, write).then((isKept) => {
+      if (this.#entries.get(id) !== entry || !this.#needsRecovery(entry)) return;
+      if (this.#unkept.has(id) === !isKept) return;
+      if (isKept) this.#unkept.delete(id);
+      else this.#unkept.add(id);
+      this.#publish();
+    });
   }
 
   #finish(entry: Entry, reason: DraftEnding, here: boolean): void {

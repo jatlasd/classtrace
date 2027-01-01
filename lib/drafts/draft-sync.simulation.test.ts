@@ -71,6 +71,7 @@ function createDevice(server: ReturnType<typeof createDraftServer>) {
     get link() {
       return link;
     },
+    storage,
     get drafts() {
       return store.getSnapshot().drafts;
     },
@@ -281,7 +282,22 @@ async function simulate(seed: number) {
         return network.loseReplies ? "lost" : "back";
       },
     ],
-    reload: [6, (device) => (device.reload(), "")],
+    storage: [
+      4,
+      ({ storage: { settings } }) => {
+        settings.writeMs = pick([0, 0, 5, 60, 4_000]);
+        return `takes ${settings.writeMs} ms`;
+      },
+    ],
+    reload: [
+      6,
+      (device) => {
+        // Leaving would warn, so the teacher stays. Otherwise nothing may be lost.
+        if (device.store.atRisk.storing > 0) return "stayed";
+        device.reload();
+        return "";
+      },
+    ],
     refresh: [16, ({ store }) => (void store.refresh(), "")],
   };
   const names = Object.entries(actions).flatMap(([name, [weight]]) =>
@@ -305,6 +321,7 @@ async function simulate(seed: number) {
   for (const { link } of devices) {
     Object.assign(link.network, { online: true, loseReplies: false });
   }
+  for (const { storage } of devices) storage.settings.writeMs = 0;
   for (let visit = 0; visit < 8; visit += 1) {
     for (const { store } of devices) void store.refresh();
     await vi.advanceTimersByTimeAsync(70_000);

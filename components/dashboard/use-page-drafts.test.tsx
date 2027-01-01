@@ -1,12 +1,21 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   useDraftSync,
   usePageDrafts,
 } from "@/components/dashboard/use-page-drafts";
-import type { DraftEvent, DraftsSnapshot } from "@/lib/drafts/draft-store";
+import {
+  DraftStore,
+  type DraftEvent,
+  type DraftsSnapshot,
+} from "@/lib/drafts/draft-store";
+import {
+  createBrowserStorage,
+  createDraftServer,
+} from "@/lib/drafts/draft-sync-test-helper";
+import type { PhotoDraft } from "@/lib/evidence/normalize-evidence-photo";
 
 const mocks = vi.hoisted(() => ({
   store: {} as Record<string, unknown>,
@@ -31,7 +40,7 @@ function createStore() {
     keepsUnsyncedWork: true,
   };
   return {
-    atRisk: { captures: 0, drafts: 0, photos: 0, unkeptPhotos: 0 },
+    atRisk: { captures: 0, drafts: 0, photos: 0, unkeptPhotos: 0, storing: 0 },
     start: vi.fn().mockResolvedValue(undefined),
     refresh: vi.fn().mockResolvedValue(undefined),
     refreshIfOlderThan: vi.fn(),
@@ -143,6 +152,39 @@ describe("page drafts", () => {
 
     store.atRisk = { ...store.atRisk, unkeptPhotos: 1 };
     expect(leavePage().defaultPrevented).toBe(true);
+  });
+
+  it("warns about leaving until an approved capture is stored here", async () => {
+    const storage = createBrowserStorage();
+    const drafts = new DraftStore(
+      createDraftServer().connect().openVault,
+      storage.openPage
+    );
+    mocks.store = drafts as unknown as Record<string, unknown>;
+    render(<Page />);
+    await waitFor(() => expect(drafts.getSnapshot().status).toBe("ready"));
+    expect(leavePage().defaultPrevented).toBe(false);
+
+    storage.settings.writeMs = 50;
+    const submit = vi.fn(() => new Promise<never>(() => undefined));
+    act(() => {
+      drafts.approveCapture(
+        {
+          rawNote: "@Mary solved it",
+          rosterStudentId: "student_mary",
+          photo: { byteSize: 3, width: 4, height: 3 } as PhotoDraft,
+        },
+        submit
+      );
+    });
+    expect(leavePage().defaultPrevented).toBe(true);
+    expect(submit).not.toHaveBeenCalled();
+
+    // Once it is being sent, closing the page leaves a draft to come back to.
+    await waitFor(() => expect(submit).toHaveBeenCalledOnce());
+    expect(leavePage().defaultPrevented).toBe(false);
+    expect(storage.unsynced.size).toBe(1);
+    expect(storage.photos.size).toBe(1);
   });
 
   it("stops watching the page when the app shell goes away", () => {
