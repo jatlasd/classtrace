@@ -32,6 +32,7 @@ function openComposer(students = roster) {
       workspaceId={crypto.randomUUID()}
       rosterStudents={students}
       onCapture={onCapture}
+      onApprove={vi.fn()}
     />
   );
   return screen.getByLabelText<HTMLTextAreaElement>("What happened?");
@@ -65,6 +66,15 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("capturing one note for several students", () => {
+  it("offers approval for one student only, since each draft needs its own", () => {
+    const input = openComposer();
+    const approve = () => screen.queryByRole("button", { name: "Approve and save" });
+    write(input, "@Mary @Jeff needed number lines");
+    expect(approve()).toBeNull();
+    write(input, "@Mary needed number lines");
+    expect(approve()).toHaveProperty("disabled", false);
+  });
+
   it("captures the same note for each, with only their own name in it", () => {
     const input = openComposer();
     write(input, "@Mary @Jeff @Nina needed number lines #integers");

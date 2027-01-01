@@ -384,6 +384,43 @@ it("tells the server nothing about a draft until the teacher approves it", async
   expect(findIn(await everythingSent(), { code })).toEqual([]);
 }, 30_000);
 
+it("sends a capture approved as written only once the teacher approves it", async () => {
+  const shown = {
+    "the student": PRIVATE["the student"],
+    "the note": PRIVATE["the reviewed note"],
+    "the photo": PRIVATE["the photo"],
+  };
+  render(<App />);
+  await waitFor(() => expect(phone().getSnapshot().status).toBe("ready"));
+  const desk = within(screen.getByRole("region", { name: "Capture desk" }));
+  fireEvent.change(screen.getByLabelText("What happened?"), {
+    target: { value: `@Mary read with ${shown["the note"]}` },
+  });
+  fireEvent.change(document.querySelector('input[type="file"]')!, {
+    target: { files: [new File(["x"], `${shown["the photo"]}.jpg`)] },
+  });
+  await desk.findByText("Photo ready");
+  phone().saveBeforeHiding();
+  await act(() => phone().refresh());
+  // Everything needed to approve it is on screen, and none of it has been sent.
+  expect(desk.getByText(/^Files as/)).toBeTruthy();
+  expect(findIn(await everythingSent(), shown)).toEqual([]);
+
+  // The save fails, so it becomes a draft, which is encrypted like any other.
+  mocks.action.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.click(desk.getByRole("button", { name: "Approve and save" }));
+  await waitFor(() => expect(draft()).toBeTruthy());
+  await act(() => phone().flush(5_000));
+  expect(draft().sync).toBe("saved");
+  expect(server.rows.size).toBe(1);
+  expect(mocks.action).toHaveBeenCalledOnce();
+  expect(findIn(await everythingSent(), shown)).toEqual(Object.keys(shown));
+
+  // Apart from that one approval, no request says any of it.
+  mocks.action.mockClear();
+  expect(findIn(await everythingSent(), { ...shown, code: phone().code! })).toEqual([]);
+}, 30_000);
+
 it("keeps students given the same note apart, and from the server", async () => {
   const jeff = { "Jeff himself": "student_jeff" };
   const mary = { "Mary herself": PRIVATE["the student"] };

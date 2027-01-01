@@ -53,6 +53,7 @@ The strongest early users are special education teachers, case managers, interve
 - Drafts and their photos are encrypted on the device before they sync, with a draft code ClassTrace never receives. The first device makes the code; the teacher types it once in each other browser. Until then that browser still captures, reviews and approves its own drafts.
 - Until a photo has arrived from another device, a draft can be approved only without it or with a new one.
 - Each draft shows the student, exact Evidence note, optional photo, date, and deterministic filing, with the words from the note that led to each value. The teacher can correct any one value in place or approve the record as shown. Editing the note does not refile it unless the teacher chooses the new reading. A draft that still needs a student, photo decision, note, type, or valid date names that step instead of offering approval. Evidence dates are limited to the teacher-local calendar window from workspace creation through today.
+- When no draft is needed, the teacher can approve a note or photo about one matched student straight from the composer. It shows how the record will be filed, and the wording too if that differs from what was typed. If the save fails, the capture becomes an ordinary draft that says why. A capture for several students always becomes drafts.
 - Saving creates a permanent evidence record containing a reviewed note, one validated photo, or both; raw capture text and original photo data are not part of that record.
 - Approving the same draft again after a lost response never creates a second record.
 - Every successful save produces transient confirmation that the observation was saved to the student's trace, with a direct link to open that trace. The first workspace save may use stronger copy without creating a separate onboarding state.
@@ -86,7 +87,7 @@ The strongest early users are special education teachers, case managers, interve
 4. Teacher-approved evidence — durable database record.
 5. Read models — feed, Explore, timeline, report, and export derived from durable evidence.
 
-These states must not be collapsed. In particular, a captured raw note must not quietly become permanent evidence.
+These states must not be collapsed. In particular, a captured raw note must not quietly become permanent evidence. Approving from the composer skips the draft, not the approval: the teacher presses “Approve and save” with the student and filing in view.
 
 ## Current routes
 

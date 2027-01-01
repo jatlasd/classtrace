@@ -175,6 +175,8 @@ type Entry = {
   otherVersionSaved: boolean;
   discarding: boolean;
   approving: boolean;
+  /** Approved as it was captured, so it is listed as a draft only if that fails. */
+  isDirectApproval: boolean;
   approvalError: string;
   syncError: string;
   /** The server did not answer last time, and has not since. */
@@ -196,6 +198,8 @@ type Entry = {
 const RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000, 60_000];
 const MAX_TIMER_MS = 2 ** 31 - 1;
 const APPROVAL_ATTEMPTS = 3;
+/** Long enough for a slow device to store a photo, short enough to wait through. */
+const STORE_WAIT_MS = 2_000;
 /** Enough to send a group quickly without filling a weak connection. */
 const MAX_SAVES_AT_ONCE = 4;
 /**
@@ -241,6 +245,8 @@ export class DraftStore {
   /** The last list covers every draft here, so one it left out is gone. */
   #isListingCurrent = false;
   readonly #unkept = new Set<string>();
+  /** Writes this browser has not answered yet, by draft or photo ID. */
+  readonly #storing = new Map<string, Promise<boolean>>();
   #snapshot: DraftsSnapshot | null = null;
   #refreshing: Promise<void> | null = null;
   #movingPhoto: Promise<void> | null = null;
@@ -289,7 +295,7 @@ export class DraftStore {
       keepsUnsyncedWork: this.#unkept.size === 0,
       recoveryIncomplete: this.#device.recoveryIncomplete,
       drafts: [...this.#entries.values()]
-        .filter((entry) => !entry.discarding)
+        .filter((entry) => !entry.discarding && !entry.isDirectApproval)
         .sort((first, second) => second.capturedAt - first.capturedAt)
         .map((entry) => (entry.view ??= this.#describe(entry))),
     };
@@ -308,6 +314,10 @@ export class DraftStore {
     captures: number;
     drafts: number;
     photos: number;
+    /** Photos this browser could not store, which closing the page loses. */
+    unkeptPhotos: number;
+    /** Drafts this browser is still storing, which closing the page may lose. */
+    storing: number;
     lockedOut: number;
   } {
     const entries = [...this.#entries.values()];
@@ -322,6 +332,12 @@ export class DraftStore {
       drafts: entries.filter((entry) => entry.edit || isUnsynced(entry)).length,
       photos: entries.filter(
         (entry) => !entry.discarding && this.#isPhotoOnlyHere(entry)
+      ).length,
+      unkeptPhotos: entries.filter(
+        (entry) => !entry.discarding && this.#isPhotoUnkept(entry)
+      ).length,
+      storing: entries.filter(
+        (entry) => !entry.discarding && this.#isStoring(entry)
       ).length,
     };
   }
@@ -356,26 +372,33 @@ export class DraftStore {
   captureAll(drafts: NewDraft[]): string[] {
     if (this.#isClosed) throw new Error("Draft session closed.");
     const now = Date.now();
-    const entries = drafts.map(({ rawNote, rosterStudentId, photo }, index) => {
-      const capturedAt = now - index * CAPTURE_GAP_MS;
-      const content = createDraftContent({
-        rawNote,
-        capturedAt: now,
-        rosterStudentId,
-        photoId: null,
-      });
-      const entry = this.#add({
-        id: crypto.randomUUID(),
-        capturedAt,
-        expiresAt: capturedAt + DRAFT_LIFETIME_MS,
-        content,
-        base: { revision: 0, writeId: "", content },
-      });
-      if (photo) this.#attach(entry, photo);
-      return entry;
-    });
+    const entries = drafts.map((draft, index) =>
+      this.#begin(draft, now, now - index * CAPTURE_GAP_MS)
+    );
     for (const entry of entries) this.#changed(entry);
     return entries.map(({ id }) => id);
+  }
+
+  /**
+   * Approves a capture as it was written, without sending a draft first. This
+   * browser stores it before it is sent, and keeps it until the save is
+   * confirmed. If that fails, it becomes an ordinary draft that says why, so the
+   * teacher never has to write it again.
+   */
+  approveCapture<Result extends ApprovalResult>(
+    draft: NewDraft,
+    submit: (content: DraftContent, approved: ApprovedVersion) => Promise<Result>
+  ): { id: string; result: Promise<Result | ApprovalFailure> } {
+    if (this.#isClosed) throw new Error("Draft session closed.");
+    const now = Date.now();
+    const entry = this.#begin(draft, now, now);
+    entry.isDirectApproval = true;
+    this.#store(entry);
+    const { id, content } = entry;
+    return {
+      id,
+      result: this.approve(id, content, (approved) => submit(content, approved)),
+    };
   }
 
   /** Changes a draft here only, until the teacher saves or cancels. */
@@ -502,6 +525,7 @@ export class DraftStore {
       result = { success: false, error: UNCONFIRMED };
     }
     entry.approving = false;
+    entry.isDirectApproval = false;
     if (this.#entries.get(id) === entry) {
       if (!result.success) {
         entry.approvalError = result.error;
@@ -517,7 +541,7 @@ export class DraftStore {
     reviewed: DraftContent,
     submit: (approved: ApprovedVersion) => Promise<Result>
   ): Promise<Result | ApprovalFailure> {
-    await entry.request;
+    await Promise.all([entry.request, this.#whenStored(entry)]);
     for (let attempt = 0; attempt < APPROVAL_ATTEMPTS; attempt += 1) {
       if (
         this.#entries.get(entry.id) !== entry ||
@@ -691,6 +715,7 @@ export class DraftStore {
     this.#entries.clear();
     this.#unfinished.clear();
     this.#unkept.clear();
+    this.#storing.clear();
     this.#syncedPhotos.clear();
     this.#finished.clear();
     this.#connection = "unknown";
@@ -1061,6 +1086,13 @@ export class DraftStore {
     return photo.state === "ready" && !this.#syncedPhotos.has(photo.id);
   }
 
+  #isPhotoUnkept(entry: Entry): boolean {
+    return (
+      (Boolean(entry.photo.isUnkept) && this.#isPhotoOnlyHere(entry)) ||
+      Boolean(entry.edit?.photo?.isUnkept)
+    );
+  }
+
   /** The draft's text goes first, so the server knows which photo to expect. */
   #canSavePhoto(entry: Entry): boolean {
     return (
@@ -1179,6 +1211,28 @@ export class DraftStore {
 
   // Entries
 
+  #begin(
+    { rawNote, rosterStudentId, photo }: NewDraft,
+    writtenAt: number,
+    capturedAt: number
+  ): Entry {
+    const content = createDraftContent({
+      rawNote,
+      capturedAt: writtenAt,
+      rosterStudentId,
+      photoId: null,
+    });
+    const entry = this.#add({
+      id: crypto.randomUUID(),
+      capturedAt,
+      expiresAt: capturedAt + DRAFT_LIFETIME_MS,
+      content,
+      base: { revision: 0, writeId: "", content },
+    });
+    if (photo) this.#attach(entry, photo);
+    return entry;
+  }
+
   #add(
     draft: Pick<Entry, "id" | "capturedAt" | "expiresAt" | "content" | "base" | "photoSource">
   ): Entry {
@@ -1195,6 +1249,7 @@ export class DraftStore {
       otherVersionSaved: false,
       discarding: false,
       approving: false,
+      isDirectApproval: false,
       approvalError: "",
       syncError: "",
       unanswered: false,
@@ -1373,22 +1428,21 @@ export class DraftStore {
   #keepPhoto(entry: Entry, draft: PhotoDraft, draftId?: string): EntryPhoto {
     const id = crypto.randomUUID();
     const photo: EntryPhoto = { id, state: "ready", draft };
-    void this.#device
-      .savePhoto(
-        { draftId: draftId ?? id, photoId: id, expiresAt: entry.expiresAt },
-        draft
-      )
-      .then((isStored) => {
-        if (isStored) return;
-        const { edit } = entry;
-        if (entry.photo.id === id) {
-          entry.photo = { ...entry.photo, isUnkept: true };
-        } else if (edit?.photo?.id === id) {
-          entry.edit = { ...edit, photo: { ...edit.photo, isUnkept: true } };
-        }
-        this.#touch(entry);
-        this.#publish();
-      });
+    const write = this.#device.savePhoto(
+      { draftId: draftId ?? id, photoId: id, expiresAt: entry.expiresAt },
+      draft
+    );
+    void this.#noteStoring(id, write).then((isStored) => {
+      if (isStored) return;
+      const { edit } = entry;
+      if (entry.photo.id === id) {
+        entry.photo = { ...entry.photo, isUnkept: true };
+      } else if (edit?.photo?.id === id) {
+        entry.edit = { ...edit, photo: { ...edit.photo, isUnkept: true } };
+      }
+      this.#touch(entry);
+      this.#publish();
+    });
     return photo;
   }
 
@@ -1480,6 +1534,41 @@ export class DraftStore {
     });
   }
 
+  #noteStoring(id: string, write: Promise<boolean>): Promise<boolean> {
+    this.#storing.set(id, write);
+    return write.finally(() => {
+      if (this.#storing.get(id) === write) this.#storing.delete(id);
+    });
+  }
+
+  /** What this browser is still storing that the server does not have either. */
+  #writesOf(entry: Entry): Promise<boolean>[] {
+    if (!this.#needsRecovery(entry)) return [];
+    const ids = [entry.id, entry.edit?.photo?.id];
+    if (this.#isPhotoOnlyHere(entry)) ids.push(entry.photo.id);
+    return ids.flatMap((id) => (id && this.#storing.get(id)) || []);
+  }
+
+  #isStoring(entry: Entry): boolean {
+    return this.#writesOf(entry).length > 0;
+  }
+
+  /**
+   * Until this browser has the work, closing the page while it is being sent
+   * could lose it. Storage that refuses or never answers does not stop an
+   * approval. Leaving the page warns for as long as that is the only copy.
+   */
+  async #whenStored(entry: Entry): Promise<void> {
+    const writes = this.#writesOf(entry);
+    if (writes.length === 0) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeUp = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, STORE_WAIT_MS);
+    });
+    await Promise.race([Promise.allSettled(writes), timeUp]);
+    clearTimeout(timer);
+  }
+
   /** Keeps unsaved and unsynced work in this browser, and nothing else. */
   #store(entry: Entry): void {
     // Keep the text and its photo reference together through an offline restart.
@@ -1489,27 +1578,26 @@ export class DraftStore {
       return;
     }
     const { id, capturedAt, expiresAt, content, base } = entry;
-    void this.#device
-      .put({
-        id,
-        capturedAt,
-        expiresAt,
-        content,
-        base,
-        writeIds: [...entry.writeIds],
-        discarding: entry.discarding,
-        photoSource: entry.photoSource,
-        edit: entry.edit
-          ? { base: entry.edit.base, content: entry.edit.content }
-          : undefined,
-      })
-      .then((isKept) => {
-        if (this.#entries.get(id) !== entry || !this.#needsRecovery(entry)) return;
-        if (this.#unkept.has(id) === !isKept) return;
-        if (isKept) this.#unkept.delete(id);
-        else this.#unkept.add(id);
-        this.#publish();
-      });
+    const write = this.#device.put({
+      id,
+      capturedAt,
+      expiresAt,
+      content,
+      base,
+      writeIds: [...entry.writeIds],
+      discarding: entry.discarding,
+      photoSource: entry.photoSource,
+      edit: entry.edit
+        ? { base: entry.edit.base, content: entry.edit.content }
+        : undefined,
+    });
+    void this.#noteStoring(id, write).then((isKept) => {
+      if (this.#entries.get(id) !== entry || !this.#needsRecovery(entry)) return;
+      if (this.#unkept.has(id) === !isKept) return;
+      if (isKept) this.#unkept.delete(id);
+      else this.#unkept.add(id);
+      this.#publish();
+    });
   }
 
   #finish(entry: Entry, reason: DraftEnding, here: boolean): void {
@@ -1582,9 +1670,7 @@ export class DraftStore {
         changedElsewhere: !sameDraftContent(edit.base, entry.content),
       },
       ...own,
-      photoAtRisk:
-        (Boolean(entry.photo.isUnkept) && isPhotoOnlyHere) ||
-        Boolean(edit?.photo?.isUnkept),
+      photoAtRisk: this.#isPhotoUnkept(entry),
       isPhotoWaiting: isPhotoOnlyHere && !isUnsynced(entry),
       sync: !isPending ? "saved" : cannotSend ? "waiting" : "saving",
       syncError: entry.syncError || entry.photo.syncError || "",

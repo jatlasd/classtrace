@@ -17,7 +17,7 @@ const questions = [
   ],
   [
     "Can I capture just a photo?",
-    "Yes. Take a photo or choose one from your library. You can save one photo, a note or both after confirming the student and reviewing the draft. Don’t photograph real student work during the beta.",
+    "Yes. Take a photo or choose one from your library. You can save one photo, a note or both once you choose the student and approve it. Don’t photograph real student work during the beta.",
   ],
   [
     "What happens to unfinished drafts?",

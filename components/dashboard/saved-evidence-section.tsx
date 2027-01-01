@@ -173,7 +173,7 @@ function EmptyResults({
   return (
     <FeedEmptyState
       title="No saved evidence yet"
-      body="Capture an observation, then approve the draft to see it here."
+      body="Capture an observation, then approve it to see it here."
     />
   );
 }

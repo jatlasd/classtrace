@@ -261,6 +261,8 @@ export function StudentReportPage({
     workspaceId,
     student: { ...student, classGroupName: student.classGroupName ?? null },
     ...capture,
+    isPageBusy: unapplied,
+    onSaved: () => void loadReport(appliedFilters),
   });
 
   return (

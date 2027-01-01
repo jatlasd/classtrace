@@ -17,7 +17,7 @@ review what will become permanent, and retrieve trustworthy evidence later.
 ## Product Purpose
 
 ClassTrace turns a quick, messy classroom observation into a deterministic
-structured draft, requires the teacher to review it, and saves the approved
+structured draft, requires the teacher to approve it, and saves the approved
 evidence to exactly one teacher-owned roster student. Success means capture is
 fast, validation is unambiguous, and the resulting feed, Explore results,
 timeline, report, or export remains easy to trust.
@@ -58,6 +58,8 @@ Confirmed capability:
 - Deterministic rules suggest evidence type, topic, performance, behavior, tags,
   and summary. Parser output is never final by itself. Follow-up suggestions
   are review hints; a saved follow-up is always written by the teacher.
+- A simple note or photo about one matched student can be approved from the
+  composer without a draft, with its filing shown first.
 - Teacher review covers student, date, optional Evidence note, optional photo,
   and structured fields. Evidence dates are limited to the teacher-local window
   from workspace creation through today.

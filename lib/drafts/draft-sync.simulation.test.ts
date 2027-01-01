@@ -71,6 +71,7 @@ function createDevice(server: ReturnType<typeof createDraftServer>) {
     get link() {
       return link;
     },
+    storage,
     get drafts() {
       return store.getSnapshot().drafts;
     },
@@ -147,6 +148,27 @@ async function simulate(seed: number) {
         ]);
         save(labels);
         return labels.join(" ");
+      },
+    ],
+    approveCapture: [
+      2,
+      ({ store, link }) => {
+        const text = label("text");
+        const photo = random() < 0.4 ? takePhoto() : undefined;
+        const labels = [text, ...(photo ? [`photo${photo.byteSize}`] : [])];
+        // If it is not confirmed, it is sent as a draft.
+        save(labels);
+        store.approveCapture(
+          { rawNote: text, rosterStudentId: "student_mary", photo },
+          async (_content, approved) => {
+            const id = approved.sourceDraftId;
+            attempts.push({ id, revision: approved.draftRevision, labels });
+            const result = await link.approve(id)(approved);
+            if (result.success) evidence.add(id);
+            return result;
+          }
+        );
+        return text;
       },
     ],
     edit: [
@@ -260,7 +282,22 @@ async function simulate(seed: number) {
         return network.loseReplies ? "lost" : "back";
       },
     ],
-    reload: [6, (device) => (device.reload(), "")],
+    storage: [
+      4,
+      ({ storage: { settings } }) => {
+        settings.writeMs = pick([0, 0, 5, 60, 4_000]);
+        return `takes ${settings.writeMs} ms`;
+      },
+    ],
+    reload: [
+      6,
+      (device) => {
+        // Leaving would warn, so the teacher stays. Otherwise nothing may be lost.
+        if (device.store.atRisk.storing > 0) return "stayed";
+        device.reload();
+        return "";
+      },
+    ],
     refresh: [16, ({ store }) => (void store.refresh(), "")],
   };
   const names = Object.entries(actions).flatMap(([name, [weight]]) =>
@@ -284,6 +321,7 @@ async function simulate(seed: number) {
   for (const { link } of devices) {
     Object.assign(link.network, { online: true, loseReplies: false });
   }
+  for (const { storage } of devices) storage.settings.writeMs = 0;
   for (let visit = 0; visit < 8; visit += 1) {
     for (const { store } of devices) void store.refresh();
     await vi.advanceTimersByTimeAsync(70_000);

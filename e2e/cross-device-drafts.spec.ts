@@ -237,3 +237,54 @@ test("a phone draft waits on the laptop, and the server cannot read it", async (
 
   await Promise.all([phoneContext.close(), laptopContext.close()]);
 });
+
+/**
+ * A save answers with fresh data for the page it came from. Only the real
+ * server shows that, so component tests can only imitate it.
+ */
+test("an observation approved on a student's page stays on that page", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const draftsSent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT") draftsSent.push(request.url());
+  });
+  const evidence = page.getByRole("main").last();
+  async function approve(note: string): Promise<void> {
+    await page.getByRole("button", { name: "Capture for Jeff" }).first().click();
+    await page.getByLabel("What happened with Jeff?").fill(note);
+    await page.getByRole("button", { name: "Approve and save" }).click();
+    await expect(page.getByText("Saved to Jeff’s trace.")).toBeVisible();
+  }
+
+  await page.goto("/app/roster");
+  await page.getByRole("link", { name: /Jeff/ }).first().click();
+  await expect(evidence).toContainText("No saved evidence yet.");
+
+  // The first one appears even if the request that follows the save is lost.
+  let actions = 0;
+  await page.route("**/app/students/**", (route) => {
+    const isAction = Boolean(route.request().headers()["next-action"]);
+    if (isAction) actions += 1;
+    return isAction && actions === 2 ? route.abort() : route.continue();
+  });
+  await approve("Solved fractions alone #math");
+  await expect(evidence).toContainText("Solved fractions alone");
+  await expect(evidence).toContainText("1 observation");
+  await expect.poll(() => actions).toBe(2);
+
+  await approve("Read two full pages #reading");
+  await expect(evidence).toContainText("2 observations");
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  await page.getByRole("button", { name: /tagged reading/ }).click();
+  await expect(evidence).toContainText("1 of 2 observations");
+  await expect(evidence).toContainText("Read two full pages");
+  await expect(evidence).not.toContainText("Solved fractions alone");
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(evidence).toContainText("Read two full pages");
+  await expect(evidence).toContainText("Solved fractions alone");
+
+  // Nothing went out as a draft on the way.
+  expect(draftsSent).toEqual([]);
+});

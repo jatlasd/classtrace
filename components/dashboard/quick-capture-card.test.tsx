@@ -63,6 +63,7 @@ describe("QuickCaptureCard mentions editor", () => {
         disabled
         rosterStudents={roster}
         onCapture={vi.fn()}
+        onApprove={vi.fn()}
       />
     );
 
@@ -88,6 +89,7 @@ describe("QuickCaptureCard mentions editor", () => {
         workspaceId={workspaceId}
         rosterStudents={roster}
         onCapture={vi.fn()}
+        onApprove={vi.fn()}
       />
     );
     const input = screen.getByLabelText("What happened?") as HTMLTextAreaElement;
@@ -124,6 +126,7 @@ describe("QuickCaptureCard mentions editor", () => {
         rosterStudents={roster}
         student={roster[0]}
         onCapture={onCapture}
+        onApprove={vi.fn()}
       />
     );
 
@@ -153,6 +156,7 @@ describe("QuickCaptureCard mentions editor", () => {
           rosterStudents={roster}
           student={roster[0]}
           onCapture={vi.fn()}
+          onApprove={vi.fn()}
         />
       );
       const input = screen.getByLabelText("What happened with Mary?");
@@ -174,6 +178,7 @@ describe("QuickCaptureCard mentions editor", () => {
         workspaceId={workspaceId}
         rosterStudents={roster}
         onCapture={onCapture}
+        onApprove={vi.fn()}
       />
     );
     const input = screen.getByLabelText("What happened?");
@@ -202,6 +207,7 @@ describe("QuickCaptureCard mentions editor", () => {
         workspaceId={workspaceId}
         rosterStudents={roster}
         onCapture={vi.fn()}
+        onApprove={vi.fn()}
       />
     );
     const input = screen.getByLabelText("What happened?") as HTMLTextAreaElement;
@@ -229,6 +235,7 @@ describe("QuickCaptureCard mentions editor", () => {
         rosterStudents={roster}
         tagSuggestions={["reading"]}
         onCapture={onCapture}
+        onApprove={vi.fn()}
       />
     );
     const input = screen.getByLabelText("What happened?") as HTMLTextAreaElement;
@@ -252,6 +259,7 @@ describe("QuickCaptureCard mentions editor", () => {
         rosterStudents={roster}
         tagSuggestions={["independent", "reflection", "reading"]}
         onCapture={vi.fn()}
+        onApprove={vi.fn()}
       />
     );
     const input = screen.getByLabelText("What happened?") as HTMLTextAreaElement;
@@ -277,6 +285,7 @@ describe("QuickCaptureCard mentions editor", () => {
         workspaceId={workspaceId}
         rosterStudents={roster}
         onCapture={onCapture}
+        onApprove={vi.fn()}
       />
     );
 
@@ -303,6 +312,7 @@ describe("QuickCaptureCard mentions editor", () => {
         workspaceId={workspaceId}
         rosterStudents={roster}
         onCapture={onCapture}
+        onApprove={vi.fn()}
       />
     );
     const input = screen.getByLabelText("What happened?");
@@ -323,6 +333,7 @@ describe("QuickCaptureCard mentions editor", () => {
         workspaceId={workspaceId}
         rosterStudents={roster}
         onCapture={vi.fn()}
+        onApprove={vi.fn()}
       />
     );
 
@@ -348,6 +359,7 @@ describe("QuickCaptureCard mentions editor", () => {
         workspaceId={workspaceId}
         rosterStudents={roster}
         onCapture={onCapture}
+        onApprove={vi.fn()}
       />
     );
 
@@ -377,4 +389,106 @@ describe("QuickCaptureCard mentions editor", () => {
     expect(networkRequest).not.toHaveBeenCalled();
     }
   );
+});
+
+describe("approving without a draft", () => {
+  const onApprove = vi.fn();
+  const onCapture = vi.fn();
+
+  function openComposer(student?: (typeof roster)[number]): HTMLElement {
+    onApprove.mockReset();
+    onCapture.mockReset();
+    render(
+      <QuickCaptureCard
+        workspaceId={workspaceId}
+        rosterStudents={roster}
+        student={student}
+        onCapture={onCapture}
+        onApprove={onApprove}
+      />
+    );
+    return screen.getByLabelText(/^What happened/);
+  }
+
+  const write = (input: HTMLElement, value: string) =>
+    fireEvent.change(input, { target: { value } });
+  const approveButton = () =>
+    screen.getByRole<HTMLButtonElement>("button", { name: "Approve and save" });
+  /** What the teacher is told will be saved. */
+  function preview(): string | undefined {
+    const id = approveButton().getAttribute("aria-describedby");
+    return id ? document.getElementById(id)!.textContent! : undefined;
+  }
+
+  it("says how the note will be filed, then hands it over as written", () => {
+    const input = openComposer();
+    expect(approveButton().disabled).toBe(true);
+    write(input, "@Mary struggled with fractions #math");
+    expect(preview()).toBe("Files as Academic check-in · fractions · struggling · #math");
+
+    fireEvent.click(approveButton());
+    expect(onApprove).toHaveBeenCalledExactlyOnceWith({
+      rawNote: "@Mary struggled with fractions #math",
+      student: roster[0],
+      photo: undefined,
+    });
+    expect(onCapture).not.toHaveBeenCalled();
+    expect(input).toHaveProperty("value", "");
+    expect(document.activeElement).toBe(input);
+    expect(approveButton().disabled).toBe(true);
+  });
+
+  it("takes just a photo once the student is known", async () => {
+    openComposer(roster[0]);
+    fireEvent.change(screen.getByLabelText("Choose photo", { selector: "input" }), {
+      target: { files: [new File(["x"], "work.png", { type: "image/png" })] },
+    });
+    await screen.findByText("Photo ready");
+    expect(preview()).toBe("Files as Photo evidence");
+
+    fireEvent.click(approveButton());
+    expect(onApprove).toHaveBeenCalledExactlyOnceWith({
+      rawNote: "",
+      student: roster[0],
+      photo: expect.objectContaining({ byteSize: 3 }),
+    });
+  });
+
+  it.each([
+    ["called mom about @Mary missing hw", "called mom about missing hw"],
+    ["@Mary's reading is better than last week", "'s reading is better than last week"],
+    ["@Mary read one page.\nThen she stopped.", "read one page. Then she stopped."],
+    ["@Mary stayed calm during #transitions", "stayed calm during transitions"],
+  ])("shows the note when saving changes %j", (typed, saved) => {
+    write(openComposer(), typed);
+    expect(preview()).toContain(`Saves “${saved}”`);
+  });
+
+  it.each(["@Mary read two pages #reading", "@Mary  read a page.  Then she stopped."])(
+    "does not repeat the note when %j is saved as typed",
+    (typed) => {
+      write(openComposer(), typed);
+      expect(preview()).toMatch(/^Files as /);
+    }
+  );
+
+  it.each([
+    ["nobody is named", "read two pages"],
+    ["the name is not on the roster", "@Marry read two pages"],
+    ["only a name is written", "@Mary"],
+    ["the note is too long", `@Mary ${"a".repeat(INPUT_LIMITS.draftNote)}`],
+  ])("waits while %s", (_, typed) => {
+    write(openComposer(), typed);
+    expect(approveButton().disabled).toBe(true);
+    fireEvent.click(approveButton());
+    expect(onApprove).not.toHaveBeenCalled();
+  });
+
+  it("is not what the capture shortcut does", () => {
+    const input = openComposer();
+    write(input, "@Mary read two pages");
+    fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+    expect(onCapture).toHaveBeenCalledOnce();
+    expect(onApprove).not.toHaveBeenCalled();
+  });
 });

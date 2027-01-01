@@ -65,12 +65,13 @@ export function useUnfinishedCapture(
 }
 
 function warnBeforeLosingWork(store: DraftStore, event: BeforeUnloadEvent): void {
-  const { drafts, keepsUnsyncedWork } = store.getSnapshot();
+  const { keepsUnsyncedWork } = store.getSnapshot();
   const { atRisk } = store;
   if (
     atRisk.captures > 0 ||
     (!keepsUnsyncedWork && atRisk.drafts > 0) ||
-    drafts.some((draft) => draft.photoAtRisk)
+    atRisk.unkeptPhotos > 0 ||
+    atRisk.storing > 0
   ) {
     event.preventDefault();
   }

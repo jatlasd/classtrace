@@ -182,13 +182,44 @@ export function createDraftServer({ latencyMs = 20 } = {}) {
 export function createBrowserStorage() {
   const unsynced = new Map<string, UnsyncedDraft>();
   const photos = new Map<string, PhotoDraft>();
-  const settings = { works: true };
+  const settings = {
+    works: true,
+    /** How long a write takes to answer. With Infinity, it never does. */
+    writeMs: 0,
+  };
+  const writing = new Map<string, Promise<unknown>>();
   let openPages = 0;
 
   /** Opening a page here stands for reopening it, so the last one is gone. */
   function openPage(): DeviceDraftStore {
     const page = ++openPages;
     let left = [...unsynced.values()];
+
+    /** Takes its turn after an earlier write of the same record, as the real one does. */
+    async function write<Result>(
+      key: string,
+      run: () => Result,
+      ms = settings.writeMs
+    ): Promise<Result> {
+      const earlier = writing.get(key);
+      if (!earlier && ms === 0) return run();
+      const written = (async () => {
+        await earlier;
+        if (ms > 0) {
+          await new Promise<void>((resolve) => {
+            if (ms !== Infinity) setTimeout(resolve, ms);
+          });
+        }
+        // A page that has closed never finishes what it was writing.
+        return page === openPages ? run() : new Promise<never>(() => undefined);
+      })();
+      writing.set(key, written);
+      const result = await written;
+      if (writing.get(key) === written) writing.delete(key);
+      return result;
+    }
+
+    writing.clear();
     return {
       loadCode: async () => null,
       saveCode: async (held) => held,
@@ -196,19 +227,24 @@ export function createBrowserStorage() {
       claim: async () => left.splice(0),
       put: async (draft) => {
         if (page !== openPages) return true;
-        if (settings.works) unsynced.set(draft.id, structuredClone(draft));
-        return settings.works;
+        const copy = structuredClone(draft);
+        return write(draft.id, () => {
+          if (settings.works) unsynced.set(draft.id, copy);
+          return settings.works;
+        });
       },
       remove: async (id) => {
-        if (page === openPages) unsynced.delete(id);
-        return true;
+        if (page !== openPages) return true;
+        return write(id, () => unsynced.delete(id) || true, 0);
       },
       loadPhoto: async (id, photoId) => photos.get(`${id}/${photoId}`) ?? null,
-      savePhoto: async ({ draftId, photoId }, saved) => {
-        if (settings.works) photos.set(`${draftId}/${photoId}`, saved);
-        return settings.works;
-      },
-      removePhoto: async (id, photoId) => void photos.delete(`${id}/${photoId}`),
+      savePhoto: ({ draftId, photoId }, saved) =>
+        write(`${draftId}/${photoId}`, () => {
+          if (settings.works) photos.set(`${draftId}/${photoId}`, saved);
+          return settings.works;
+        }),
+      removePhoto: (id, photoId) =>
+        write(`${id}/${photoId}`, () => void photos.delete(`${id}/${photoId}`), 0),
       sweep: async () => undefined,
       close: async () => {
         left = [];

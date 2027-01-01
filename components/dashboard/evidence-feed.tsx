@@ -11,8 +11,12 @@ import {
   useSyncExternalStore,
 } from "react";
 import { CheckCircle2 } from "lucide-react";
-import { saveValidatedEvidence } from "@/actions/evidence";
 import { createRosterStudent } from "@/actions/roster";
+import {
+  approveCapture,
+  submitEvidence,
+  type ApprovedCapture,
+} from "@/components/dashboard/approve-evidence";
 import {
   DraftReviewQueue,
   type DraftReviewQueueItem,
@@ -46,7 +50,6 @@ import { getPageDraftStore } from "@/lib/drafts/page-draft-store";
 import type { EvidenceFeedPage } from "@/lib/evidence/evidence-feed-records";
 import type {
   ReviewedEvidenceInput,
-  SaveValidatedEvidenceInput,
   SaveValidatedEvidenceResult,
   SaveValidatedEvidenceSuccess,
 } from "@/lib/evidence/save-validated-evidence";
@@ -66,6 +69,10 @@ type EvidenceFeedProps = {
 
 type FeedToast =
   | { kind: "draft"; draftId: string; message: string }
+  /** Approved without a draft, but it was not saved and is a draft now. */
+  | { kind: "unsaved"; draftId: string; message: string }
+  /** Stays until there is a result. */
+  | { kind: "saving"; message: string }
   | { kind: "saved"; studentId: string; message: string }
   | { kind: "notice"; message: string };
 
@@ -113,6 +120,8 @@ export function EvidenceFeed({
   const draftRemovalShouldRecoverFocusRef = useRef(false);
   /** Approvals started here, whose results `handleSaveCompleted` reports. */
   const approvingDraftIdsRef = useRef(new Set<string>());
+  /** Captures approved here without a draft, which `handleApproveCapture` reports. */
+  const savingCaptureIdsRef = useRef(new Set<string>());
   const requestedStudentIdsRef = useRef(new Set<string>());
   const [toast, setToast] = useState<FeedToast | null>(null);
   const [visitedDraftIds, setVisitedDraftIds] = useState<Set<string>>(
@@ -150,6 +159,7 @@ export function EvidenceFeed({
 
   const handleDraftEvent = useEffectEvent((event: DraftEvent) => {
     if (event.type === "other_account") return;
+    if (savingCaptureIdsRef.current.has(event.id)) return;
     if (event.type === "restored") {
       setToast({
         kind: "notice",
@@ -206,7 +216,7 @@ export function EvidenceFeed({
       if (wasOpen && !here) {
         return { kind: "notice", message: ENDED_ELSEWHERE[reason] };
       }
-      return current?.kind === "draft" && current.draftId === id
+      return current && "draftId" in current && current.draftId === id
         ? null
         : current;
     });
@@ -242,7 +252,7 @@ export function EvidenceFeed({
   }, [requestedDraftId]);
 
   useEffect(() => {
-    if (!toast) return;
+    if (!toast || toast.kind === "saving") return;
 
     const timer = window.setTimeout(() => setToast(null), 5000);
     return () => window.clearTimeout(timer);
@@ -361,6 +371,27 @@ export function EvidenceFeed({
     });
   }
 
+  async function handleApproveCapture(capture: ApprovedCapture): Promise<void> {
+    const { student } = capture;
+    const { id, result } = approveCapture(workspaceId, capture);
+    savingCaptureIdsRef.current.add(id);
+    setToast({
+      kind: "saving",
+      message: `Saving to ${student.displayName}’s trace…`,
+    });
+    const saved = await result;
+    savingCaptureIdsRef.current.delete(id);
+    if (saved.success) {
+      handleSaveCompleted(saved, student);
+      return;
+    }
+    setToast({
+      kind: "unsaved",
+      draftId: id,
+      message: `${student.displayName}’s observation wasn’t saved. Open its draft to see why.`,
+    });
+  }
+
   async function handleCreateStudent(
     input: CreateStudentFromReviewInput
   ): Promise<CreateStudentFromReviewResult> {
@@ -396,13 +427,7 @@ export function EvidenceFeed({
       ).approve<SaveValidatedEvidenceResult>(
         draft.id,
         draft.content,
-        ({ photo, ...version }) => {
-          const input: SaveValidatedEvidenceInput = { ...reviewed, ...version };
-          const formData = new FormData();
-          formData.set("evidence", JSON.stringify(input));
-          if (photo) formData.set("photo", photo.blob);
-          return saveValidatedEvidence(formData);
-        }
+        (version) => submitEvidence(reviewed, version)
       );
     } finally {
       approvingDraftIdsRef.current.delete(draft.id);
@@ -486,16 +511,16 @@ export function EvidenceFeed({
           Open trace
         </Link>
       </p>
-    ) : toast?.kind === "notice" ? (
+    ) : toast?.kind === "notice" || toast?.kind === "unsaved" ? (
       <p className="font-medium text-fg">{toast.message}</p>
     ) : null;
   const notification = toast ? (
     <Toast
       message={toast.message}
-      isConfirmation={toast.kind !== "notice"}
+      isConfirmation={toast.kind === "draft" || toast.kind === "saved"}
       onDismiss={() => setToast(null)}
       action={
-        toast.kind === "draft" ? (
+        "draftId" in toast ? (
           <Button
             type="button"
             size="sm"
@@ -534,6 +559,7 @@ export function EvidenceFeed({
           tagSuggestions={tagSuggestions}
           disabled={!isInteractive || closed}
           onCapture={handleCapture}
+          onApprove={(capture) => void handleApproveCapture(capture)}
         />
 
         {recoveryIncomplete ? (

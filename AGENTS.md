@@ -29,7 +29,7 @@ Protect these invariants:
 - Saved evidence belongs to exactly one resolved roster student.
 - Every draft is about one student. One capture may give up to ten students the same note, each in their own unlinked draft without the others' @ names. Different observations are captured separately. Do not divide a note between students.
 - A draft without one resolved roster student cannot be saved.
-- Teacher validation is required before permanent save.
+- Teacher validation is required before permanent save. Approving from the composer counts only for one resolved student, while it shows that student, the filing, and any change to the typed wording.
 - New evidence stores any teacher-reviewed Evidence note exactly as approved.
 - Parsing is deterministic. Do not add generative AI.
 - Evidence may contain one validated photo, an Evidence note, or both. Do not add multiple photos, audio, video, PDFs, arbitrary files, or a general attachment repository.

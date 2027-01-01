@@ -33,7 +33,7 @@ export default async function PrivacyPage() {
       title="Privacy, in plain language"
       description="ClassTrace is a small teacher-first beta. This page describes what the product handles today, what it deliberately does not collect, and where its privacy limits still are."
       sections={sections}
-      lastUpdated="December 31, 2026"
+      lastUpdated="January 1, 2027"
     >
       <PublicInfoSection id="short-version" title="The short version">
         <ul>
@@ -124,6 +124,12 @@ export default async function PrivacyPage() {
           note for several students, each gets a separate draft with the same
           note and photo, without the other students’ @ names. Photos are resized
           and stripped of embedded metadata before they are encrypted.
+        </p>
+        <p>
+          When a note or photo is ready as it is, you can approve it without
+          making a draft. Your browser then sends ClassTrace the evidence you
+          approved. If it cannot confirm the save, it keeps your work as a
+          draft.
         </p>
         <p>
           The first browser you use makes a <strong>draft code</strong>. You
@@ -261,8 +267,8 @@ export default async function PrivacyPage() {
           anything else that could identify a real student, and do not
           photograph or upload real student work. Follow your school&apos;s or
           district&apos;s rules about the tools you use, limit entries to
-          what is needed for student evidence, and review every draft before
-          saving. Before saving a photo, check the visible image for real
+          what is needed for student evidence, and review everything before
+          saving it. Before saving a photo, check the visible image for real
           people, names, or identifying classroom details; removing embedded
           metadata cannot remove information visible inside the picture. Do not
           use the product for emergencies or as the only copy of

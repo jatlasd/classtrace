@@ -3,10 +3,16 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ push: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  push: vi.fn(),
+  saveValidatedEvidence: vi.fn(),
+}));
 const page = vi.hoisted(() => ({ store: null as DraftStore | null }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock("@/actions/evidence", () => ({
+  saveValidatedEvidence: mocks.saveValidatedEvidence,
+}));
 vi.mock("@/lib/drafts/page-draft-store", () => ({
   getPageDraftStore: () => page.store,
 }));
@@ -25,12 +31,22 @@ const student = {
   classGroupName: "Reading",
 };
 
-function StudentPage({ isReady = true }: { isReady?: boolean }) {
+const onSaved = vi.fn();
+
+function StudentPage({
+  isReady = true,
+  isPageBusy = false,
+}: {
+  isReady?: boolean;
+  isPageBusy?: boolean;
+}) {
   const { openCapture, captureDialog } = useStudentCapture({
     workspaceId: "workspace_1",
     student,
     isReady,
     tagSuggestions: ["reading"],
+    isPageBusy,
+    onSaved,
   });
   return (
     <>
@@ -94,6 +110,42 @@ describe("useStudentCapture", () => {
     expect(document.body.style.overflow).toBe("");
     expect(mocks.push).not.toHaveBeenCalled();
     expect(screen.getByText("Draft added for Mary.")).toBeTruthy();
+  });
+
+  it("saves as written without a draft, then has the page show it", async () => {
+    mocks.saveValidatedEvidence.mockResolvedValue({ success: true });
+    const { rerender } = render(<StudentPage isPageBusy />);
+    write("read two pages");
+    fireEvent.click(within(dialog()!).getByRole("button", { name: "Approve and save" }));
+
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(opener());
+    expect(screen.getByText("Saving to Mary’s trace…")).toBeTruthy();
+    expect(await screen.findByText("Saved to Mary’s trace.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Review" })).toBeNull();
+    expect(drafts()).toEqual([]);
+
+    // A page that is still loading would put the old records back.
+    expect(onSaved).not.toHaveBeenCalled();
+    rerender(<StudentPage />);
+    expect(onSaved).toHaveBeenCalledOnce();
+    rerender(<StudentPage isPageBusy />);
+    rerender(<StudentPage />);
+    expect(onSaved).toHaveBeenCalledOnce();
+  });
+
+  it("offers the draft when it could not be saved", async () => {
+    mocks.saveValidatedEvidence.mockRejectedValue(new Error("offline"));
+    render(<StudentPage />);
+    write("read two pages");
+    fireEvent.click(within(dialog()!).getByRole("button", { name: "Approve and save" }));
+
+    expect(await screen.findByText(/Mary’s observation wasn’t saved/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    expect(mocks.push).toHaveBeenCalledExactlyOnceWith(
+      `/app/feed?draft=${drafts()[0].id}`
+    );
+    expect(onSaved).not.toHaveBeenCalled();
   });
 
   it("offers to review the new draft, and stops offering after a while", () => {

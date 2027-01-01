@@ -258,6 +258,7 @@ function readUnsynced(bytes: ArrayBuffer): UnsyncedDraft | null {
 export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
   const pageId = crypto.randomUUID();
   const waiting = new Map<string, UnsyncedDraft | null>();
+  const savingPhotos = new Map<string, Promise<boolean>>();
   let writing: Promise<boolean> | null = null;
   let recoveryIncomplete = false;
   let isPageLocked = false;
@@ -319,53 +320,61 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
     );
   }
 
-  /** Writes the latest version of each draft, however fast the teacher types. */
-  async function writeWaiting(): Promise<boolean> {
+  async function writeBatch(
+    batch: [draftId: string, draft: UnsyncedDraft | null][]
+  ): Promise<boolean> {
     try {
-      while (waiting.size > 0) {
-        const batch = [...waiting];
-        waiting.clear();
-        const hasContent = batch.some(([, draft]) => draft);
-        const cryptoKey = hasContent ? await deviceKey(workspaceId, true) : null;
-        const updatedAt = Date.now();
-        const records = await Promise.all(
-          batch.map(async ([draftId, draft]) => {
-            const key = draftKey(draftId);
-            if (!draft || !cryptoKey) return { key, record: null };
-            const sealed = await seal(
-              cryptoKey,
+      const hasContent = batch.some(([, draft]) => draft);
+      const cryptoKey = hasContent ? await deviceKey(workspaceId, true) : null;
+      const updatedAt = Date.now();
+      const records = await Promise.all(
+        batch.map(async ([draftId, draft]) => {
+          const key = draftKey(draftId);
+          if (!draft || !cryptoKey) return { key, record: null };
+          const sealed = await seal(
+            cryptoKey,
+            key,
+            encoder.encode(JSON.stringify({ format: DRAFT_FORMAT, ...draft }))
+          );
+          const { expiresAt } = draft;
+          return {
+            key,
+            record: {
+              ...sealed,
               key,
-              encoder.encode(JSON.stringify({ format: DRAFT_FORMAT, ...draft }))
-            );
-            const { expiresAt } = draft;
-            return {
-              key,
-              record: {
-                ...sealed,
-                key,
-                workspaceId,
-                draftId,
-                pageId,
-                expiresAt,
-                updatedAt,
-              } satisfies StoredDraft,
-            };
-          })
-        );
-        if (isClosed) return false;
-        await withStore(UNSYNCED, "readwrite", (store) =>
-          Promise.all(
-            records.map(({ key, record }) =>
-              record ? result(store.put(record)) : result(store.delete(key))
-            )
+              workspaceId,
+              draftId,
+              pageId,
+              expiresAt,
+              updatedAt,
+            } satisfies StoredDraft,
+          };
+        })
+      );
+      if (isClosed) return false;
+      await withStore(UNSYNCED, "readwrite", (store) =>
+        Promise.all(
+          records.map(({ key, record }) =>
+            record ? result(store.put(record)) : result(store.delete(key))
           )
-        );
-      }
+        )
+      );
       return true;
     } catch {
-      waiting.clear();
       return false;
     }
+  }
+
+  /** Writes the latest version of each draft, however fast the teacher types. */
+  async function writeWaiting(): Promise<boolean> {
+    let isKept = true;
+    // One that fails must not stop finished work from being removed after it.
+    while (waiting.size > 0) {
+      const batch = [...waiting];
+      waiting.clear();
+      isKept = (await writeBatch(batch)) && isKept;
+    }
+    return isKept;
   }
 
   function write(draftId: string, draft: UnsyncedDraft | null): Promise<boolean> {
@@ -375,6 +384,36 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
       writing = null;
     });
     return writing;
+  }
+
+  async function writePhoto(
+    key: string,
+    expiresAt: number,
+    photo: PhotoDraft
+  ): Promise<boolean> {
+    try {
+      const cryptoKey = await deviceKey(workspaceId, true);
+      if (!cryptoKey) return false;
+      const sealed = await seal(cryptoKey, key, await photo.blob.arrayBuffer());
+      const { contentType, width, height } = photo;
+      const record: StoredPhoto = {
+        ...sealed,
+        key,
+        expiresAt,
+        contentType,
+        width,
+        height,
+      };
+      if (isClosed) return false;
+      return await withStore(PHOTOS, "readwrite", async (store) => {
+        const photoCount = await result(store.count());
+        if (photoCount >= INPUT_LIMITS.localEvidencePhotos) return false;
+        await result(store.put(record));
+        return true;
+      });
+    } catch {
+      return false;
+    }
   }
 
   async function claimClosedPages(): Promise<UnsyncedDraft[]> {
@@ -514,38 +553,23 @@ export function createDeviceDraftStore(workspaceId: string): DeviceDraftStore {
       }
     },
 
-    async savePhoto({ draftId, photoId, expiresAt }, photo) {
-      try {
-        const key = photoKey(draftId, photoId);
-        const cryptoKey = await deviceKey(workspaceId, true);
-        if (!cryptoKey) return false;
-        const sealed = await seal(cryptoKey, key, await photo.blob.arrayBuffer());
-        const { contentType, width, height } = photo;
-        const record: StoredPhoto = {
-          ...sealed,
-          key,
-          expiresAt,
-          contentType,
-          width,
-          height,
-        };
-        if (isClosed) return false;
-        return await withStore(PHOTOS, "readwrite", async (store) => {
-          const photoCount = await result(store.count());
-          if (photoCount >= INPUT_LIMITS.localEvidencePhotos) return false;
-          await result(store.put(record));
-          return true;
-        });
-      } catch {
-        return false;
-      }
+    savePhoto({ draftId, photoId, expiresAt }, photo) {
+      const key = photoKey(draftId, photoId);
+      const saving = writePhoto(key, expiresAt, photo).finally(() => {
+        if (savingPhotos.get(key) === saving) savingPhotos.delete(key);
+      });
+      savingPhotos.set(key, saving);
+      return saving;
     },
 
     async removePhoto(draftId, photoId) {
       try {
+        const key = photoKey(draftId, photoId);
+        // Sealing takes longer than deleting, and would put the photo back.
+        await savingPhotos.get(key);
         if ((await otherPendingDrafts()).has(draftId)) return;
         await withStore(PHOTOS, "readwrite", (store) =>
-          result(store.delete(photoKey(draftId, photoId)))
+          result(store.delete(key))
         );
       } catch {
         // The next sweep or the draft's expiry removes it.
