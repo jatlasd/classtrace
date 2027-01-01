@@ -31,6 +31,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function choose(type: string): void {
+  fireEvent.click(screen.getByRole("radio", { name: type }));
+}
+
+function written(): HTMLTextAreaElement {
+  return document.querySelector("textarea") as HTMLTextAreaElement;
+}
+
 describe("HelpFeedbackForm", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -50,24 +58,24 @@ describe("HelpFeedbackForm", () => {
       />
     );
 
-    const type = screen.getByLabelText("What can we help with?");
-    const description = screen.getByLabelText("Description");
+    // Only the question is asked until there is an answer to follow up on.
+    expect(screen.getAllByRole("radio")).toHaveLength(4);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+
+    choose("Something was confusing");
+    const description = screen.getByLabelText(/^What was confusing/);
     const replyEmail = screen.getByLabelText("Reply email");
-
-    expect(screen.getAllByRole("option")).toHaveLength(5);
     expect((replyEmail as HTMLInputElement).value).toBe("stacy@example.test");
-    expect(screen.getByText(/do not include student names/i)).toBeTruthy();
+    expect(screen.getByText(/leave out student names/i)).toBeTruthy();
 
-    fireEvent.change(type, { target: { value: "CONFUSING" } });
     fireEvent.change(description, {
       target: { value: "I could not tell which action saved my change." },
     });
-    fireEvent.submit(type.closest("form") as HTMLFormElement);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
     expect(
-      await screen.findByText(
-        "Feedback sent. Thank you for helping improve ClassTrace."
-      )
+      await screen.findByText("Sent. Any reply will go to stacy@example.test.")
     ).toBeTruthy();
     expect(mocks.submitFeedbackAction).toHaveBeenCalledWith({
       type: "CONFUSING",
@@ -76,9 +84,12 @@ describe("HelpFeedbackForm", () => {
       currentRoute: "/app/settings",
       browserAndDevice: "Example Browser on Example OS",
     });
-    expect((type as HTMLSelectElement).value).toBe("");
-    expect((description as HTMLTextAreaElement).value).toBe("");
-    expect((replyEmail as HTMLInputElement).value).toBe("stacy@example.test");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    choose("Feature idea");
+    expect(written().value).toBe("");
+    expect((screen.getByLabelText("Reply email") as HTMLInputElement).value).toBe(
+      "stacy@example.test"
+    );
   });
 
   it("preserves values, marks fields, and focuses the error summary", async () => {
@@ -97,16 +108,19 @@ describe("HelpFeedbackForm", () => {
       />
     );
 
-    const description = screen.getByLabelText("Description");
+    choose("Something broke");
+    const description = written();
     fireEvent.change(description, { target: { value: "Please help." } });
-    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toBe("Check the highlighted fields and try again.");
     await waitFor(() => expect(document.activeElement).toBe(alert));
-    expect(screen.getByLabelText("What can we help with?").getAttribute("aria-invalid")).toBe("true");
+    expect(
+      screen.getByRole("group", { description: "Choose what you need help with." })
+    ).toBeTruthy();
     expect(screen.getByLabelText("Reply email").getAttribute("aria-invalid")).toBe("true");
-    expect((description as HTMLTextAreaElement).value).toBe("Please help.");
+    expect(description.value).toBe("Please help.");
     expect((screen.getByLabelText("Reply email") as HTMLInputElement).value).toBe("bad-email");
   });
 
@@ -124,16 +138,14 @@ describe("HelpFeedbackForm", () => {
       />
     );
 
-    fireEvent.change(screen.getByLabelText("What can we help with?"), {
-      target: { value: "FEATURE_IDEA" },
-    });
-    fireEvent.change(screen.getByLabelText("Description"), {
+    choose("Feature idea");
+    fireEvent.change(written(), {
       target: { value: "Add a calmer empty state." },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
     const pendingButton = await screen.findByRole("button", {
-      name: "Sending feedback…",
+      name: "Sending…",
     });
     expect((pendingButton as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(pendingButton);
@@ -153,20 +165,16 @@ describe("HelpFeedbackForm", () => {
       />
     );
 
-    fireEvent.change(screen.getByLabelText("What can we help with?"), {
-      target: { value: "ACCOUNT_OR_DATA" },
-    });
-    fireEvent.change(screen.getByLabelText("Description"), {
+    choose("Account or data request");
+    fireEvent.change(written(), {
       target: { value: "I need help with my account." },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Feedback is not available right now. Try again."
+      "This can’t be sent right now. Try again in a moment."
     );
-    expect((screen.getByLabelText("Description") as HTMLTextAreaElement).value).toBe(
-      "I need help with my account."
-    );
+    expect(written().value).toBe("I need help with my account.");
   });
 
   it("attaches a validated error reference and clears it only after success", async () => {
@@ -178,19 +186,17 @@ describe("HelpFeedbackForm", () => {
     );
 
     expect(
-      (screen.getByLabelText("What can we help with?") as HTMLSelectElement)
-        .value
-    ).toBe("BROKE");
+      (screen.getByRole("radio", { name: "Something broke" }) as HTMLInputElement)
+        .checked
+    ).toBe(true);
     expect(screen.getByText("CT-S-digest_123")).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("Description"), {
+    fireEvent.change(written(), {
       target: { value: "The page stopped while I was saving." },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
-    await screen.findByText(
-      "Feedback sent. Thank you for helping improve ClassTrace."
-    );
+    await screen.findByText("Sent. Any reply will go to stacy@example.test.");
     expect(mocks.submitFeedbackAction).toHaveBeenCalledWith(
       expect.objectContaining({
         type: "BROKE",
@@ -215,10 +221,10 @@ describe("HelpFeedbackForm", () => {
       />
     );
 
-    fireEvent.change(screen.getByLabelText("Description"), {
+    fireEvent.change(written(), {
       target: { value: "The page stopped while I was saving." },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Feedback could not be sent. Try again."

@@ -73,7 +73,7 @@ it("removes a revealed code when another tab closes the store", async () => {
 it("says there is no code before the first draft", async () => {
   await renderSettings({ connection: "unset", held: null });
   expect(screen.getByRole("status").textContent).toContain(
-    "when you capture your first draft"
+    "when you keep your first draft"
   );
   expect(screen.queryByRole("button")).toBeNull();
 });

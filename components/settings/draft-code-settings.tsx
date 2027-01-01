@@ -4,8 +4,10 @@ import { useState } from "react";
 import { usePageDrafts } from "@/components/dashboard/use-page-drafts";
 import { ConnectBrowser } from "@/components/drafts/connect-browser";
 import { Button } from "@/components/ui/button";
-import { getPageDraftStore } from "@/lib/drafts/page-draft-store";
 import { formatDraftCode } from "@/lib/drafts/draft-code";
+import { getPageDraftStore } from "@/lib/drafts/page-draft-store";
+
+const HIDDEN_CODE = "••••-••••-••••-••••";
 
 /** Shows the code a teacher types once in each other browser they use. */
 export function DraftCodeSettings({ workspaceId }: { workspaceId: string }) {
@@ -14,57 +16,71 @@ export function DraftCodeSettings({ workspaceId }: { workspaceId: string }) {
 
   if (connection === "needed") {
     return (
-      <div className="mt-3">
-        <ConnectBrowser workspaceId={workspaceId} lockedDrafts={lockedDrafts} />
-      </div>
+      <ConnectBrowser workspaceId={workspaceId} lockedDrafts={lockedDrafts} />
     );
   }
 
-  const code = isShown ? getPageDraftStore(workspaceId).code : null;
+  if (connection === "unset") {
+    return (
+      <p role="status" className="text-[15px] leading-relaxed">
+        You don’t have one yet. ClassTrace makes it when you keep your first
+        draft, and it opens your drafts on any other computer or phone you use.
+      </p>
+    );
+  }
+
+  const isConnected = connection === "connected";
+  const code = isConnected && isShown ? getPageDraftStore(workspaceId).code : null;
   return (
     <>
-      <p className="my-3 text-sm leading-relaxed text-fg-2">
-        Drafts are encrypted on your device before they sync. To review them on
-        another device, sign in there and enter this code once. Signing out
-        or clearing browser data removes the code here. Keep a private copy
-        if this is your only connected browser.
+      <p className="text-[15px] leading-relaxed">
+        To open your drafts on another computer or phone, sign in there and type
+        this code once.
       </p>
-      {connection === "connected" ? (
-        <>
-          {code ? (
-            <>
-              <p className="label text-fg-2">Your draft code</p>
-              <output className="mt-1 block rounded-md bg-well px-3 py-2 font-mono text-lg font-semibold tracking-wider text-fg">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-xl bg-live-soft p-4 sm:px-6 sm:py-5">
+        {isConnected ? (
+          <>
+            {code ? (
+              <output
+                aria-label="Your draft code"
+                className="whitespace-nowrap font-mono text-[22px] font-semibold tracking-wider sm:text-[26px]"
+              >
                 {formatDraftCode(code)}
               </output>
-              <p className="my-3 text-sm leading-relaxed text-fg-2">
-                Type it yourself rather than sending it. ClassTrace never asks
-                for this code by email or message, and can’t recover it.
-              </p>
-            </>
-          ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            className="rounded-full"
-            aria-expanded={Boolean(code)}
-            onClick={() => {
-              setIsShown(!isShown);
-              if (!isShown) getPageDraftStore(workspaceId).markCodeShown();
-            }}
-          >
-            {code ? "Hide draft code" : "Show draft code"}
-          </Button>
-        </>
-      ) : (
-        <p role="status" className="text-sm font-medium text-fg">
-          {connection === "unset"
-            ? "ClassTrace makes your code when you capture your first draft."
-            : status === "unavailable"
+            ) : (
+              <span
+                aria-hidden
+                className="whitespace-nowrap font-mono text-[22px] font-semibold tracking-wider text-fg-2 sm:text-[26px]"
+              >
+                {HIDDEN_CODE}
+              </span>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              className="rounded-full bg-plate max-sm:w-full"
+              aria-expanded={Boolean(code)}
+              onClick={() => {
+                setIsShown(!isShown);
+                if (!isShown) getPageDraftStore(workspaceId).markCodeShown();
+              }}
+            >
+              {code ? "Hide draft code" : "Show draft code"}
+            </Button>
+          </>
+        ) : (
+          <p role="status" className="flex min-h-11 items-center text-[15px] font-medium">
+            {status === "unavailable"
               ? "Your draft code can’t be checked right now."
               : "Checking for your draft code…"}
-        </p>
-      )}
+          </p>
+        )}
+      </div>
+      <p className="mt-3 text-sm leading-relaxed text-fg-2">
+        ClassTrace can’t see or recover this code, and never asks for it.
+        Signing out or clearing this browser’s data removes it from here, so
+        write it down if this is the only device you use.
+      </p>
     </>
   );
 }

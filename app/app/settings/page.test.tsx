@@ -1,19 +1,20 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { INPUT_LIMITS } from "@/lib/validation/input-limits";
 
 const mocks = vi.hoisted(() => ({
-  getSettingsPageData: vi.fn(),
+  getSettingsAccount: vi.fn(),
+  requestSignOut: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/get-current-workspace", () => ({
   getCurrentAppWorkspace: async () => ({ workspaceId: "workspace_1" }),
 }));
-vi.mock("@/lib/settings/settings-page-data", () => ({
-  getSettingsPageData: mocks.getSettingsPageData,
+vi.mock("@/lib/settings/settings-account", () => ({
+  getSettingsAccount: mocks.getSettingsAccount,
 }));
 vi.mock("@/components/settings/help-feedback-form", () => ({
   HelpFeedbackForm: ({
@@ -35,8 +36,12 @@ vi.mock("@/components/settings/draft-code-settings", () => ({
     <div data-testid="draft-code" data-workspace={workspaceId} />
   ),
 }));
-vi.mock("@/components/settings/settings-sign-out-action", () => ({
-  SettingsSignOutAction: () => null,
+vi.mock("@/components/auth/use-sign-out", () => ({
+  useSignOut: () => ({
+    isSigningOut: false,
+    requestSignOut: mocks.requestSignOut,
+    notice: null,
+  }),
 }));
 
 import SettingsPage from "@/app/app/settings/page";
@@ -44,13 +49,22 @@ import SettingsPage from "@/app/app/settings/page";
 describe("SettingsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.getSettingsPageData.mockResolvedValue({
-      accountName: "Stacy",
-      accountEmail: "stacy@example.test",
-      replyEmail: "stacy@example.test",
-      teacherDisplayName: "Stacy",
-      workspaceName: "Stacy's workspace",
+    mocks.getSettingsAccount.mockResolvedValue({
+      name: "Stacy",
+      email: "stacy@example.test",
     });
+  });
+
+  it("says who is signed in, next to the way out", async () => {
+    const { unmount } = render(
+      await SettingsPage({ searchParams: Promise.resolve({}) })
+    );
+    expect(screen.getByText("Stacy").parentElement?.textContent).toBe(
+      "Signed in as Stacy stacy@example.test"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(mocks.requestSignOut).toHaveBeenCalledOnce();
+    unmount();
   });
 
   it("passes one valid reference to the feedback form", async () => {
@@ -81,29 +95,26 @@ describe("SettingsPage", () => {
     expect(markup).toContain('data-error-reference=""');
   });
 
-  it("links signed-in teachers to privacy, terms, support, and deletion information", async () => {
-    const markup = renderToStaticMarkup(
-      await SettingsPage({
-        searchParams: Promise.resolve({}),
-      })
+  it("explains account deletion next to the copy to take first", async () => {
+    const { unmount } = render(
+      await SettingsPage({ searchParams: Promise.resolve({}) })
     );
-
-    expect(markup).toContain('aria-label="Privacy and account information"');
-    expect(markup).toContain('href="/privacy"');
-    expect(markup).toContain('href="/terms"');
-    expect(markup).toContain('href="/support"');
-    expect(markup).toContain('href="/data-deletion"');
+    expect(
+      within(screen.getByRole("region", { name: "Your data" }))
+        .getByRole("link", { name: "Delete your account" })
+        .getAttribute("href")
+    ).toBe("/data-deletion");
+    unmount();
   });
 
   it("submits a native download with no tenant input and provides an accessible retry", async () => {
     const { unmount } = render(await SettingsPage({
       searchParams: Promise.resolve({ exportError: "1" }),
     }));
-    expect(screen.getByRole("link", { name: "Export" }).getAttribute("href")).toBe("#export");
     expect(screen.getByRole("alert").textContent).toContain("try again");
-    const button = screen.getByRole("button", { name: "Download workspace ZIP" });
+    const button = screen.getByRole("button", { name: "Download everything" });
     const description = document.getElementById(button.getAttribute("aria-describedby")!);
-    expect(description?.textContent).toContain("unencrypted");
+    expect(description?.textContent).toContain("not encrypted");
     const form = button.closest("form")!;
     expect(form.method).toBe("post");
     expect(form.getAttribute("action")).toBe("/app/settings/export");

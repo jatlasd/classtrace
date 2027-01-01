@@ -1,6 +1,5 @@
 "use client";
 
-import { CircleAlert, Send, ShieldCheck } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   type FormEvent,
@@ -33,6 +32,13 @@ type FormMessage = {
 const TYPE_OPTIONS = Object.entries(FEEDBACK_TYPE_LABELS) as Array<
   [FeedbackType, (typeof FEEDBACK_TYPE_LABELS)[FeedbackType]]
 >;
+
+const DESCRIPTION_LABELS: Record<FeedbackType, string> = {
+  BROKE: "What happened, and what were you trying to do?",
+  CONFUSING: "What was confusing, and what did you expect?",
+  FEATURE_IDEA: "What would you like to be able to do?",
+  ACCOUNT_OR_DATA: "What do you need?",
+};
 
 const FEEDBACK_INPUT_CLASS_NAME = "field aria-invalid:ring-2 aria-invalid:ring-danger/20";
 
@@ -97,7 +103,7 @@ export function HelpFeedbackForm({
       } catch {
         setMessage({
           tone: "error",
-          text: "Feedback is not available right now. Try again.",
+          text: "This can’t be sent right now. Try again in a moment.",
         });
         return;
       }
@@ -116,7 +122,7 @@ export function HelpFeedbackForm({
       }
       setMessage({
         tone: "success",
-        text: "Feedback sent. Thank you for helping improve ClassTrace.",
+        text: `Sent. Any reply will go to ${replyEmail.trim()}.`,
       });
     });
   }
@@ -131,143 +137,123 @@ export function HelpFeedbackForm({
 
   return (
     <form className="space-y-5" onSubmit={handleSubmit} noValidate>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label
-            htmlFor="feedback-type"
-            className="label block text-fg-2"
-          >
-            What can we help with?
-          </label>
-          <select
-            id="feedback-type"
-            name="feedbackType"
-            value={type}
-            onChange={(event) => {
-              setType(event.target.value as FeedbackType | "");
-              clearFieldError("type");
-            }}
-            className={FEEDBACK_INPUT_CLASS_NAME}
-            aria-invalid={Boolean(fieldErrors.type)}
-            aria-describedby={typeErrorId}
-            disabled={isPending}
-            required
-          >
-            <option value="">Choose one</option>
-            {TYPE_OPTIONS.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-          {fieldErrors.type ? (
-            <p id="feedback-type-error" className="text-sm text-danger">
-              {fieldErrors.type}
-            </p>
-          ) : null}
-        </div>
-
-        <div className="space-y-1.5">
-          <label
-            htmlFor="feedback-reply-email"
-            className="label block text-fg-2"
-          >
-            Reply email
-          </label>
-          <input
-            id="feedback-reply-email"
-            name="replyEmail"
-            type="email"
-            autoComplete="email"
-            value={replyEmail}
-            onChange={(event) => {
-              setReplyEmail(event.target.value);
-              clearFieldError("replyEmail");
-            }}
-            className={FEEDBACK_INPUT_CLASS_NAME}
-            aria-invalid={Boolean(fieldErrors.replyEmail)}
-            aria-describedby={replyEmailErrorId}
-            maxLength={INPUT_LIMITS.accountEmail}
-            disabled={isPending}
-            required
-          />
-          {fieldErrors.replyEmail ? (
-            <p
-              id="feedback-reply-email-error"
-              className="text-sm text-danger"
+      <fieldset aria-describedby={typeErrorId} disabled={isPending}>
+        <legend className="text-[15px] leading-relaxed">
+          What is this about?
+        </legend>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {TYPE_OPTIONS.map(([value, label]) => (
+            <label
+              key={value}
+              className="flex min-h-11 cursor-pointer items-center rounded-full border border-line-2 bg-plate px-4 text-sm font-semibold transition-colors hover:bg-well has-checked:border-fg has-checked:bg-fg has-checked:text-night-fg has-focus-visible:ring-2 has-focus-visible:ring-fg has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-base"
             >
-              {fieldErrors.replyEmail}
-            </p>
-          ) : null}
+              <input
+                type="radio"
+                name="feedbackType"
+                value={value}
+                checked={type === value}
+                onChange={() => {
+                  setType(value);
+                  clearFieldError("type");
+                }}
+                className="sr-only"
+              />
+              {label}
+            </label>
+          ))}
         </div>
-      </div>
-
-      {errorReference ? (
-        <div className="rounded-lg bg-well p-3">
-          <p className="flex items-center gap-2 label text-fg-2">
-            <CircleAlert className="size-3.5 text-danger" aria-hidden="true" />
-            Attached error reference
-          </p>
-          <code className="mt-1 block select-all break-all font-mono text-sm font-semibold text-fg">
-            {errorReference}
-          </code>
-          <p className="mt-1 text-[13px] leading-relaxed text-fg-2">
-            This reference will be included with your report so it can be
-            matched to the server logs.
-          </p>
-        </div>
-      ) : null}
-
-      <div className="space-y-1.5">
-        <label
-          htmlFor="feedback-description"
-          className="label block text-fg-2"
-        >
-          Description
-        </label>
-        <Textarea
-          id="feedback-description"
-          name="description"
-          value={description}
-          onChange={(event) => {
-            setDescription(event.target.value);
-            clearFieldError("description");
-          }}
-          className="min-h-40! resize-y py-3!"
-          placeholder="What happened, and what were you trying to do?"
-          aria-invalid={Boolean(fieldErrors.description)}
-          aria-describedby={[
-            "feedback-privacy-guidance",
-            descriptionErrorId,
-          ]
-            .filter(Boolean)
-            .join(" ")}
-          maxLength={INPUT_LIMITS.feedbackDescription}
-          disabled={isPending}
-          required
-        />
-        {fieldErrors.description ? (
-          <p
-            id="feedback-description-error"
-            className="text-sm text-danger"
-          >
-            {fieldErrors.description}
+        {fieldErrors.type ? (
+          <p id="feedback-type-error" className="mt-2 text-sm text-danger">
+            {fieldErrors.type}
           </p>
         ) : null}
-        <p
-          id="feedback-privacy-guidance"
-          className="flex items-start gap-2 text-[13px] leading-relaxed text-fg-2"
-        >
-          <ShieldCheck
-            className="mt-0.5 size-3.5 shrink-0 text-fg"
-            aria-hidden="true"
-          />
-          <span>
-            Please do not include student names, evidence notes, or other
-            student information.
-          </span>
-        </p>
-      </div>
+      </fieldset>
+
+      {type ? (
+        <>
+          <div className="space-y-1.5">
+            <label
+              htmlFor="feedback-description"
+              className="label block text-fg-2"
+            >
+              {DESCRIPTION_LABELS[type]}
+            </label>
+            <Textarea
+              id="feedback-description"
+              name="description"
+              value={description}
+              onChange={(event) => {
+                setDescription(event.target.value);
+                clearFieldError("description");
+              }}
+              className="min-h-32! resize-y py-3!"
+              aria-invalid={Boolean(fieldErrors.description)}
+              aria-describedby={[
+                "feedback-privacy-guidance",
+                descriptionErrorId,
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              maxLength={INPUT_LIMITS.feedbackDescription}
+              disabled={isPending}
+              required
+            />
+            {fieldErrors.description ? (
+              <p
+                id="feedback-description-error"
+                className="text-sm text-danger"
+              >
+                {fieldErrors.description}
+              </p>
+            ) : null}
+            <p
+              id="feedback-privacy-guidance"
+              className="text-[13px] leading-relaxed text-fg-2"
+            >
+              Leave out student names, notes and anything else about a student.
+              Your browser and device type are sent too.
+            </p>
+          </div>
+
+          {errorReference ? (
+            <p className="text-sm leading-relaxed">
+              Error reference{" "}
+              <code className="select-all break-all rounded-sm bg-well px-1.5 py-0.5 font-mono font-semibold">
+                {errorReference}
+              </code>{" "}
+              goes with this, so we can find what went wrong.
+            </p>
+          ) : null}
+
+          <div className="max-w-sm space-y-1.5">
+            <label htmlFor="feedback-reply-email" className="label block text-fg-2">
+              Reply email
+            </label>
+            <input
+              id="feedback-reply-email"
+              name="replyEmail"
+              type="email"
+              autoComplete="email"
+              value={replyEmail}
+              onChange={(event) => {
+                setReplyEmail(event.target.value);
+                clearFieldError("replyEmail");
+              }}
+              className={FEEDBACK_INPUT_CLASS_NAME}
+              aria-invalid={Boolean(fieldErrors.replyEmail)}
+              aria-describedby={replyEmailErrorId}
+              maxLength={INPUT_LIMITS.accountEmail}
+              disabled={isPending}
+              required
+            />
+            {fieldErrors.replyEmail ? (
+              <p id="feedback-reply-email-error" className="text-sm text-danger">
+                {fieldErrors.replyEmail}
+              </p>
+            ) : null}
+          </div>
+        </>
+      ) : null}
 
       {message ? (
         <div
@@ -276,23 +262,24 @@ export function HelpFeedbackForm({
           tabIndex={message.tone === "error" ? -1 : undefined}
           className={
             message.tone === "error"
-              ? "rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-sm text-danger outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-base"
-              : "rounded-md border border-line bg-well px-3 py-2 text-sm text-fg"
+              ? "focus-ring rounded-md bg-danger-soft px-3 py-2 text-sm text-danger"
+              : "rounded-md bg-live-soft px-3 py-2 text-sm font-medium"
           }
         >
           {message.text}
         </div>
       ) : null}
 
-      <Button
-        type="submit"
-        size="lg"
-        className="rounded-full max-sm:w-full"
-        disabled={isPending}
-      >
-        <Send aria-hidden="true" />
-        {isPending ? "Sending feedback…" : "Send feedback"}
-      </Button>
+      {type ? (
+        <Button
+          type="submit"
+          variant="solid"
+          className="h-11 rounded-full px-7 max-sm:w-full"
+          disabled={isPending}
+        >
+          {isPending ? "Sending…" : "Send"}
+        </Button>
+      ) : null}
     </form>
   );
 }

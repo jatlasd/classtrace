@@ -1,13 +1,14 @@
-import { ArrowRight, Download } from "lucide-react";
+import { Download } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { DraftCodeSettings } from "@/components/settings/draft-code-settings";
 import { HelpFeedbackForm } from "@/components/settings/help-feedback-form";
-import { SettingsSignOutAction } from "@/components/settings/settings-sign-out-action";
+import { SettingsAccountHeader } from "@/components/settings/settings-account-header";
 import { Button } from "@/components/ui/button";
 import { getCurrentAppWorkspace } from "@/lib/auth/get-current-workspace";
 import { normalizeErrorReference } from "@/lib/errors/error-reference";
 import { routes } from "@/lib/routes";
-import { getSettingsPageData } from "@/lib/settings/settings-page-data";
+import { getSettingsAccount } from "@/lib/settings/settings-account";
 
 export const metadata = { title: "Settings | ClassTrace" };
 
@@ -18,150 +19,94 @@ type SettingsPageProps = {
   }>;
 };
 
+/** What the section is for on the left, and what to do about it on the right. */
+function SettingsSection({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      id={id}
+      aria-labelledby={`${id}-heading`}
+      className="grid scroll-mt-4 gap-x-12 gap-y-3 border-t border-line py-7 lg:scroll-mt-20 lg:grid-cols-[14rem_minmax(0,40rem)] lg:py-9"
+    >
+      <h2
+        id={`${id}-heading`}
+        className="font-display text-2xl font-semibold leading-tight"
+      >
+        {title}
+      </h2>
+      <div className="min-w-0">{children}</div>
+    </section>
+  );
+}
+
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
-  const [workspace, settings, query] = await Promise.all([
+  const [workspace, account, query] = await Promise.all([
     getCurrentAppWorkspace(),
-    getSettingsPageData(),
+    getSettingsAccount(),
     searchParams,
   ]);
-  const initialErrorReference = normalizeErrorReference(query.errorReference);
 
   return (
     <div className="mx-auto w-full max-w-[1100px] px-4 py-6 sm:px-6 lg:px-8 lg:py-10">
-      <h1 className="font-editorial text-[36px] leading-tight sm:text-[46px]">
-        Settings
-      </h1>
-      <nav
-        aria-label="Settings sections"
-        className="mt-2 flex flex-wrap gap-x-5 border-y border-line text-sm font-semibold lg:hidden"
-      >
-        <a className="focus-ring inline-flex min-h-11 items-center" href="#draft-code">
-          Draft code
-        </a>
-        <a className="focus-ring inline-flex min-h-11 items-center" href="#export">
-          Export
-        </a>
-        <a className="focus-ring inline-flex min-h-11 items-center" href="#resources">
-          Resources
-        </a>
-        <a className="focus-ring inline-flex min-h-11 items-center" href="#feedback">
-          Feedback
-        </a>
-      </nav>
+      <SettingsAccountHeader name={account.name} email={account.email} />
 
-      <div className="mt-6 grid items-start gap-9 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-12">
-        <aside className="min-w-0 space-y-8 lg:col-start-2" aria-label="Account details and resources">
-          <section id="account" className="scroll-mt-4 lg:scroll-mt-20">
-            <h2 className="border-b-2 border-fg pb-3 font-display text-2xl font-semibold">
-              Account and workspace
-            </h2>
-            <dl className="divide-y divide-line border-b border-line">
-              {[
-                ["Signed in as", settings.accountName],
-                ["Email", settings.accountEmail],
-                ["Workspace", settings.workspaceName],
-                ["Teacher profile", settings.teacherDisplayName],
-              ].map(([label, value]) => (
-                <div
-                  key={label}
-                  className="grid grid-cols-[7rem_minmax(0,1fr)] items-baseline gap-3 py-3"
-                >
-                  <dt className="label text-fg-2">{label}</dt>
-                  <dd className="text-sm font-medium [overflow-wrap:anywhere]">{value}</dd>
-                </div>
-              ))}
-            </dl>
-            <p className="my-3 text-sm leading-relaxed text-fg-2">
-              Your account provider manages sign-in. Signing out removes your
-              draft code, draft photos and unsaved changes from this device.
-              Drafts saved to your account stay for you to finish.
-            </p>
-            <SettingsSignOutAction />
-          </section>
+      <div className="mt-6 lg:mt-9">
+        <SettingsSection id="draft-code" title="Draft code">
+          <DraftCodeSettings workspaceId={workspace.workspaceId} />
+        </SettingsSection>
 
-          <section
-            id="draft-code"
-            aria-labelledby="draft-code-heading"
-            className="scroll-mt-4 lg:scroll-mt-20"
+        <SettingsSection id="export" title="Your data">
+          <p className="text-[15px] leading-relaxed">
+            Take a copy of every class, student, saved note and photo, archived
+            ones included. It comes as one ZIP file with spreadsheets and
+            photos inside. Drafts are left out.
+          </p>
+          <p
+            id="export-privacy"
+            className="mt-2 text-[15px] leading-relaxed text-fg-2"
           >
-            <h2
-              id="draft-code-heading"
-              className="border-b-2 border-fg pb-3 font-display text-2xl font-semibold"
-            >
-              Draft code
-            </h2>
-            <DraftCodeSettings workspaceId={workspace.workspaceId} />
-          </section>
-
-          <section id="export" aria-labelledby="export-heading" className="scroll-mt-4 lg:scroll-mt-20">
-            <h2 id="export-heading" className="border-b-2 border-fg pb-3 font-display text-2xl font-semibold">
-              Export workspace
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-fg-2">
-              Download all classes, students and saved evidence, including archived
-              classes and students. The ZIP contains spreadsheets (CSV), JSON and
-              saved photos. Drafts are excluded.
+            The file is not encrypted, so anyone who opens it can read all of
+            it. Keep it only where your school allows student information.
+          </p>
+          {query.exportError === "1" ? (
+            <p role="alert" className="mt-3 text-sm font-medium text-danger">
+              We couldn’t prepare your download. Please try again.
             </p>
-            <p id="export-privacy" className="my-3 text-sm font-medium leading-relaxed">
-              This ZIP is unencrypted and contains every student name, note and
-              photo in your workspace. Save it only in an approved location.
-            </p>
-            {query.exportError === "1" && (
-              <p role="alert" className="mb-3 text-sm text-danger">
-                We couldn’t prepare your workspace export. Please try again.
-              </p>
-            )}
+          ) : null}
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1">
             <form method="post" action={routes.workspaceExport}>
-              <Button type="submit" variant="outline" className="rounded-full" aria-describedby="export-privacy">
+              <Button
+                type="submit"
+                variant="outline"
+                className="rounded-full"
+                aria-describedby="export-privacy"
+              >
                 <Download aria-hidden />
-                Download workspace ZIP
+                Download everything
               </Button>
             </form>
-          </section>
+            <Link
+              href={routes.dataDeletion}
+              className="focus-ring inline-flex min-h-11 items-center rounded-sm text-sm font-semibold underline decoration-line-2 underline-offset-4 hover:decoration-fg"
+            >
+              Delete your account
+            </Link>
+          </div>
+        </SettingsSection>
 
-          <section id="resources" className="scroll-mt-4 lg:scroll-mt-20">
-            <h2 className="border-b-2 border-fg pb-3 font-display text-2xl font-semibold">
-              Resources
-            </h2>
-            <nav aria-label="Privacy and account information">
-              <ul className="divide-y divide-line">
-                {[
-                  { label: "Privacy", href: routes.privacy },
-                  { label: "Beta terms", href: routes.terms },
-                  { label: "Support", href: routes.support },
-                  { label: "Account deletion", href: routes.dataDeletion },
-                ].map((item) => (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      className="focus-ring flex min-h-12 items-center justify-between gap-4 rounded-sm text-[15px] font-medium hover:underline"
-                    >
-                      {item.label}
-                      <ArrowRight className="size-4 text-fg-2" aria-hidden />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          </section>
-        </aside>
-
-        <section
-          id="feedback"
-          aria-labelledby="help-feedback-heading"
-          className="plate min-w-0 scroll-mt-4 p-5 sm:p-7 lg:col-start-1 lg:row-start-1 lg:scroll-mt-20"
-        >
-          <h2 id="help-feedback-heading" className="font-display text-2xl font-semibold">
-            Help and feedback
-          </h2>
-          <p className="mt-1 mb-5 text-[15px] leading-relaxed text-fg-2">
-            Report a problem, ask a question or request a change to your account.
-          </p>
+        <SettingsSection id="feedback" title="Help and feedback">
           <HelpFeedbackForm
-            initialReplyEmail={settings.replyEmail}
-            initialErrorReference={initialErrorReference}
+            initialReplyEmail={account.email}
+            initialErrorReference={normalizeErrorReference(query.errorReference)}
           />
-        </section>
+        </SettingsSection>
       </div>
     </div>
   );
