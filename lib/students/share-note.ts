@@ -44,6 +44,13 @@ export function shareNote(
   }));
 }
 
+function withText(markup: string): { markup: string; text: string } {
+  return {
+    markup,
+    text: markup.replace(/([@#])\[[^\]\n]*\]\(([^)\n]*)\)/g, "$1$2"),
+  };
+}
+
 /**
  * Adds a student chosen from the list to the names already in the note, or puts
  * them first. Takes and returns the composer's marked-up note, with its text.
@@ -62,8 +69,15 @@ export function addStudent(
     /^[\s,.;:!?]/.test(rest) ? "" : " ",
     rest,
   ].join("");
-  return {
-    markup: added,
-    text: added.replace(/([@#])\[[^\]\n]*\]\(([^)\n]*)\)/g, "$1$2"),
-  };
+  return withText(added);
+}
+
+/** Puts a student on the roster in place of a name that was not. */
+export function replaceStudent(
+  markup: string,
+  mention: string,
+  handle: string
+): { markup: string; text: string } {
+  const typed = new RegExp(`@${mention}(?![a-z0-9_-])`, "gi");
+  return withText(markup.replace(typed, () => `@[${handle}](${handle})`));
 }

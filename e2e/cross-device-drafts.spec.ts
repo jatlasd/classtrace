@@ -67,16 +67,21 @@ test("a phone draft waits on the laptop, and the server cannot read it", async (
   const laptop = await laptopContext.newPage();
 
   // Capture on the phone, with a photo.
+  const loaded = phone.waitForResponse(
+    (response) =>
+      response.url().endsWith("/app/drafts") &&
+      response.request().method() === "GET"
+  );
   await openCapture(phone);
   // Stops here, before writing anything, if the account has drafts or a code.
-  await expect(phone.getByText("No drafts to review")).toBeVisible();
+  expect(await (await loaded).json()).toMatchObject({ keyId: null, drafts: [] });
   await phone
     .getByLabel("What happened?")
     .fill(`@Mary was ${secrets.note} through the page #reading`);
   await phone.locator('input[type="file"]').first().setInputFiles(PHOTO);
   const capture = phone
     .getByRole("region", { name: "Capture desk" })
-    .getByRole("button", { name: /^Capture/ });
+    .getByRole("button", { name: "Save draft" });
   await expect(capture).toBeEnabled();
   const photoSaved = phone.waitForResponse(
     (response) =>
@@ -170,7 +175,7 @@ test("a phone draft waits on the laptop, and the server cannot read it", async (
     }
   });
   await capture.click();
-  await expect(phone.getByText("3 drafts added.")).toBeVisible();
+  await expect(phone.getByText("3 drafts saved.")).toBeVisible();
   await expect.poll(() => photosSaved).toBe(3);
 
   // The laptop has three separate drafts, each about one student.

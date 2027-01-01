@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CaptureRosterStudent } from "./resolve-capture-students";
-import { addStudent, listMentions, shareNote } from "./share-note";
+import { addStudent, listMentions, replaceStudent, shareNote } from "./share-note";
 
 const roster: CaptureRosterStudent[] = ["Mary", "Jeff", "Nina"].map((name) => ({
   id: `student_${name.toLowerCase()}`,
@@ -103,5 +103,20 @@ describe("addStudent", () => {
   it("makes a note every student named can share", () => {
     const { text: note } = addStudent("@[mary](mary) read a page", "jeff");
     expect(notesFrom(note)).toEqual(["@mary read a page", "@jeff read a page"]);
+  });
+});
+
+describe("replaceStudent", () => {
+  it("changes every use of the typed name and nothing else", () => {
+    expect(replaceStudent("@Marry read, then @marry rested #[marry](marry)", "Marry", "mary")).toEqual({
+      markup: "@[mary](mary) read, then @[mary](mary) rested #[marry](marry)",
+      text: "@mary read, then @mary rested #marry",
+    });
+  });
+
+  it("leaves a longer name that starts the same way", () => {
+    expect(replaceStudent("@Mar and @Marta read", "Mar", "mary").text).toBe(
+      "@mary and @Marta read"
+    );
   });
 });

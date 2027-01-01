@@ -149,7 +149,7 @@ export function useStudentCapture({
     setToast({
       kind: "draft",
       draftId,
-      message: `Draft added for ${student.displayName}.`,
+      message: `Draft saved for ${student.displayName}.`,
     });
     close();
   }

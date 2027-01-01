@@ -10,7 +10,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, X } from "lucide-react";
 import { createRosterStudent } from "@/actions/roster";
 import {
   approveCapture,
@@ -138,6 +138,10 @@ export function EvidenceFeed({
   const isInteractive = useIsInteractive();
   // Deleting the only evidence later does not make a teacher new again.
   const [isFirstVisit] = useState(initialFeed.totalMatches === 0);
+  // Set on arrival, so the names stay where a teacher last tapped them.
+  const [recentStudentIds] = useState(() => [
+    ...new Set(initialFeed.records.map(({ rosterStudentId }) => rosterStudentId)),
+  ]);
   const earliestDate = localDateKey(new Date(workspaceCreatedAt).getTime());
   const evidenceTimeZone = isInteractive
     ? Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -365,12 +369,12 @@ export function EvidenceFeed({
       draftId,
       message:
         captures.length > 1
-          ? `${captures.length} drafts added.`
+          ? `${captures.length} drafts saved.`
           : students.status === "resolved_one_student"
-            ? `Draft added for ${students.student.displayName}.`
+            ? `Draft saved for ${students.student.displayName}.`
             : students.status === "unresolved_student"
-              ? `Draft added for @${students.unresolvedMentions[0]}.`
-              : "Photo draft added.",
+              ? `Draft saved for @${students.unresolvedMentions[0]}.`
+              : "Photo draft saved.",
     });
   }
 
@@ -558,6 +562,7 @@ export function EvidenceFeed({
         <QuickCaptureCard
           workspaceId={workspaceId}
           rosterStudents={activeRosterStudents}
+          recentStudentIds={recentStudentIds}
           focusRequestKey={composerFocusRequestKey}
           tagSuggestions={tagSuggestions}
           disabled={!isInteractive || closed}
@@ -578,29 +583,6 @@ export function EvidenceFeed({
             your drafts. Reload it to get the latest version of ClassTrace.
             Nothing was deleted.
           </p>
-        ) : null}
-
-        {showCodeReminder && drafts.length > 0 ? (
-          <aside aria-label="Protect your drafts" className="mt-4 rounded-lg bg-live-soft p-4 text-sm">
-            <p role="status">
-              Before you sign out or clear this browser, connect another device
-              or keep your draft code somewhere private. Without it, even
-              ClassTrace can’t reopen your drafts.
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button asChild variant="outline" size="sm">
-                <Link href={routes.settings}>Find my code in Settings</Link>
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => getPageDraftStore(workspaceId).dismissCodeReminder()}
-              >
-                Dismiss
-              </Button>
-            </div>
-          </aside>
         ) : null}
 
         {connection === "needed" ? (
@@ -632,6 +614,34 @@ export function EvidenceFeed({
             }}
           />
         )}
+
+        {showCodeReminder && drafts.length > 0 ? (
+          <aside
+            aria-label="Protect your drafts"
+            className="mt-3 flex items-start gap-1 px-1 text-[13px] leading-relaxed text-fg-2"
+          >
+            <p role="status" className="py-1">
+              Only this browser can open these drafts. To open them anywhere
+              else, or after signing out, you’ll need{" "}
+              <Link
+                href={routes.settings}
+                className="focus-ring rounded-sm font-semibold text-fg underline decoration-line-2 underline-offset-4 hover:decoration-fg"
+              >
+                your draft code
+              </Link>
+              .
+            </p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Dismiss draft code reminder"
+              onClick={() => getPageDraftStore(workspaceId).dismissCodeReminder()}
+            >
+              <X aria-hidden="true" />
+            </Button>
+          </aside>
+        ) : null}
       </section>
 
       {isFirstVisit && savedEvidence.totalMatches === 0 ? (

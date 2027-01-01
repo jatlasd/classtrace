@@ -94,7 +94,7 @@ describe("useStudentCapture", () => {
     expect(document.body.style.overflow).toBe("hidden");
 
     fireEvent.change(note(), { target: { value: "read two pages #reading" } });
-    fireEvent.click(within(dialog()!).getByRole("button", { name: "Capture" }));
+    fireEvent.click(within(dialog()!).getByRole("button", { name: "Save draft" }));
 
     expect(drafts()).toMatchObject([
       {
@@ -109,7 +109,7 @@ describe("useStudentCapture", () => {
     expect(document.activeElement).toBe(opener());
     expect(document.body.style.overflow).toBe("");
     expect(mocks.push).not.toHaveBeenCalled();
-    expect(screen.getByText("Draft added for Mary.")).toBeTruthy();
+    expect(screen.getByText("Draft saved for Mary.")).toBeTruthy();
   });
 
   it("saves as written without a draft, then has the page show it", async () => {
@@ -152,14 +152,14 @@ describe("useStudentCapture", () => {
     vi.useFakeTimers();
     render(<StudentPage />);
     write("read two pages");
-    fireEvent.click(within(dialog()!).getByRole("button", { name: "Capture" }));
+    fireEvent.click(within(dialog()!).getByRole("button", { name: "Save draft" }));
     fireEvent.click(screen.getByRole("button", { name: "Review" }));
     expect(mocks.push).toHaveBeenCalledExactlyOnceWith(
       `/app/feed?draft=${drafts()[0].id}`
     );
 
     act(() => vi.advanceTimersByTime(6_000));
-    expect(screen.queryByText("Draft added for Mary.")).toBeNull();
+    expect(screen.queryByText("Draft saved for Mary.")).toBeNull();
   });
 
   it.each([
@@ -186,7 +186,7 @@ describe("useStudentCapture", () => {
     render(<StudentPage />);
     fireEvent.click(opener());
     expect(note()).toHaveProperty("value", "read two pa");
-    fireEvent.click(within(dialog()!).getByRole("button", { name: "Capture" }));
+    fireEvent.click(within(dialog()!).getByRole("button", { name: "Save draft" }));
     expect(drafts()).toHaveLength(1);
     fireEvent.click(opener());
     expect(note()).toHaveProperty("value", "");

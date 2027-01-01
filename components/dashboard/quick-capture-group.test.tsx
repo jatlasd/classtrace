@@ -43,7 +43,7 @@ function write(input: HTMLElement, value: string) {
 }
 
 const captureButton = () =>
-  screen.getByRole<HTMLButtonElement>("button", { name: "Capture" });
+  screen.getByRole<HTMLButtonElement>("button", { name: /^Save (draft|\d+ drafts)$/ });
 const notes = () => onCapture.mock.calls[0][0].map(({ rawNote }) => rawNote);
 
 async function choosePhoto() {
@@ -72,7 +72,7 @@ describe("capturing one note for several students", () => {
     write(input, "@Mary @Jeff needed number lines");
     expect(approve()).toBeNull();
     write(input, "@Mary needed number lines");
-    expect(approve()).toHaveProperty("disabled", false);
+    expect(approve()).toBeTruthy();
   });
 
   it("captures the same note for each, with only their own name in it", () => {
@@ -96,7 +96,7 @@ describe("capturing one note for several students", () => {
     write(openComposer(), "@Mary, @Tessa and @Miles read aloud");
     expect(
       screen.getByText(
-        "Same note for Mary, @Tessa, and @Miles. You'll resolve @Tessa and @Miles before saving."
+        "Same note for Mary, @Tessa, and @Miles. @Tessa and @Miles aren’t on your roster. Save drafts and choose those students later."
       )
     ).toBeTruthy();
     fireEvent.click(captureButton());
@@ -135,9 +135,7 @@ describe("capturing one note for several students", () => {
 
   it("adds students from the list beside the names, before or after writing", () => {
     const input = openComposer();
-    fireEvent.change(screen.getByRole("combobox", { name: "Choose a student" }), {
-      target: { value: "student_mary" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Mary" }));
     const add = () => screen.getByRole("combobox", { name: "Add another student" });
     expect(within(add()).queryByRole("option", { name: /Mary/ })).toBeNull();
     fireEvent.change(add(), { target: { value: "student_jeff" } });

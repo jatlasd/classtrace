@@ -273,7 +273,7 @@ it("tells the server nothing about a draft until the teacher approves it", async
     target: { files: [new File(["x"], `${PRIVATE["the photo"]}.jpg`)] },
   });
   await waitFor(() => expect(mocks.photo).toHaveBeenCalled());
-  const captureButton = desk.getByRole("button", { name: /^Capture/ });
+  const captureButton = desk.getByRole("button", { name: "Save draft" });
   await waitFor(() =>
     expect((captureButton as HTMLButtonElement).disabled).toBe(false)
   );
@@ -283,7 +283,7 @@ it("tells the server nothing about a draft until the teacher approves it", async
   const reminder = desk.getByRole("complementary", { name: "Protect your drafts" });
   expect(reminder.textContent).not.toContain(phone().code);
   expect(within(reminder).getByRole("link").getAttribute("href")).toBe("/app/settings");
-  fireEvent.click(within(reminder).getByRole("button", { name: "Dismiss" }));
+  fireEvent.click(within(reminder).getByRole("button", { name: "Dismiss draft code reminder" }));
   expect(reminder.isConnected).toBe(false);
   const [row] = server.rows.values();
   expect(row.photo?.byteLength).toBeGreaterThan(0);
@@ -437,7 +437,7 @@ it("keeps students given the same note apart, and from the server", async () => 
     target: { files: [new File(["x"], `${PRIVATE["the photo"]}.jpg`)] },
   });
   fireEvent.click(await desk.findByRole("button", { name: "Use for all 2 students" }));
-  fireEvent.click(desk.getByRole("button", { name: "Capture" }));
+  fireEvent.click(desk.getByRole("button", { name: "Save 2 drafts" }));
   await act(() => phone().flush(5_000));
 
   // The server has two unrelated drafts, and can read neither.

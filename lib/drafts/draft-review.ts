@@ -257,13 +257,13 @@ export function describeDraft(
 
 export type DraftDescription = ReturnType<typeof describeDraft>;
 
-/** Describes a capture approved as it was written, for a student already chosen. */
+/** Describes a capture as it was written, which needs a student to be approved. */
 export function describeCapture(
   content: DraftContent,
-  student: CaptureRosterStudent
+  student: CaptureRosterStudent | null
 ): DraftDescription {
   return describeDraft(content, {
-    roster: [student],
+    roster: student ? [student] : [],
     photo: content.photoId ? "ready" : "none",
     earliestDate: content.capturedOn,
   });

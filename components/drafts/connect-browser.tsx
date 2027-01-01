@@ -8,7 +8,7 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from "react";
-import { ChevronDown, ChevronUp, MonitorSmartphone } from "lucide-react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmationPanel } from "@/components/ui/confirmation-panel";
 import { formatDraftCodeEntry } from "@/lib/drafts/draft-code";
@@ -68,8 +68,8 @@ export function ConnectBrowser({
   const errorId = `${id}-error`;
   const waiting =
     lockedDrafts === 0
-      ? "Drafts from your other devices"
-      : `${countDrafts(lockedDrafts)} from your other devices`;
+      ? "To open drafts from your other devices here"
+      : `To open ${countDrafts(lockedDrafts)} from your other devices here`;
 
   async function run(action: () => Promise<string>): Promise<void> {
     setError("");
@@ -116,20 +116,18 @@ export function ConnectBrowser({
   return (
     <section
       aria-labelledby={`${id}-heading`}
-      className="space-y-4 rounded-xl bg-live-soft p-4 sm:p-5"
+      className="space-y-3 rounded-xl bg-live-soft p-4 sm:p-5"
     >
       <div>
         <h2
           id={`${id}-heading`}
-          className="flex items-center gap-2 font-display text-xl font-semibold"
+          className="font-display text-xl font-semibold leading-snug"
         >
-          <MonitorSmartphone aria-hidden="true" className="size-5 shrink-0" />
           Connect this browser to your drafts
         </h2>
         <p className="mt-1 text-sm leading-relaxed text-fg-2">
-          {waiting} will open here after you enter your draft code. On a device
-          you already use, open Settings and choose Show draft code. You only do
-          this once in each browser.
+          {waiting}, enter the draft code shown in Settings on a device you
+          already use. You only do this once.
         </p>
       </div>
 
@@ -158,7 +156,7 @@ export function ConnectBrowser({
             onChange={handleCodeChange}
             className="field min-w-0 flex-1 basis-56 font-mono uppercase tracking-wider"
           />
-          <Button type="submit" className="h-11" disabled={isBusy || !code.trim()}>
+          <Button type="submit" variant="solid" className="h-11" disabled={isBusy || !code.trim()}>
             {isBusy && !isStartingOver ? "Connecting…" : "Connect"}
           </Button>
         </div>
@@ -172,9 +170,9 @@ export function ConnectBrowser({
       {lockedDrafts === 0 ? (
         <div className="space-y-2">
           <p className="text-sm leading-relaxed text-fg-2">
-            No code to enter? No drafts are waiting on your account, so making a
-            new code deletes nothing. Any other browser you connected will then
-            ask for the new one.
+            No code? No drafts are waiting on your account, so making a new code
+            deletes nothing. Other browsers you connected will ask for the new
+            one.
           </p>
           <Button
             type="button"
@@ -191,8 +189,8 @@ export function ConnectBrowser({
           <Button
             ref={trigger}
             type="button"
-            variant="outline"
-            className="min-h-11 bg-plate"
+            variant="ghost"
+            className="-ml-3.5"
             aria-expanded={isStartingOver}
             aria-controls={isStartingOver ? `${id}-reset` : undefined}
             disabled={isBusy}

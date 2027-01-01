@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -71,7 +72,7 @@ describe("QuickCaptureCard mentions editor", () => {
       true
     );
     expect(
-      (screen.getByRole("button", { name: "Capture" }) as HTMLButtonElement)
+      (screen.getByRole("button", { name: "Save draft" }) as HTMLButtonElement)
         .disabled
     ).toBe(true);
     expect(screen.getByText("Opening capture…")).toBeTruthy();
@@ -133,7 +134,7 @@ describe("QuickCaptureCard mentions editor", () => {
     const input = screen.getByLabelText("What happened with Mary?");
     expect(input).toHaveProperty("value", "");
     expect(screen.queryByRole("combobox", { name: "Choose a student" })).toBeNull();
-    const button = screen.getByRole("button", { name: "Capture" });
+    const button = screen.getByRole("button", { name: "Save draft" });
     expect(button).toHaveProperty("disabled", true);
 
     fireEvent.change(input, { target: { value: "Read two pages #reading" } });
@@ -164,10 +165,10 @@ describe("QuickCaptureCard mentions editor", () => {
       expect(
         screen.getByText("This capture is only for Mary. Remove the other @ name.").className
       ).toContain("text-danger");
-      expect(screen.getByRole("button", { name: "Capture" })).toHaveProperty("disabled", true);
+      expect(screen.getByRole("button", { name: "Save draft" })).toHaveProperty("disabled", true);
 
       fireEvent.change(input, { target: { value: "@mary read aloud" } });
-      expect(screen.getByRole("button", { name: "Capture" })).toHaveProperty("disabled", false);
+      expect(screen.getByRole("button", { name: "Save draft" })).toHaveProperty("disabled", false);
     }
   );
 
@@ -183,9 +184,7 @@ describe("QuickCaptureCard mentions editor", () => {
     );
     const input = screen.getByLabelText("What happened?");
     fireEvent.change(input, { target: { value: "Read two pages #reading" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Choose a student" }), {
-      target: { value: "student_mary" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Mary" }));
     expect(input).toHaveProperty("value", "@mary Read two pages #reading");
     expect(document.activeElement).toBe(input);
     fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
@@ -198,7 +197,57 @@ describe("QuickCaptureCard mentions editor", () => {
         photo: undefined,
       },
     ]);
-    expect(screen.getByRole("combobox", { name: "Choose a student" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Mary" })).toBeTruthy();
+  });
+
+  it("offers the students a teacher noted lately by name, and everyone in a list", () => {
+    const names = ["Caleb", "Eli", "Iris", "Jeff", "Jonah", "Lena", "Mary", "Miles", "Nina", "Owen"];
+    render(
+      <QuickCaptureCard
+        workspaceId={workspaceId}
+        rosterStudents={names.map((name) => ({
+          id: name,
+          displayName: name,
+          mentionHandle: name.toLowerCase(),
+          classGroupName: "Reading",
+        }))}
+        recentStudentIds={["Nina", "Gone", "Jeff"]}
+        onCapture={vi.fn()}
+        onApprove={vi.fn()}
+      />
+    );
+    const offered = within(screen.getByRole("list", { name: "Students" }));
+    expect(offered.getAllByRole("button").map(({ textContent }) => textContent)).toEqual([
+      "Nina", "Jeff", "Caleb", "Eli", "Iris", "Jonah", "Lena", "Mary",
+    ]);
+    fireEvent.change(screen.getByRole("combobox", { name: "Choose a student" }), {
+      target: { value: "Owen" },
+    });
+    expect(screen.getByLabelText("What happened?")).toHaveProperty("value", "@owen ");
+    expect(screen.queryByRole("list", { name: "Students" })).toBeNull();
+  });
+
+  it("suggests who a mistyped name meant, and changes only that name", () => {
+    render(
+      <QuickCaptureCard
+        workspaceId={workspaceId}
+        rosterStudents={roster}
+        onCapture={vi.fn()}
+        onApprove={vi.fn()}
+      />
+    );
+    const input = screen.getByLabelText("What happened?");
+    // Still being typed, so it may yet become someone on the roster.
+    fireEvent.change(input, { target: { value: "@marr" } });
+    expect(screen.queryByText("Did you mean")).toBeNull();
+
+    fireEvent.change(input, { target: { value: "asked @Marry about reading" } });
+    fireEvent.click(
+      within(screen.getByRole("list", { name: "Similar names" })).getByRole("button", { name: "Mary" })
+    );
+    expect(input).toHaveProperty("value", "asked @mary about reading");
+    expect(document.activeElement).toBe(input);
+    expect(screen.getByRole("button", { name: "Approve and save" })).toBeTruthy();
   });
 
   it("selects a mention without changing its text width", async () => {
@@ -295,10 +344,10 @@ describe("QuickCaptureCard mentions editor", () => {
 
     expect(
       await screen.findByText(
-        "Ready to capture. You'll resolve @Stacy before saving."
+        "@Stacy isn’t on your roster. Save a draft and choose the student later."
       )
     ).toBeTruthy();
-    const captureButton = screen.getByRole("button", { name: "Capture" });
+    const captureButton = screen.getByRole("button", { name: "Save draft" });
     expect((captureButton as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(captureButton);
 
@@ -320,7 +369,7 @@ describe("QuickCaptureCard mentions editor", () => {
     fireEvent.change(input, { target: { value: longNote } });
 
     expect(
-      screen.getByText("Shorten this to 10,000 characters to capture it.")
+      screen.getByText("Shorten this to 10,000 characters to save it.")
     ).toBeTruthy();
     fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
     expect(onCapture).not.toHaveBeenCalled();
@@ -343,7 +392,7 @@ describe("QuickCaptureCard mentions editor", () => {
 
     expect(await screen.findByText(/put the names side by side/)).toBeTruthy();
     expect(
-      (screen.getByRole("button", { name: "Capture" }) as HTMLButtonElement)
+      (screen.getByRole("button", { name: "Save draft" }) as HTMLButtonElement)
         .disabled
     ).toBe(true);
   });
@@ -375,7 +424,7 @@ describe("QuickCaptureCard mentions editor", () => {
         name: "Expand Selected photo evidence preview",
       })
     ).toBeTruthy();
-    const captureButton = screen.getByRole("button", { name: "Capture" });
+    const captureButton = screen.getByRole("button", { name: "Save draft" });
     expect((captureButton as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(captureButton);
 
@@ -412,19 +461,25 @@ describe("approving without a draft", () => {
 
   const write = (input: HTMLElement, value: string) =>
     fireEvent.change(input, { target: { value } });
+  const queryApprove = () =>
+    screen.queryByRole("button", { name: "Approve and save" });
   const approveButton = () =>
-    screen.getByRole<HTMLButtonElement>("button", { name: "Approve and save" });
+    screen.getByRole("button", { name: "Approve and save" });
   /** What the teacher is told will be saved. */
-  function preview(): string | undefined {
-    const id = approveButton().getAttribute("aria-describedby");
-    return id ? document.getElementById(id)!.textContent! : undefined;
-  }
+  const preview = () =>
+    [
+      ...document
+        .getElementById(approveButton().getAttribute("aria-describedby")!)!
+        .querySelectorAll("p"),
+    ]
+      .map(({ textContent }) => textContent!.trim())
+      .join(" | ");
 
   it("says how the note will be filed, then hands it over as written", () => {
     const input = openComposer();
-    expect(approveButton().disabled).toBe(true);
+    expect(queryApprove()).toBeNull();
     write(input, "@Mary struggled with fractions #math");
-    expect(preview()).toBe("Files as Academic check-in · fractions · struggling · #math");
+    expect(preview()).toBe("Files as Academic check-in | fractions struggling #math");
 
     fireEvent.click(approveButton());
     expect(onApprove).toHaveBeenCalledExactlyOnceWith({
@@ -435,7 +490,14 @@ describe("approving without a draft", () => {
     expect(onCapture).not.toHaveBeenCalled();
     expect(input).toHaveProperty("value", "");
     expect(document.activeElement).toBe(input);
-    expect(approveButton().disabled).toBe(true);
+    expect(queryApprove()).toBeNull();
+  });
+
+  it("shows the filing before there is a student to file it under", () => {
+    write(openComposer(), "struggled with fractions #math");
+    expect(screen.getByText("Academic check-in")).toBeTruthy();
+    expect(screen.getByText("Choose a student or type @.")).toBeTruthy();
+    expect(queryApprove()).toBeNull();
   });
 
   it("takes just a photo once the student is known", async () => {
@@ -479,9 +541,7 @@ describe("approving without a draft", () => {
     ["the note is too long", `@Mary ${"a".repeat(INPUT_LIMITS.draftNote)}`],
   ])("waits while %s", (_, typed) => {
     write(openComposer(), typed);
-    expect(approveButton().disabled).toBe(true);
-    fireEvent.click(approveButton());
-    expect(onApprove).not.toHaveBeenCalled();
+    expect(queryApprove()).toBeNull();
   });
 
   it("is not what the capture shortcut does", () => {

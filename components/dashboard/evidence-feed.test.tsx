@@ -197,7 +197,7 @@ describe("EvidenceFeed capture review", () => {
     fireEvent.change(composer, { target: { value: text } });
     const captureButton = within(
       screen.getByRole("region", { name: "Capture desk" })
-    ).getByRole("button", { name: /Capture/ });
+    ).getByRole("button", { name: /^Save (draft|\d+ drafts)$/ });
     await waitFor(() =>
       expect((captureButton as HTMLButtonElement).disabled).toBe(false)
     );
@@ -274,7 +274,7 @@ describe("EvidenceFeed capture review", () => {
 
     await capture("@Mary used a reading strategy independently #reading");
 
-    expect(await screen.findByText("Draft added for Mary.")).toBeTruthy();
+    expect(await screen.findByText("Draft saved for Mary.")).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Drafts to review, 1" })
     ).toBeTruthy();
@@ -308,7 +308,7 @@ describe("EvidenceFeed capture review", () => {
     it("queues one draft for each and opens the first for review", async () => {
       render(feedElement(feedResult().feed, group));
       await capture("@Mary @Jeff @Nina @Tessa used tiles #math");
-      expect(screen.getByText("4 drafts added.")).toBeTruthy();
+      expect(screen.getByText("4 drafts saved.")).toBeTruthy();
 
       const dialog = await openQueueFromToast();
       const rows = queueRows(dialog);
@@ -558,7 +558,7 @@ describe("EvidenceFeed capture review", () => {
     const reminder = screen.getByRole("complementary", {
       name: "Protect your drafts",
     });
-    fireEvent.click(within(reminder).getByRole("button", { name: "Dismiss" }));
+    fireEvent.click(within(reminder).getByRole("button", { name: "Dismiss draft code reminder" }));
     expect(
       screen.queryByRole("complementary", { name: "Protect your drafts" })
     ).toBeNull();

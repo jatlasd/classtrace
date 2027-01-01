@@ -315,7 +315,7 @@ export function InterpretationReviewPanel({
                 .filter(Boolean)
                 .join(" · ")
             : unmatchedMention
-              ? "No one on your roster has that handle."
+              ? "No one on your roster has that @ name."
               : draftStudent.status === "unavailable"
                 ? "The student you chose is not on your active roster."
                 : "Choose one student from your roster."}
@@ -571,7 +571,7 @@ export function InterpretationReviewPanel({
               </div>
               <Button
                 type="button"
-                variant={blocker ? "outline" : "solid"}
+                variant={blocker ? "outline" : "default"}
                 data-approve-draft=""
                 className="h-12 w-full rounded-full px-6 text-[15px] sm:w-auto lg:h-11"
                 disabled={isLocked || photoChangePending}

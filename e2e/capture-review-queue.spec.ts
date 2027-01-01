@@ -37,7 +37,7 @@ async function captureDraft(page: Page, text: string): Promise<void> {
   await composer.fill(text);
   const captureButton = page
     .getByRole("region", { name: "Capture desk" })
-    .getByRole("button", { name: /Capture/ });
+    .getByRole("button", { name: /^Save (draft|\d+ drafts)$/ });
   await expect(captureButton).toBeEnabled();
   await captureButton.click();
   await expect(page.getByRole("button", { name: /Drafts to review/ })).toBeVisible();
