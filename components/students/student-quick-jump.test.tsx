@@ -62,6 +62,15 @@ describe("StudentQuickJump", () => {
     vi.clearAllMocks();
   });
 
+  it("is not offered when there is nobody to find", () => {
+    render(
+      <StudentQuickJumpProvider students={[]}>
+        <StudentQuickJump />
+      </StudentQuickJumpProvider>
+    );
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+
   it("searches active students by name, handle, and local ID with context", () => {
     renderQuickJump();
     const input = screen.getByRole("combobox", { name: "Find a student" });

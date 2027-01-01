@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { StudentQuickJumpProvider } from "@/components/students/student-quick-jump";
 import RosterPage from "./page";
 
 const mocks = vi.hoisted(() => ({
@@ -12,8 +13,14 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
-vi.mock("@/actions/classes", () => ({ restoreClassGroup: mocks.restoreClass }));
-vi.mock("@/actions/roster", () => ({ restoreRosterStudent: mocks.restoreStudent }));
+vi.mock("@/actions/classes", () => ({
+  createClassWithStudents: vi.fn(),
+  restoreClassGroup: mocks.restoreClass,
+}));
+vi.mock("@/actions/roster", () => ({
+  importRosterStudents: vi.fn(),
+  restoreRosterStudent: mocks.restoreStudent,
+}));
 vi.mock("@/lib/auth/get-current-workspace", () => ({
   getCurrentAppWorkspace: async () => ({ workspaceId: "workspace" }),
 }));
@@ -47,7 +54,13 @@ describe("Students", () => {
       id: "student_mary", displayName: "Mary", mentionHandle: "mary",
       classGroupId: "one", hasActiveClass: true,
     }]);
-    render(await RosterPage({}));
+    render(
+      <StudentQuickJumpProvider
+        students={[{ id: "student_mary", displayName: "Mary", mentionHandle: "mary", classGroupName: "Reading", schoolLocalId: null }]}
+      >
+        {await RosterPage({})}
+      </StudentQuickJumpProvider>
+    );
     expect(screen.getByText("Saved observations")).toBeTruthy();
     expect(screen.getByText("Last observation")).toBeTruthy();
     const row = screen.getByRole("link", { name: /Mary.*3 saved observations.*Last noted/ });
@@ -108,7 +121,7 @@ describe("Students", () => {
   it("keeps the archive reachable when there are no active classes", async () => {
     mocks.groups.mockResolvedValue([]);
     render(await RosterPage({}));
-    expect(screen.getByRole("link", { name: "View archive" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Open the archive" }).getAttribute("href")).toBe(
       "/app/roster?view=archived"
     );
     expect(screen.getByRole("button", { name: "Create class" })).toBeTruthy();

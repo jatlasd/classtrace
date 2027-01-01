@@ -35,6 +35,20 @@ function normalizeOptionalSchoolLocalId(value: string | undefined): string | nul
   return normalized ? normalized : null;
 }
 
+/**
+ * "Nina Reyes" and "Nina Soto" both shorten to @nina. Each gets their last
+ * initial instead, so a note can never be filed to the wrong one by default.
+ */
+function suggestHandle(
+  displayName: string,
+  isTaken: (handle: string) => boolean
+): string {
+  const handle = deriveMentionHandle(displayName);
+  if (!isTaken(handle)) return handle;
+  const otherNames = displayName.trim().split(/\s+/).slice(1);
+  return handle + deriveMentionHandle(otherNames.at(-1) ?? "").slice(0, 1);
+}
+
 function countValues(values: string[]): Map<string, number> {
   const counts = new Map<string, number>();
 
@@ -96,12 +110,29 @@ export function parseRosterImport(
       .filter((schoolLocalId): schoolLocalId is string => Boolean(schoolLocalId))
   );
 
-  const rows = lines.map((line): RosterImportPreviewRow => {
-    const columns = splitRosterImportLine(line.text);
+  const splitLines = lines.map((line) => ({
+    ...line,
+    columns: splitRosterImportLine(line.text),
+  }));
+  const firstNameCounts = countValues(
+    splitLines
+      .filter(({ columns }) => !columns[1])
+      .map(({ columns }) => deriveMentionHandle(columns[0] ?? ""))
+  );
+  const suppliedHandles = new Set(
+    splitLines.map(({ columns }) => columns[1]?.replace(/^@+/, "").toLowerCase())
+  );
+  const isHandleTaken = (handle: string) =>
+    existingHandles.has(handle) ||
+    suppliedHandles.has(handle) ||
+    (firstNameCounts.get(handle) ?? 0) > 1;
+
+  const rows = splitLines.map(({ columns, ...line }): RosterImportPreviewRow => {
     const errors: string[] = [];
     const displayName = columns[0]?.trim() ?? "";
     const suppliedHandle = columns[1]?.trim();
-    const handleInput = suppliedHandle || deriveMentionHandle(displayName);
+    const handleInput =
+      suppliedHandle || suggestHandle(displayName, isHandleTaken);
     const normalizedHandle = normalizeMentionHandle(handleInput);
     const schoolLocalId = normalizeOptionalSchoolLocalId(columns[2]);
 
@@ -160,11 +191,15 @@ export function parseRosterImport(
 
     if (row.mentionHandle) {
       if ((handleCounts.get(row.mentionHandle) ?? 0) > 1) {
-        errors.push("This handle appears more than once in the import.");
+        errors.push(
+          `@${row.mentionHandle} is on this list twice. Change one of the names or remove it.`
+        );
       }
 
       if (existingHandles.has(row.mentionHandle)) {
-        errors.push("A student with this handle already exists on your roster.");
+        errors.push(
+          `@${row.mentionHandle} is already on your roster. Change this name or remove the line.`
+        );
       }
     }
 

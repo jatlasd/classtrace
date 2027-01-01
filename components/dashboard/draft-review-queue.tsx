@@ -7,7 +7,6 @@ import {
   CloudOff,
   History,
   Image as ImageIcon,
-  Inbox,
   X,
 } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -303,26 +302,14 @@ export function DraftReviewQueue({
   );
 
   if (items.length === 0) {
+    if (status !== "unavailable") return null;
     return (
-      <div className="mt-6 flex items-center gap-3 px-2 text-fg-2">
-        <Inbox aria-hidden="true" className="size-6 shrink-0" />
-        <div>
-          <h2 className="font-semibold text-fg">
-            {status === "loading"
-              ? "Loading drafts…"
-              : status === "ready"
-                ? "No drafts to review"
-                : "Drafts to review"}
-          </h2>
-          <div className="text-sm">
-            {status === "unavailable" ? (
-              loadingFailed
-            ) : (
-              <p>Drafts sync to your other devices and last seven days.</p>
-            )}
-          </div>
-        </div>
-      </div>
+      <section aria-labelledby={titleId} className="mt-6 px-1 text-sm text-fg-2">
+        <h2 id={titleId} className="font-display text-[1.4rem] font-semibold text-fg">
+          Drafts to review
+        </h2>
+        {loadingFailed}
+      </section>
     );
   }
 

@@ -12,92 +12,68 @@ import { BETA_AGREEMENT_STEP_IDS } from "@/lib/beta-agreement/beta-agreement-ste
 
 afterEach(cleanup);
 
+const submit = () =>
+  fireEvent.click(screen.getByRole("button", { name: "Agree and enter ClassTrace" }));
+
 describe("BetaAcknowledgementFlow", () => {
-  it("shows one acknowledgement at a time and requires its checkbox", () => {
+  it("shows every condition at once, with nothing agreed to in advance", () => {
     render(<BetaAcknowledgementFlow />);
 
     expect(
-      screen.getByRole("heading", {
-        name: "1 of 6: This is an independent project",
-      })
-    ).toBeTruthy();
+      screen.getAllByRole("heading", { level: 3 }).map(({ textContent }) => textContent)
+    ).toEqual([
+      "Please do not use real student information",
+      "This is an independent project",
+      "An invitation is not district approval",
+      "Things may break",
+      "This is not an official school record system",
+      "Final agreement",
+    ]);
+    const boxes = screen.getAllByRole<HTMLInputElement>("checkbox");
+    expect(boxes).toHaveLength(BETA_AGREEMENT_STEP_IDS.length);
+    expect(boxes.some(({ checked }) => checked)).toBe(false);
     expect(
-      screen.queryByRole("heading", {
-        name: "2 of 6: An invitation is not district approval",
-      })
-    ).toBeNull();
-
-    const continueButton = screen.getByRole("button", { name: "Continue" });
-    expect((continueButton as HTMLButtonElement).disabled).toBe(true);
-
-    fireEvent.click(
-      screen.getByRole("checkbox", {
-        name: /ClassTrace is an independent project/,
-      })
-    );
-    expect((continueButton as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(continueButton);
-
+      screen.getByRole("link", { name: "ClassTrace Beta Terms" }).getAttribute("href")
+    ).toBe("/terms");
     expect(
-      screen.getByRole("heading", {
-        name: "2 of 6: An invitation is not district approval",
-      })
-    ).toBeTruthy();
-    expect(
-      (screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement)
-        .disabled
-    ).toBe(true);
+      screen.getByRole("link", { name: "ClassTrace Privacy Notice" }).getAttribute("href")
+    ).toBe("/privacy");
   });
 
-  it("presents all exact steps in order and submits only after the sixth", async () => {
+  it("goes to the first unchecked condition instead of accepting", () => {
+    const acceptanceAction = vi.fn();
+    render(<BetaAcknowledgementFlow acceptanceAction={acceptanceAction} />);
+    const [first, second, ...rest] = screen.getAllByRole("checkbox");
+    for (const box of [first, ...rest]) fireEvent.click(box);
+
+    submit();
+
+    expect(document.activeElement).toBe(second);
+    expect(second.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByRole("alert").textContent).toBe("Check this box to continue.");
+    expect(acceptanceAction).not.toHaveBeenCalled();
+
+    fireEvent.click(second);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("accepts all six in the agreement's own order and reports a failure", async () => {
     const acceptanceAction = vi.fn().mockResolvedValue({
       success: false,
       error: "Example failure.",
     });
-    const expectedHeadings = [
-      "This is an independent project",
-      "An invitation is not district approval",
-      "Please do not use real student information",
-      "Things may break",
-      "This is not an official school record system",
-      "Final agreement",
-    ];
+    render(<BetaAcknowledgementFlow acceptanceAction={acceptanceAction} />);
+    for (const box of screen.getAllByRole("checkbox").reverse()) fireEvent.click(box);
 
-    render(
-      <BetaAcknowledgementFlow acceptanceAction={acceptanceAction} />
+    submit();
+
+    await waitFor(() =>
+      expect(acceptanceAction).toHaveBeenCalledExactlyOnceWith({
+        acknowledgedStepIds: [...BETA_AGREEMENT_STEP_IDS],
+      })
     );
-
-    for (let index = 0; index < expectedHeadings.length; index += 1) {
-      expect(
-        screen.getByRole("heading", {
-          name: `${index + 1} of 6: ${expectedHeadings[index]}`,
-        })
-      ).toBeTruthy();
-
-      fireEvent.click(screen.getByRole("checkbox"));
-      const actionLabel =
-        index === expectedHeadings.length - 1
-          ? "Agree and enter ClassTrace"
-          : "Continue";
-      fireEvent.click(screen.getByRole("button", { name: actionLabel }));
-    }
-
-    await waitFor(() => expect(acceptanceAction).toHaveBeenCalledTimes(1));
-    expect(acceptanceAction).toHaveBeenCalledWith({
-      acknowledgedStepIds: [...BETA_AGREEMENT_STEP_IDS],
-    });
-    expect(
-      screen
-        .getByRole("link", { name: "ClassTrace Beta Terms" })
-        .getAttribute("href")
-    ).toBe("/terms");
-    expect(
-      screen
-        .getByRole("link", { name: "ClassTrace Privacy Notice" })
-        .getAttribute("href")
-    ).toBe("/privacy");
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "Example failure."
-    );
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Example failure.");
+    await waitFor(() => expect(document.activeElement).toBe(alert));
   });
 });

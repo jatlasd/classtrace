@@ -36,6 +36,7 @@ import { SavedEvidenceSection } from "@/components/dashboard/saved-evidence-sect
 import { usePageDrafts } from "@/components/dashboard/use-page-drafts";
 import { ConnectBrowser } from "@/components/drafts/connect-browser";
 import { useSavedEvidence } from "@/components/dashboard/use-saved-evidence";
+import { FirstNotes } from "@/components/onboarding/first-notes";
 import { Button } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
 import { localDateKey } from "@/lib/drafts/draft-content";
@@ -135,6 +136,8 @@ export function EvidenceFeed({
     lockedDrafts, drafts, keepsUnsyncedWork,
   } = usePageDrafts(workspaceId);
   const isInteractive = useIsInteractive();
+  // Deleting the only evidence later does not make a teacher new again.
+  const [isFirstVisit] = useState(initialFeed.totalMatches === 0);
   const earliestDate = localDateKey(new Date(workspaceCreatedAt).getTime());
   const evidenceTimeZone = isInteractive
     ? Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -631,12 +634,20 @@ export function EvidenceFeed({
         )}
       </section>
 
-      <SavedEvidenceSection
-        sectionRef={resultsSectionRef}
-        evidence={savedEvidence}
-        evidenceTimeZone={evidenceTimeZone}
-        useRelativeDays={isInteractive}
-      />
+      {isFirstVisit && savedEvidence.totalMatches === 0 ? (
+        <FirstNotes
+          workspaceId={workspaceId}
+          rosterStudents={activeRosterStudents}
+          draftCount={drafts.length}
+        />
+      ) : (
+        <SavedEvidenceSection
+          sectionRef={resultsSectionRef}
+          evidence={savedEvidence}
+          evidenceTimeZone={evidenceTimeZone}
+          useRelativeDays={isInteractive}
+        />
+      )}
 
       {!isReviewing && notification}
     </div>

@@ -387,7 +387,7 @@ describe("EvidenceFeed capture review", () => {
       expect(composer).toHaveProperty("value", "");
       expect(document.activeElement).toBe(composer);
       expect(screen.getByText("Saving to Mary’s trace…")).toBeTruthy();
-      expect(screen.getByText("No drafts to review")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /^Drafts to review/ })).toBeNull();
       await waitFor(() => expect(mocks.saveValidatedEvidence).toHaveBeenCalledOnce());
       const sent = mocks.saveValidatedEvidence.mock.calls[0][0] as FormData;
       expect([...sent.keys()]).toEqual(["evidence"]);
@@ -419,7 +419,7 @@ describe("EvidenceFeed capture review", () => {
       );
       expect(mocks.queryEvidenceFeed).toHaveBeenCalledOnce();
       expect(server.saves).not.toHaveBeenCalled();
-      expect(screen.getByText("No drafts to review")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /^Drafts to review/ })).toBeNull();
     });
 
     it("keeps the work as a draft when it was not saved", async () => {
@@ -446,6 +446,36 @@ describe("EvidenceFeed capture review", () => {
       // The same ID, so a save whose answer was lost cannot become two records.
       expect(ids[1]).toBe(ids[0]);
     });
+  });
+
+  it("offers a new teacher notes about their own students to try, then steps aside", async () => {
+    renderFeed();
+    expect(screen.getByRole("heading", { name: "Write your first note" })).toBeTruthy();
+
+    const example = screen.getByRole("button", { name: /^@mary solved three fraction problems/ });
+    fireEvent.click(example);
+    expect(screen.getByLabelText("What happened?")).toHaveProperty(
+      "value",
+      "@mary solved three fraction problems without help #fractions"
+    );
+    expect(example.getAttribute("aria-pressed")).toBe("true");
+    expect(mocks.saveValidatedEvidence).not.toHaveBeenCalled();
+
+    // Their own words are never replaced by an example.
+    fireEvent.change(screen.getByLabelText("What happened?"), {
+      target: { value: "@mary read aloud" },
+    });
+    expect(screen.queryByRole("button", { name: /solved three fraction problems/ })).toBeNull();
+
+    await capture("@mary read aloud");
+    expect(screen.getByRole("heading", { name: "Now check it" })).toBeTruthy();
+  });
+
+  it("does not treat a teacher who deletes their only evidence as new", async () => {
+    renderFeed([savedRecord]);
+    deleteSavedEvidence();
+    expect(await screen.findByRole("heading", { name: "No saved evidence yet" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Write your first note" })).toBeNull();
   });
 
   it("keeps an unfinished note while the teacher visits another page", async () => {
@@ -1080,7 +1110,6 @@ describe("EvidenceFeed capture review", () => {
       name: "Connect this browser to your drafts",
     });
     expect(connect.textContent).toContain("1 draft from your other devices");
-    expect(screen.queryByText("No drafts to review")).toBeNull();
     await capture("@Mary used a reading strategy independently.");
     expect(
       screen.getByRole("button", { name: "Drafts to review, 1" })
@@ -1110,7 +1139,7 @@ describe("EvidenceFeed capture review", () => {
     expect(screen.queryByRole("button", { name: "No device has the code" })).toBeNull();
     expect(screen.getByText(/making a new code deletes nothing/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Make a new code" }));
-    await waitFor(() => expect(screen.getByText("No drafts to review")).toBeTruthy());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Make a new code" })).toBeNull());
     expect(page.store!.getSnapshot().connection).toBe("connected");
   });
 
@@ -1153,7 +1182,7 @@ describe("EvidenceFeed capture review", () => {
       within(confirmation).getByRole("button", { name: "Delete drafts and start over" })
     );
     await waitFor(() =>
-      expect(screen.getByText("No drafts to review")).toBeTruthy()
+      expect(screen.queryByRole("button", { name: /^Drafts to review/ })).toBeNull()
     );
   });
 
@@ -1361,8 +1390,7 @@ describe("EvidenceFeed capture review", () => {
   });
 
   it("distinguishes an empty feed from no matches and clears the applied search", async () => {
-    renderFeed();
-    expect(screen.getByRole("heading", { name: "No saved evidence yet" })).toBeTruthy();
+    renderFeed([savedRecord]);
 
     submitSearch("fractions");
     expect(await screen.findByRole("heading", { name: "No saved evidence matches" })).toBeTruthy();
@@ -1385,7 +1413,7 @@ describe("EvidenceFeed capture review", () => {
       .mockResolvedValueOnce(firstPage)
       .mockResolvedValueOnce(secondPage)
       .mockResolvedValueOnce(firstPage);
-    renderFeed();
+    renderFeed([savedRecord]);
     submitSearch("fractions");
 
     const headingPager = await screen.findByRole("navigation", {
@@ -1421,7 +1449,7 @@ describe("EvidenceFeed capture review", () => {
         .mockResolvedValueOnce(firstPage)
         .mockResolvedValueOnce(secondPage)
         .mockReturnValueOnce(refresh.promise);
-      renderFeed();
+      renderFeed([savedRecord]);
       submitSearch("reading");
       fireEvent.click((await screen.findAllByRole("button", { name: "Older evidence, page 2" }))[0]);
       await screen.findAllByText("Page 2");

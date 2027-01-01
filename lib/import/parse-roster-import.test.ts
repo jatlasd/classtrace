@@ -60,11 +60,32 @@ describe("parseRosterImport", () => {
 
     expect(preview.invalidRows).toHaveLength(2);
     expect(preview.rows[0].errors).toContain(
-      "This handle appears more than once in the import."
+      "@mary is on this list twice. Change one of the names or remove it."
     );
     expect(preview.rows[0].errors).toContain(
       "This school/local ID appears more than once in the import."
     );
+  });
+
+  it("gives students who share a first name their last initial", () => {
+    const handles = (text: string, existing = [] as string[]) =>
+      parseRosterImport(
+        text,
+        existing.map((mentionHandle) => ({ mentionHandle, schoolLocalId: null }))
+      );
+
+    expect(
+      handles("Mary Lee\nMary Stone\nJeff Hill").validRows.map(
+        ({ mentionHandle }) => mentionHandle
+      )
+    ).toEqual(["maryl", "marys", "jeff"]);
+    expect(handles("Mary Stone", ["mary"]).validRows[0].mentionHandle).toBe("marys");
+    expect(handles("Mary Lee, mary\nMary Stone").validRows[1].mentionHandle).toBe(
+      "marys"
+    );
+    // The same name twice is more likely a mistake than two students.
+    expect(handles("Mary\nMary").invalidRows).toHaveLength(2);
+    expect(handles("Mary", ["mary"]).invalidRows).toHaveLength(1);
   });
 
   it("detects existing roster handle and school/local ID duplicates", () => {
@@ -74,7 +95,7 @@ describe("parseRosterImport", () => {
 
     expect(preview.invalidRows).toHaveLength(1);
     expect(preview.rows[0].errors).toContain(
-      "A student with this handle already exists on your roster."
+      "@mary is already on your roster. Change this name or remove the line."
     );
     expect(preview.rows[0].errors).toContain(
       "A student with this school/local ID already exists on your roster."

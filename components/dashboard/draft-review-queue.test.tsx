@@ -390,12 +390,12 @@ describe("DraftReviewQueue", () => {
         renderReview={() => null}
       />
     );
-    const { rerender } = render(queue("loading"));
-    expect(screen.getByText("Loading drafts…")).toBeTruthy();
+    const { container, rerender } = render(queue("loading"));
+    expect(container.childElementCount).toBe(0);
     rerender(queue("ready"));
-    expect(screen.getByText("No drafts to review")).toBeTruthy();
+    expect(container.childElementCount).toBe(0);
     rerender(queue("unavailable"));
-    expect(screen.queryByText("No drafts to review")).toBeNull();
+    expect(screen.getByText(/Couldn’t load drafts/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetryLoading).toHaveBeenCalledOnce();
   });

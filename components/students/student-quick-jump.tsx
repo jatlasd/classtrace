@@ -302,6 +302,9 @@ export function StudentQuickJump({
     </div>
   );
 
+  // A new teacher has nobody to look for yet.
+  if (students.length === 0) return null;
+
   return (
     <div
       ref={containerRef}

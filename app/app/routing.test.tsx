@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   }),
   getCurrentAppWorkspace: vi.fn(),
   listActiveClassGroupsForWorkspace: vi.fn(),
+  listArchivedClassGroupsForWorkspace: vi.fn(),
+  listArchivedRosterStudentsForWorkspace: vi.fn(),
   getActiveRosterForWorkspace: vi.fn(),
   getEvidenceFeedPageForWorkspace: vi.fn(),
   listExistingEvidenceTagsForWorkspace: vi.fn(),
@@ -21,6 +23,20 @@ vi.mock("@/lib/auth/get-current-workspace", () => ({
 }));
 vi.mock("@/lib/classes/class-groups", () => ({
   listActiveClassGroupsForWorkspace: mocks.listActiveClassGroupsForWorkspace,
+  listArchivedClassGroupsForWorkspace: mocks.listArchivedClassGroupsForWorkspace,
+}));
+vi.mock("@/lib/students/archived-roster-students", () => ({
+  listArchivedRosterStudentsForWorkspace:
+    mocks.listArchivedRosterStudentsForWorkspace,
+}));
+vi.mock("@/components/onboarding/class-setup", () => ({
+  ClassSetup: (props: { emptyClass?: { id: string }; hasArchive: boolean }) => (
+    <div
+      data-testid="class-setup"
+      data-empty-class-id={props.emptyClass?.id}
+      data-has-archive={props.hasArchive}
+    />
+  ),
 }));
 vi.mock("@/lib/students/roster-students", () => ({
   getActiveRosterForWorkspace: mocks.getActiveRosterForWorkspace,
@@ -82,6 +98,8 @@ describe("authenticated app routing", () => {
     mocks.listActiveClassGroupsForWorkspace.mockResolvedValue([
       { id: "class_1", name: "Reading" },
     ]);
+    mocks.listArchivedClassGroupsForWorkspace.mockResolvedValue([]);
+    mocks.listArchivedRosterStudentsForWorkspace.mockResolvedValue([]);
     mocks.getEvidenceFeedPageForWorkspace.mockResolvedValue({
       records: [{ id: "evidence_1" }],
       page: 1,
@@ -95,30 +113,47 @@ describe("authenticated app routing", () => {
     ]);
   });
 
-  it("routes app entry to roster until class-first setup is ready", async () => {
-    mocks.getActiveRosterForWorkspace.mockResolvedValue({
-      students: [],
-      readyForCapture: false,
-    });
-
-    await expect(AppEntryPage()).rejects.toThrow("redirect:/app/roster");
-    expect(mocks.redirect).toHaveBeenCalledWith("/app/roster");
-  });
-
-  it("routes app entry to the capture feed when the roster is ready", async () => {
+  it("always opens on capture", async () => {
     await expect(AppEntryPage()).rejects.toThrow("redirect:/app/feed");
-    expect(mocks.redirect).toHaveBeenCalledWith("/app/feed");
+    expect(mocks.getCurrentAppWorkspace).toHaveBeenCalledOnce();
   });
 
-  it("blocks direct feed access when class-first setup is incomplete", async () => {
+  it("sets up a first class in place of capture when there is nobody to write about", async () => {
     mocks.getActiveRosterForWorkspace.mockResolvedValue({
       students: [],
       readyForCapture: false,
     });
+    mocks.listActiveClassGroupsForWorkspace.mockResolvedValue([]);
 
-    await expect(FeedPage({ searchParams: Promise.resolve({}) })).rejects.toThrow(
-      "redirect:/app/roster"
-    );
+    render(await FeedPage({}));
+    const setup = screen.getByTestId("class-setup");
+    expect(setup.getAttribute("data-empty-class-id")).toBeNull();
+    expect(setup.getAttribute("data-has-archive")).toBe("false");
+    expect(screen.queryByTestId("evidence-feed")).toBeNull();
+  });
+
+  it("asks who is in a class that has nobody in it, and points to an archive", async () => {
+    mocks.getActiveRosterForWorkspace.mockResolvedValue({
+      students: [],
+      readyForCapture: false,
+    });
+    mocks.listArchivedRosterStudentsForWorkspace.mockResolvedValue([{ id: "student_2" }]);
+
+    render(await FeedPage({}));
+    const setup = screen.getByTestId("class-setup");
+    expect(setup.getAttribute("data-empty-class-id")).toBe("class_1");
+    expect(setup.getAttribute("data-has-archive")).toBe("true");
+    expect(mocks.listArchivedRosterStudentsForWorkspace).toHaveBeenCalledWith("workspace_1");
+  });
+
+  it("sends a teacher to Students when someone has no active class", async () => {
+    const { students } = await mocks.getActiveRosterForWorkspace();
+    mocks.getActiveRosterForWorkspace.mockResolvedValue({
+      students,
+      readyForCapture: false,
+    });
+
+    await expect(FeedPage({})).rejects.toThrow("redirect:/app/roster");
   });
 
   it.each(["?q=sensitive", "?q=sensitive&page=4"])(

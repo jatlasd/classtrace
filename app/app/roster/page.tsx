@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Archive, ArrowLeft, ArrowRight, ChevronDown, PenLine, Plus } from "lucide-react";
 import { MissingPage } from "@/components/errors/missing-page";
+import { ClassSetup } from "@/components/onboarding/class-setup";
 import { StudentQuickJump } from "@/components/students/student-quick-jump";
 import { StudentInitial } from "@/components/students/student-initial";
 import { RelativeDay } from "@/components/evidence/relative-day";
@@ -122,22 +123,6 @@ function StudentsOverview({
       View archive
     </Link>
   ) : null;
-
-  if (activeClasses.length === 0) {
-    return (
-      <section className="plate max-w-2xl p-5 sm:p-8">
-        <h2 className="font-display text-2xl font-semibold">Start with one class</h2>
-        <p className="mt-2 max-w-[52ch] text-[15px] leading-relaxed text-fg-2">
-          Give your class a name, then add students one at a time or paste a list. Use fictional
-          students only during the beta.
-        </p>
-        <div className="mt-5 max-w-md">
-          <ClassGroupForm />
-          {archiveLink}
-        </div>
-      </section>
-    );
-  }
 
   const groups = activeClasses.map((group) => ({
     ...group,
@@ -426,6 +411,9 @@ export default async function RosterPage({ searchParams }: RosterPageProps) {
   }
   const hasArchive = archivedClasses.length > 0 || archivedStudents.length > 0;
   const count = activeStudents.length;
+  if (overviewRequested && activeClasses.length === 0 && count === 0) {
+    return <ClassSetup hasArchive={hasArchive} />;
+  }
 
   return (
     <div className="mx-auto w-full max-w-[1100px] px-4 py-6 sm:px-6 lg:px-8 lg:py-10">

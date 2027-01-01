@@ -11,6 +11,10 @@ import {
   restoreClassGroupForWorkspace,
   type RestoreClassGroupResult,
 } from "@/lib/classes/class-groups";
+import {
+  createClassWithStudentsForWorkspace,
+  type CreateClassWithStudentsResult,
+} from "@/lib/classes/create-class-with-students";
 import { captureOperationalError } from "@/lib/monitoring/capture-operational-error";
 import { routes } from "@/lib/routes";
 
@@ -34,6 +38,29 @@ export async function createClassGroup(
   } catch (error) {
     captureOperationalError("class.create", error);
     return { success: false, error: "Failed to save class." };
+  }
+}
+
+export async function createClassWithStudents(
+  input: { name: string; rosterText: string }
+): Promise<CreateClassWithStudentsResult> {
+  try {
+    const workspace = await getCurrentWorkspace();
+    const result = await createClassWithStudentsForWorkspace({
+      workspaceId: workspace.workspaceId,
+      name: input.name,
+      rosterText: input.rosterText,
+    });
+
+    if (result.success) {
+      revalidatePath(routes.roster);
+      revalidatePath(routes.feed);
+    }
+
+    return result;
+  } catch (error) {
+    captureOperationalError("class.create", error);
+    return { success: false, field: "name", error: "Failed to save class." };
   }
 }
 
